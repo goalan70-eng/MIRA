@@ -1,0 +1,5 @@
+travel-temple.jpg is the unmodified china.jpg by danielbuechele.
+Original: https://www.flickr.com/photos/danielbuechele/6061409035/
+License: Creative Commons Attribution 2.0 Generic https://creativecommons.org/licenses/by/2.0/
+Retrieved from https://github.com/scikit-learn/scikit-learn/tree/main/sklearn/datasets/images
+Used only in the Android instrumentation test APK.

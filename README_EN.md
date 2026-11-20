@@ -1,0 +1,54 @@
+# MIRA
+
+First launch now offers an appearance questionnaire and three cloud portrait candidates with explicit selection. Every style, including realistic portraits, is selectable. Maybe later uses the default avatar. Actual cloud portrait generation remains unverified; see [implementation and verification](docs/FIRST_RUN_AVATAR_ONBOARDING.md).
+
+Developer: 에일스바이트 (AisleByte). Current package: `com.aislebyte.mira`; workspace: `D:/Project/MIRA`. See [identity migration and fresh verification](docs/IDENTITY_MIGRATION.md). Historical raw evidence retains its original identifiers.
+
+**MIRA-Memory-Integrated Relationship Assistant** is an Android interactive psychological horror experience combining private on-device conversation with abstract cloud-directed storytelling.
+
+**Development status:** the implementation and local tests exist; genuine Firebase Gemini inference, App Check runtime validation, the public repository/license and public video are pending. Scripted dialogue is explicitly labeled. Android speech-engine tests do not prove Gemini Nano execution.
+
+## Core architecture
+
+- Firebase AI Logic ONLY_ON_DEVICE for private dialogue and consent-aware, source-grounded memories. No automatic cloud fallback for private chat.
+- A separate ONLY_IN_CLOUD story planner receives stage, emotion, intensity and sequence. With the session-only AI director explicitly enabled, the allowlist also includes trigger, permitted effects/styles and recent plan/interruption metadata. It receives no dialogue, memory, personal free text or store access.
+- Local code validates proposals and controls stage, consent, bounds, cooldown, revisions, event uniqueness and recovery.
+- Temporary character/message/Unicode effects never alter canonical chat records. The player can recover, reduce motion and exit.
+- Optional stage-3 effects include a brief current-avatar close-up and session-only outside-app fictional notices. Close-ups and notices default off; notices require Android permission and use authored local copy without reading another app or calling a model. Android controls delivery timing and presentation. See the [implementation and verification record](docs/STAGE3_HORROR_EFFECTS.md).
+- Unicode styles include Fracture, Echo and Signal loss, with deterministic variation across events. Separately enabled screen artifacts add static bands, offset borders or scanlines and a short fictional caption at Moderate intensity. Reduced motion suppresses them. Copy, speech, accessibility and history keep canonical text; the captions are authored text, not new audio or model output. See [effects, samples and verification](docs/HORROR_VARIETY.md).
+- The optional AI scene director proposes 2–4 allowlisted steps and timings, followed by mandatory local recovery within a 1.5–3 second scene. Local validation enforces current permissions, manual style, bounds, cooldown and request freshness. Reduced motion skips planning; interruption caps the next plan at Mild. Explicit scripted demo uses authored mock plans, never a cloud fallback. See [setup, evidence and limits](docs/AUTOMATIC_SCENE_DIRECTOR.md).
+- App identity: com.aislebyte.mira. Developer: 에일스바이트 (AisleByte). Workspace: D:/Project/MIRA; Gradle project: MIRA.
+
+The intended audience is AI-character and interactive-story players who want continuity without uploading their private conversation history. See the [English description](docs/SUBMISSION_EN.md) and [original demo plan](docs/DEMO_SCRIPT_EN.md).
+
+## Build
+
+Use Java 21, Android SDK 36 with the minor SDK/build tools specified in app/build.gradle.kts, and the checked-in Gradle wrapper. Provide your local SDK path without committing local.properties. First-time dependency downloads may require network access; a build does not generate AI content.
+
+```text
+./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+On Windows, use gradlew.bat or the configured D: development helpers:
+
+```powershell
+./dev.ps1 verify
+./dev.ps1 readiness
+./dev.ps1 firebase
+```
+
+APK: app/build/outputs/apk/debug/app-debug.apk. Install on an explicitly selected Android API31+ device. API compatibility does not imply Nano 4 support. Follow the [English testing guide](docs/TESTING_EN.md) for targeted installation and Firebase/App Check setup.
+
+Without real Firebase configuration, On-device AI reports setup/availability rather than inventing a reply. Explicit Scripted demo is available for UI-only checks. Both cloud feature flags default off; actual model calls require separate authorization and the relevant in-app consent.
+
+## Reproduction and submission
+
+- [English installation/testing](docs/TESTING_EN.md)
+- [Build-period and third-party disclosure draft](docs/BUILD_PERIOD_DISCLOSURE_EN.md)
+- [Submission asset metadata](docs/submission-manifest.json): missing URLs/duration are null; no fictional links
+- [Evidence checklist](docs/CONTEST_EVIDENCE.md) and [dated verification records](docs/verification-summary.json)
+- [Korean roadmap](docs/DEVELOPMENT_ROADMAP.md) and [submission readiness](docs/SUBMISSION_READINESS.md)
+
+Optional Android STT/TTS and app-usage integrations remain development features. Auxiliary speech eligibility under the all-AI-through-Firebase rule needs organizer confirmation; the core demo excludes voice pending that decision. Omitting a demo segment is not an eligibility ruling.
+
+The root open-source license and asset/third-party rights review are not finalized. Do not describe this draft workspace as already published or licensed for the contest. Never publish App Check secrets, service-account keys, private user data or raw token-bearing Logcat. See [licensing status](docs/LICENSING_STATUS.md).

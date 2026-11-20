@@ -1,0 +1,273 @@
+package com.aislebyte.mira.avatar
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+enum class AvatarStyle { ILLUSTRATION, ANIME, WATERCOLOR, THREE_D, REALISTIC }
+data class AvatarImage(val png: ByteArray) {
+    init { require(png.isNotEmpty() && png.size <= MAX_BYTES) }
+    companion object { const val MAX_BYTES = 4 * 1024 * 1024 }
+}
+interface AvatarGenerator { suspend fun generate(request: AvatarRequest): AvatarImage }
+interface AvatarAssetStore {
+    suspend fun load(): AvatarImage?
+    suspend fun save(image: AvatarImage)
+    suspend fun clear()
+}
+enum class AvatarNotice { NONE, CONSENT_REQUIRED, SETUP_REQUIRED, GENERATION_FAILED, STORAGE_FAILED, CANCELLED, TIMED_OUT }
+data class AvatarCreationState(
+    val loaded:Boolean=false, val consent:Boolean=false, val active:AvatarImage?=null,
+    val preview:AvatarImage?=null, val busy:Boolean=false, val notice:AvatarNotice=AvatarNotice.NONE,
+    val onboardingCompleted:Boolean=false, val candidates:List<AvatarCandidate> = emptyList(),
+    val localPreview: LocalAvatarPreview? = null,
+    val expressions: Map<AvatarExpression, AvatarImage> = emptyMap(),
+    val makingExpressions: Boolean = false,
+    val selectedCandidate:Int?=null, val preferences:AvatarPreferences=AvatarPreferences(), val questionStep:Int=0, val applicationRevision:Long=0,
+    val expressionNotice: AvatarNotice = AvatarNotice.NONE,
+) {
+    val needsOnboarding get()=loaded && !onboardingCompleted
+    val expressionTargets: List<AvatarExpression>
+        get() = AvatarExpression.entries.filterNot(expressions::containsKey).ifEmpty { AvatarExpression.entries }
+}
+
+class AvatarController(private val generator:AvatarGenerator, private val store:AvatarAssetStore, private val available:()->Boolean,
+                       private val timeoutMs:Long=60_000, private val onboarding:AvatarOnboardingStore=InMemoryAvatarOnboardingStore(),
+                       private val expressionGenerator: AvatarExpressionGenerator? = null,
+                       private val expressionStore: AvatarExpressionStore? = null) {
+    private val mutable=MutableStateFlow(AvatarCreationState())
+    private val mutex=Mutex()
+    private var revision=0L
+    private var localImportRevision: Long? = null
+    val state=mutable.asStateFlow()
+    val cloudAvailable get()=available()
+    val expressionAvailable get() = expressionGenerator != null && expressionStore != null
+    suspend fun initialize()=mutex.withLock {
+        if (mutable.value.loaded) return@withLock
+        try {
+            val image=store.load()
+            val expressions = if (image == null) emptyMap() else expressionStore?.loadExpressions(image).orEmpty()
+            mutable.value=mutable.value.copy(loaded=true,active=image,expressions=expressions,
+                onboardingCompleted=image!=null || onboarding.read(),notice=AvatarNotice.NONE)
+        } catch(c:CancellationException) { throw c }
+        catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
+    }
+    suspend fun setConsent(allowed: Boolean) = mutex.withLock {
+        val current = mutable.value
+        if (current.consent == allowed) return@withLock
+        val localWork = current.makingExpressions || (current.busy && localImportRevision == revision)
+        if (localWork || current.localPreview != null) {
+            mutable.value = current.copy(consent = allowed)
+        } else {
+            revision++
+            mutable.value = current.copy(consent = allowed, busy = false, preview = null,
+                candidates = emptyList(), selectedCandidate = null,
+                notice = if (current.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
+        }
+    }
+    suspend fun updatePreferences(preferences:AvatarPreferences)=mutex.withLock {
+        if(preferences==mutable.value.preferences) return@withLock
+        revision++
+        mutable.value=mutable.value.copy(preferences=preferences,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=if(mutable.value.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
+    }
+    suspend fun setQuestionStep(step:Int)=mutex.withLock {
+        require(step in 0..5)
+        revision++
+        mutable.value=mutable.value.copy(questionStep=step,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=if(mutable.value.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
+    }
+    private suspend fun begin(candidates:List<AvatarCandidate>,preferences:AvatarPreferences?=null):Long?=mutex.withLock {
+        val current=mutable.value
+        if(current.busy) return@withLock null
+        val blocked=when { !current.loaded->AvatarNotice.STORAGE_FAILED;!current.consent->AvatarNotice.CONSENT_REQUIRED;!available()->AvatarNotice.SETUP_REQUIRED;else->null }
+        if(blocked!=null) { mutable.value=current.copy(notice=blocked);return@withLock null }
+        mutable.value=current.copy(busy=true,preview=null,localPreview=null,candidates=candidates,selectedCandidate=null,notice=AvatarNotice.NONE,
+            preferences=preferences ?: current.preferences,questionStep=if(candidates.isEmpty()) current.questionStep else 5)
+        ++revision
+    }
+    suspend fun importPhoto(load: suspend () -> LocalAvatarPreview) {
+        val id = mutex.withLock {
+            val current = mutable.value
+            if (!current.loaded || current.busy) return
+            mutable.value = current.copy(busy = true, notice = AvatarNotice.NONE, preview = null,
+                localPreview = null, candidates = emptyList(), selectedCandidate = null)
+            (++revision).also { localImportRevision = it }
+        }
+        try {
+            val photo = load()
+            mutex.withLock {
+                if (id == revision) {
+                    mutable.value = mutable.value.copy(busy = false, localPreview = photo, preview = photo.image,
+                        candidates = emptyList(), selectedCandidate = null)
+                }
+            }
+        } catch (c: CancellationException) {
+            withContext(NonCancellable) { finishFailure(id, AvatarNotice.CANCELLED) }
+            throw c
+        } catch (_: Exception) {
+            mutex.withLock {
+                if (id == revision) mutable.value = mutable.value.copy(busy = false, notice = AvatarNotice.STORAGE_FAILED)
+            }
+        }
+    }
+
+    suspend fun generateExpressions(reference: AvatarImage, targets: List<AvatarExpression> = state.value.expressionTargets) {
+        val generator = expressionGenerator ?: return
+        val savedExpressions = expressionStore ?: return
+        val requested = targets.toList()
+        val id = mutex.withLock {
+            val current = mutable.value
+            if (!current.loaded || current.busy || current.active !== reference ||
+                !expressionAvailable || requested != current.expressionTargets) return
+            mutable.value = current.copy(busy = true, makingExpressions = true,
+                notice = AvatarNotice.NONE, expressionNotice = AvatarNotice.NONE)
+            ++revision
+        }
+        try {
+            var hadFailure = false
+            for (expression in requested) {
+                val canGenerate = mutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    id == revision && mutable.value.active === reference && expressionAvailable
+                }
+                if (!canGenerate) return
+                val image = try {
+                    withTimeoutOrNull(timeoutMs) { generator.generate(reference, expression) }
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (_: Exception) {
+                    null
+                }
+                if (image == null) {
+                    hadFailure = true
+                    continue
+                }
+                mutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    val current = mutable.value
+                    if (id != revision || current.active !== reference || !expressionAvailable) return
+                    val combined = current.expressions + (expression to image)
+                    // Once a save starts, publish it with the atomic file write even if the job is cancelled.
+                    withContext(NonCancellable) {
+                        savedExpressions.saveExpressions(reference, combined)
+                        mutable.value = current.copy(expressions = combined)
+                    }
+                }
+            }
+            if (hadFailure) mutex.withLock {
+                if (id == revision) mutable.value = mutable.value.copy(expressionNotice = AvatarNotice.GENERATION_FAILED)
+            }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Exception) {
+            mutex.withLock {
+                if (id == revision) mutable.value = mutable.value.copy(expressionNotice = AvatarNotice.STORAGE_FAILED)
+            }
+        } finally {
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    if (id == revision) mutable.value = mutable.value.copy(busy = false, makingExpressions = false)
+                }
+            }
+        }
+    }
+
+    suspend fun generate(request:AvatarRequest) {
+        val id=begin(emptyList()) ?: return
+        try {
+            val image=withTimeout(timeoutMs) { generator.generate(request) }
+            mutex.withLock {
+                if(id==revision) mutable.value=if(mutable.value.consent && available()) mutable.value.copy(preview=image,busy=false)
+                    else mutable.value.copy(busy=false,notice=AvatarNotice.SETUP_REQUIRED)
+            }
+        } catch(_:TimeoutCancellationException) { finishFailure(id,AvatarNotice.TIMED_OUT) }
+        catch(c:CancellationException) { withContext(NonCancellable) { finishFailure(id,AvatarNotice.CANCELLED) };throw c }
+        catch(_:Exception) { finishFailure(id,AvatarNotice.GENERATION_FAILED) }
+    }
+    /** Exactly three bounded, sequential attempts. Partial successes remain selectable; no automatic retry. */
+    suspend fun generateCandidates(preferences:AvatarPreferences) {
+        val requests=preferences.requests()
+        val id=begin(List(3) { AvatarCandidate(it) },preferences) ?: return
+        try {
+            for((index,request) in requests.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val proceed=mutex.withLock {
+                    if(id!=revision) false else {
+                        mutable.value=mutable.value.copy(candidates=mutable.value.candidates.map { if(it.index==index) it.copy(status=AvatarCandidateStatus.GENERATING) else it })
+                        true
+                    }
+                }
+                if(!proceed) return
+                var failure=AvatarNotice.GENERATION_FAILED
+                val image=try { withTimeout(timeoutMs) { generator.generate(request) } }
+                    catch(_:TimeoutCancellationException) { failure=AvatarNotice.TIMED_OUT;null }
+                    catch(c:CancellationException) { throw c }
+                    catch(_:Exception) { null }
+                val accepted=mutex.withLock {
+                    when {
+                        id!=revision -> false
+                        !mutable.value.consent || !available() -> { mutable.value=mutable.value.copy(busy=false,candidates=emptyList(),notice=AvatarNotice.SETUP_REQUIRED);false }
+                        else -> {
+                            mutable.value=mutable.value.copy(candidates=mutable.value.candidates.map {
+                                if(it.index==index) it.copy(status=if(image!=null) AvatarCandidateStatus.READY else AvatarCandidateStatus.FAILED,image=image) else it
+                            },notice=if(image==null) failure else mutable.value.notice)
+                            true
+                        }
+                    }
+                }
+                if(!accepted) return
+            }
+            mutex.withLock { if(id==revision) mutable.value=mutable.value.copy(busy=false) }
+        } catch(c:CancellationException) {
+            withContext(NonCancellable) { finishFailure(id,AvatarNotice.CANCELLED) };throw c
+        }
+    }
+    suspend fun selectCandidate(index:Int)=mutex.withLock {
+        if(mutable.value.busy) return@withLock
+        val candidate=mutable.value.candidates.singleOrNull { it.index==index && it.status==AvatarCandidateStatus.READY } ?: return@withLock
+        mutable.value=mutable.value.copy(selectedCandidate=index,preview=candidate.image)
+    }
+    private suspend fun finishFailure(id:Long,notice:AvatarNotice)=mutex.withLock {
+        if(id==revision) mutable.value=mutable.value.copy(busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=notice)
+    }
+    suspend fun apply()=mutex.withLock {
+        if(mutable.value.busy) return@withLock
+        val preview=mutable.value.preview ?: return@withLock
+        try {
+            store.save(preview)
+            // A persisted selected image also proves setup completion if the flag write is unavailable.
+            mutable.value=mutable.value.copy(active=preview,preview=null,localPreview=null,expressions=emptyMap(),candidates=emptyList(),selectedCandidate=null,
+                onboardingCompleted=true,preferences=AvatarPreferences(),questionStep=0,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE,applicationRevision=mutable.value.applicationRevision+1)
+            try { onboarding.write(true) } catch(c:CancellationException) { throw c } catch(_:Exception) { /* Selected image remains authoritative. */ }
+        } catch(c:CancellationException) { throw c }
+        catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
+    }
+    suspend fun skipOnboarding()=mutex.withLock {
+        revision++
+        mutable.value=mutable.value.copy(busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,consent=false)
+        try {
+            onboarding.write(true)
+            mutable.value=mutable.value.copy(onboardingCompleted=true,preferences=AvatarPreferences(),questionStep=0,notice=AvatarNotice.NONE)
+        } catch(c:CancellationException) { throw c }
+        catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
+    }
+    suspend fun reset()=mutex.withLock {
+        revision++
+        mutable.value=mutable.value.copy(busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null)
+        try { onboarding.write(true);store.clear();mutable.value=mutable.value.copy(loaded=true,active=null,expressions=emptyMap(),onboardingCompleted=true,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE) }
+        catch(c:CancellationException) { throw c }
+        catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
+    }
+    suspend fun cancel(preserveCompleted:Boolean=false)=mutex.withLock {
+        revision++
+        val current=mutable.value
+        val hadWork=current.busy || current.preview!=null || current.candidates.isNotEmpty()
+        if (preserveCompleted && (current.preview != null || current.candidates.any { it.image != null })) {
+            mutable.value=current.copy(busy=false,makingExpressions=false,candidates=current.candidates.map {
+                if(it.status==AvatarCandidateStatus.GENERATING || it.status==AvatarCandidateStatus.PENDING) it.copy(status=AvatarCandidateStatus.FAILED) else it
+            },notice=if(current.busy) AvatarNotice.CANCELLED else current.notice)
+        } else mutable.value=current.copy(busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,
+            notice=if(hadWork) AvatarNotice.CANCELLED else current.notice)
+    }
+}

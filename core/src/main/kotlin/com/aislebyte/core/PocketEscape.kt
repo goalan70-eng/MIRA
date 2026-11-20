@@ -1,0 +1,86 @@
+package com.aislebyte.core
+
+import kotlin.random.Random
+
+private val koGame = Regex("""(?:방\s*탈출|미니\s*게임|게임)(?:\s*(?:게임|을|를|좀|하나|한\s*개))*\s*(?:만들어|제작해|시작해)(?:\s*(?:줘요?|주세요|줄래요?|볼래요?|줄\s*수\s*있(?:어|나요|을까)(?:요)?))?(?=[\s.!?~]|$)""")
+private val enGame = Regex("""\b(?:make|create|start|build|generate)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:[\w-]+\s+){0,6}(?:game|escape room)\b""", RegexOption.IGNORE_CASE)
+private val avoidGame = Regex("""(?:하지\s*마|지\s*마|말아|말고|싶지\s*않|만들어야|[“”‘’"'«»]|어떻게\s*(?:만들|제작)|\b(?:don't|do not|how (?:do|to)|did|does)\b)""", RegexOption.IGNORE_CASE)
+
+fun isPocketGameRequest(text: String): Boolean {
+    val value = text.trim()
+    if (value.length !in 2..240 || avoidGame.containsMatchIn(value)) return false
+    val nouns = normalizeGenreNames(value)
+        .replace(Regex("""게임\s*모드(?:로)?"""), "게임")
+        .replace(Regex("""\bgame\s+mode\b""", RegexOption.IGNORE_CASE), "game")
+    return koGame.containsMatchIn(nouns) || enGame.containsMatchIn(nouns) || enGame.containsMatchIn(value)
+}
+
+data class EscapeClue(val objectName: String, val discovery: String)
+data class EscapeGame(val title: String, val rooms: List<String>, val clues: List<EscapeClue>, val order: List<Int>)
+
+internal fun plainField(text: String, max: Int): Boolean =
+    text.length in 1..max && text.any(Char::isLetterOrDigit) &&
+        text.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() || it in "<>{}`" }
+
+// Six lines. Only plain labels, descriptions and a permutation reach the game engine.
+fun parseEscapeGame(raw: String): EscapeGame? {
+    if (raw.length > 800) return null
+    val lines = raw.trim().lines().map(String::trim)
+    if (lines.size != 6 || !plainField(lines[0], 48) || '|' in lines[0]) return null
+    fun pair(line: String) = line.split('|').map(String::trim)
+    val rooms = pair(lines[1])
+    if (rooms.size != 2 || rooms.any { !plainField(it, 30) } || rooms[0].equals(rooms[1], true)) return null
+    val clues = lines.subList(2, 5).map { line ->
+        val fields = pair(line)
+        if (fields.size != 2 || !plainField(fields[0], 24) || !plainField(fields[1], 90)) return null
+        EscapeClue(fields[0], fields[1])
+    }
+    if (clues.map { it.objectName.lowercase() }.distinct().size != 3) return null
+    if (lines[5].toSet() != setOf('1','2','3') || lines[5].length != 3) return null
+    return EscapeGame(lines[0], rooms, clues, lines[5].map { it.digitToInt() - 1 })
+}
+
+fun escapeDesignPrompt(theme: String, ko: Boolean): String = """
+    Write a tiny fictional escape game in ${if (ko) "Korean" else "English"}. Use the player's theme as inspiration.
+    Return exactly six lines of plain text, no headings, numbering or markdown:
+    Short title
+    First room name|Second room name
+    First object|What you discover when you examine it
+    Second object|What you discover when you examine it
+    Third object|What you discover when you examine it
+    312
+    Choose any permutation of 123 for the last line. First two objects are in room one, last in room two.
+    Use distinct short objects. Each discovery is one vivid short sentence. The app adds digits, locks and winning rules.
+    Theme: ${theme.take(240).replace(Regex("""\s+"""), " ")}
+""".trimIndent()
+
+class EscapeRound private constructor(
+    val game: EscapeGame, private val digits: List<Int>, private val found: Set<Int>, val won: Boolean,
+) {
+    constructor(game: EscapeGame, random: Random = Random.Default) : this(game, (0..9).shuffled(random).take(3), emptySet(), false)
+    val roomIndex get() = if (0 in found && 1 in found) 1 else 0
+    val canUnlock get() = found.size == 3
+
+    fun discovered(index: Int) = index in found
+    fun inspect(index: Int): EscapeRound {
+        if (won || index !in 0..2 || index in found || (index == 2 && roomIndex == 0)) return this
+        return EscapeRound(game, digits, found + index, false)
+    }
+    fun mark(index: Int): Int? = if (index in found) digits[index] else null
+    fun unlock(code: String): EscapeRound {
+        if (won || !canUnlock || code != game.order.joinToString("") { digits[it].toString() }) return this
+        return EscapeRound(game, digits, found, true)
+    }
+    fun guidePrompt(question: String, ko: Boolean): String {
+        val visible = game.clues.indices.filter(::discovered).joinToString("\n") {
+            "${game.clues[it].objectName}: ${game.clues[it].discovery} [${mark(it)}]"
+        }
+        return """
+            You are the guide in a fictional escape game. Answer in ${if (ko) "Korean" else "English"} in one short sentence.
+            Only use the visible evidence below. If it isn't known, say so. Never invent digits, actions or discoveries.
+            Room: ${game.rooms[roomIndex]}
+            Examined objects: $visible
+            Question: ${question.take(160).replace(Regex("""\s+"""), " ")}
+        """.trimIndent()
+    }
+}

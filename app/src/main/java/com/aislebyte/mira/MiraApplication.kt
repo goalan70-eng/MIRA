@@ -1,0 +1,130 @@
+package com.aislebyte.mira
+
+import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.LocaleList
+import android.os.SystemClock
+import com.aislebyte.mira.shortcut.*
+import kotlinx.coroutines.*
+import androidx.room.Room
+import com.aislebyte.core.ChatSession
+import com.aislebyte.core.Language
+import com.aislebyte.mira.ai.*
+import com.aislebyte.mira.data.*
+import com.aislebyte.mira.appearance.AppearanceStore
+import com.google.firebase.FirebaseApp
+import com.aislebyte.mira.avatar.*
+import java.io.File
+import com.aislebyte.mira.usage.*
+import com.aislebyte.mira.horror.AndroidHorrorNotices
+import com.aislebyte.mira.rooms.DEFAULT_ROOM
+import com.aislebyte.mira.rooms.SavedMessageHit
+import com.aislebyte.mira.rooms.validRoomId
+import com.aislebyte.core.LocalStore
+
+class MiraApplication : Application() {
+    var firebaseReady = false
+        private set
+    private val databases = mutableMapOf<String, MiraDatabase>()
+    private fun databaseName(room: String): String {
+        require(validRoomId(room))
+        return if (room == DEFAULT_ROOM) "mira-private.db" else "mira-room-$room.db"
+    }
+    private fun database(room: String) = synchronized(databases) {
+        databases.getOrPut(room) {
+            Room.databaseBuilder(this, MiraDatabase::class.java, databaseName(room))
+                .addMigrations(MiraDatabase.MIGRATION_1_2).build()
+        }
+    }
+    internal fun deleteRoomStorage(room: String) {
+        require(room != DEFAULT_ROOM)
+        val name = databaseName(room)
+        synchronized(databases) {
+            databases.remove(room)?.close()
+            if (getDatabasePath(name).exists()) check(deleteDatabase(name))
+        }
+        roomCipher(room).deleteKey()
+        deleteSharedPreferences("mira-usage-$room")
+    }
+    private val languagePreferences by lazy { getSharedPreferences("mira-language", MODE_PRIVATE) }
+    internal fun applicationLanguage() = Language.entries.firstOrNull {
+        it.name == languagePreferences.getString("language", null)
+    }
+    internal fun rememberApplicationLanguage(language: Language) {
+        languagePreferences.edit().putString("language", language.name).apply()
+    }
+    val localEngine by lazy { FirebasePrivateDialogueEngine { firebaseReady } }
+    internal val captureLibrary by lazy { com.aislebyte.mira.ui.CaptureLibrary(this) }
+    val appearanceStore by lazy { AppearanceStore(this) }
+    val avatarOnboardingStore by lazy { PreferencesAvatarOnboardingStore(this) }
+    private val avatarStore by lazy { FileAvatarAssetStore(File(noBackupFilesDir, "avatar")) }
+    val shortcutScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val homeShortcut by lazy { HomeShortcutController(
+        AndroidHomeShortcutPort(this, avatar = { avatarStore.load() }, sourceRevision = { avatarStore.revision }), shortcutScope, SystemClock::elapsedRealtime) }
+    val usageReader by lazy { AndroidAiUsageReader(this) }
+    val horrorNotices by lazy { AndroidHorrorNotices(this) }
+    private val usageCheckpoints by lazy { PreferencesUsageCheckpointStore(this) }
+    fun newUsageMonitor(room: String = DEFAULT_ROOM, authorized: () -> Boolean): UsageMonitor {
+        require(validRoomId(room))
+        val checkpoints = if (room == DEFAULT_ROOM) usageCheckpoints else PreferencesUsageCheckpointStore(this, "mira-usage-$room")
+        return UsageMonitor(usageReader, checkpoints, System::currentTimeMillis, authorized)
+    }
+    internal fun hasCloudConnection(): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    fun newAvatarController(): AvatarController {
+        val available = { firebaseReady && BuildConfig.AVATAR_CLOUD_ENABLED }
+        val images = FirebaseAvatarGenerator({ available() && hasCloudConnection() }, BuildConfig.AVATAR_CLOUD_MODEL)
+        return AvatarController(images, avatarStore, available, onboarding = avatarOnboardingStore,
+            expressionGenerator = LocalAvatarExpressionGenerator(), expressionStore = avatarStore)
+    }
+    override fun onCreate() {
+        super.onCreate()
+        if (android.os.Process.isIsolated()) return
+        firebaseReady = try {
+            if (FirebaseApp.initializeApp(this) == null) false else { AppCheckInstaller.install(); true }
+        } catch (_: Exception) { false }
+        shortcutScope.launch { homeShortcut.refresh() }
+    }
+    private fun roomCipher(room: String) =
+        if (room == DEFAULT_ROOM) KeystoreCipher() else KeystoreCipher("mira_fields_room_$room")
+
+    internal suspend fun searchSavedRoom(room: String, query: String): List<SavedMessageHit> =
+        withContext(Dispatchers.IO) {
+            if (getDatabasePath(databaseName(room)).exists()) {
+                RoomLocalStore(database(room), roomCipher(room)).searchHistory(query)
+            } else emptyList()
+        }
+
+    fun newSession(room: String = DEFAULT_ROOM): ChatSession {
+        val initialLanguage = applicationLanguage() ?: preferredMiraLanguage(resources.configuration.locales)
+        val persisted = RoomLocalStore(database(room), roomCipher(room), initialLanguage)
+        val store = object : LocalStore by persisted {
+            override suspend fun load() = persisted.load().let { data ->
+                applicationLanguage()?.let { data.copy(language = it) } ?: data
+            }
+        }
+        return ChatSession(
+            store, DemoAwareDialogueEngine(localEngine),
+            FirebaseAbstractStoryPlanner({ firebaseReady && BuildConfig.CLOUD_ENABLED && hasCloudConnection() }, BuildConfig.CLOUD_MODEL),
+            cloudBuildEnabled = BuildConfig.CLOUD_ENABLED,
+            initialLanguage = initialLanguage,
+            usageAccessCheck = { usageReader.hasAccess() },
+        )
+    }
+}
+
+internal fun preferredMiraLanguage(locales: LocaleList): Language {
+    for (index in 0 until locales.size()) {
+        when (locales[index]?.language) {
+            "ko" -> return Language.KO
+            "en" -> return Language.EN
+        }
+    }
+    return Language.EN
+}

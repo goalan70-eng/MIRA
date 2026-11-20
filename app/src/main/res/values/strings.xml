@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MIRA</string>
+    <string name="app_full_name" translatable="false">Memory-Integrated Relationship Assistant</string>
+</resources>

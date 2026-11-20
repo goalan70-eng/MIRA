@@ -1,0 +1,39 @@
+package com.aislebyte.mira.appearance
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class AppearancePolicyTest {
+    @Test fun normalizesOpaqueHexWithOrWithoutHash() {
+        assertEquals("#A1B2C3", AppearancePolicy.normalizeHex(" #a1b2c3 "))
+        assertEquals("#112233", AppearancePolicy.normalizeHex("112233"))
+    }
+    @Test fun rejectsInvalidAndTransparentColors() {
+        listOf("", "#123", "#12345678", "#GG1234", "red", "#12 3456").forEach { assertNull(it, AppearancePolicy.normalizeHex(it)) }
+    }
+    @Test fun boundsFontSizeAndRecoversInvalidStoredColor() {
+        assertEquals(90, AppearanceSettings(fontSizePercent = -1).normalized().fontSizePercent)
+        assertEquals(140, AppearanceSettings(fontSizePercent = 900).normalized().fontSizePercent)
+        assertEquals(BackgroundPreset.INK.hex, AppearanceSettings(backgroundHex = "corrupted").normalized().backgroundHex)
+    }
+    @Test fun presetsAndCustomMidtonesHaveReadableForegrounds() {
+        (BackgroundPreset.entries.map { it.hex } + AppearanceStyle.entries.map { it.backgroundHex } + listOf("#777777", "#808080", "#747474", "#FF0000", "#00FF00", "#0000FF")).forEach(::assertReadable)
+    }
+    @Test fun contrastRemainsReadableAcrossRgbBoundaries() {
+        for (r in listOf(0, 51, 102, 153, 204, 255)) for (g in listOf(0, 51, 102, 153, 204, 255)) for (b in listOf(0, 51, 102, 153, 204, 255)) assertReadable("#%02X%02X%02X".format(r, g, b))
+    }
+    @Test fun whiteAndBlackBackgroundsSelectOppositeInk() {
+        assertEquals(21.0, AppearancePolicy.contrast(AppearancePolicy.argb("#FFFFFF"), AppearancePolicy.argb("#000000")), .000001)
+        assertEquals(1.0, AppearancePolicy.contrast(AppearancePolicy.argb("#777777"), AppearancePolicy.argb("#777777")), .000001)
+        val dark = AppearancePolicy.colors(AppearanceSettings(backgroundHex = "#000000"))
+        val light = AppearancePolicy.colors(AppearanceSettings(backgroundHex = "#FFFFFF"))
+        assertTrue(dark.dark); assertFalse(light.dark)
+        assertTrue(AppearancePolicy.luminance(dark.text) > .8)
+        assertTrue(AppearancePolicy.luminance(light.text) < .1)
+    }
+    private fun assertReadable(hex: String) {
+        val p = AppearancePolicy.colors(AppearanceSettings(backgroundHex = hex))
+        for (bg in listOf(p.background, p.panel, p.elevated, p.userBubble)) for (fg in listOf(p.text, p.muted, p.sage, p.lavender, p.rose))
+            assertTrue("$hex foreground=${fg.toUInt().toString(16)} background=${bg.toUInt().toString(16)}", AppearancePolicy.contrast(bg, fg) >= 4.5)
+    }
+}

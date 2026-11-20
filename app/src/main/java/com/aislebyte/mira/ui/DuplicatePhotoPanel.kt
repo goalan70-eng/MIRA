@@ -1,0 +1,231 @@
+package com.aislebyte.mira.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.text.format.Formatter
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.core.content.ContextCompat
+import com.aislebyte.mira.photos.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+
+internal class DuplicatePhotoState {
+    val scan = mutableStateOf<DuplicateScan?>(null)
+    val selected = mutableStateOf(emptySet<Uri>())
+    val review = mutableStateOf(false)
+    val busy = mutableStateOf(false)
+    val message = mutableStateOf("")
+    var awaitingApproval = false
+    var commit: Job? = null
+}
+
+@Composable
+internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retainedScope: CoroutineScope, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scan by state.scan
+    var selected by state.selected
+    var review by state.review
+    var busy by state.busy
+    var message by state.message
+
+    fun search() {
+        if (busy) return
+        busy = true
+        review = false
+        selected = emptySet()
+        scan = null
+        message = t("원본 파일을 비교하고 있어요…", "Comparing original files…")
+        scope.launch {
+            try {
+                scan = scanDuplicatePhotos(context)
+                message = ""
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { message = t("사진을 읽지 못했어요. 권한을 확인한 뒤 다시 시도해 주세요.", "Couldn't read photos. Check access and retry.") }
+            finally { busy = false }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (personPhotoGalleryAccess(context) != PersonPhotoGalleryAccess.NONE) search()
+        else message = t("비교할 사진의 읽기 권한이 필요해요.", "Allow access to the photos you want to compare.")
+    }
+    val metadata = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) search()
+        else message = t("원본을 읽을 수 없는 사진은 건너뛰었어요.", "Photos whose originals are unavailable were skipped.")
+    }
+    val changed = t("사진이 바뀌었거나 원본을 확인할 수 없어 이동을 중단했어요. 다시 비교해 주세요.",
+        "A photo changed or could not be verified. The move was stopped. Scan again.")
+    fun finishReview(status: String) {
+        scan = null
+        selected = emptySet()
+        review = false
+        busy = false
+        message = status
+    }
+    val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (!state.awaitingApproval) return@rememberLauncherForActivityResult
+        state.awaitingApproval = false
+        val reviewed = scan
+        if (result.resultCode != Activity.RESULT_OK || reviewed == null) {
+            busy = false
+            message = t("취소했어요. 선택을 다시 확인할 수 있어요.", "Cancelled. You can review your selection again.")
+        } else {
+            val copies = selected
+            val application = context.applicationContext
+            message = t("보관할 사진과 선택한 사본을 다시 확인하고 있어요…", "Checking kept and selected copies again…")
+            state.commit = retainedScope.launch {
+                try {
+                    val moved = trashApprovedDuplicates(application, reviewed.groups, copies)
+                    finishReview(if (moved) t("선택한 사본을 휴지통으로 옮겼어요.", "Selected copies moved to trash.") else changed)
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { finishReview(changed) }
+                finally { state.commit = null }
+            }
+        }
+    }
+    fun confirm() {
+        val current = scan ?: return
+        if (busy || !review || selected.isEmpty()) return
+        val chosen = selected.toSet()
+        busy = true
+        scope.launch {
+            try {
+                val action = duplicateWriteRequest(context, current.groups, chosen)
+                if (action == null) finishReview(changed)
+                else {
+                    state.awaitingApproval = true
+                    trash.launch(IntentSenderRequest.Builder(action).build())
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                state.awaitingApproval = false
+                message = t("Android 확인창을 열 수 없어요. 다시 시도해 주세요.", "Couldn't open Android confirmation. Try again.")
+            } finally {
+                if (!state.awaitingApproval && state.commit == null) busy = false
+            }
+        }
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false,
+        securePolicy = SecureFlagPolicy.SecureOn)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (review) t("이동할 사본 확인", "Review copies to move") else t("중복 사진 정리", "Duplicate photos"),
+                    style = MaterialTheme.typography.titleLarge)
+                Text(if (review) t("Android에서 선택한 사본의 수정을 허용하면, 보관할 사진을 다시 확인한 뒤 아래 사본만 휴지통으로 옮깁니다.",
+                    "Allow Android to modify these copies. MIRA will check the kept photos again before moving only the listed copies to trash.")
+                    else t("허용한 갤러리에서 파일 내용이 완전히 같은 사진을 찾습니다. 각 묶음에서 한 장은 남겨 주세요.",
+                        "Find identical files in your allowed photos. Keep at least one photo from each group."))
+                if (message.isNotBlank()) Text(message)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                val result = scan
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("duplicate_list"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (result != null) {
+                        if (result.groups.isEmpty()) item { Text(t("비교한 사진에서 중복을 찾지 못했어요.", "No duplicates found among compared photos.")) }
+                        if (!review && result.unreadable > 0) item {
+                            Text(t("원본 비교를 건너뛴 사진 ${result.unreadable}장", "Skipped ${result.unreadable} photos with unavailable originals"))
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                                Text(t("일부 원본은 Android의 사진 위치정보 권한이 필요합니다. MIRA는 위치를 추출하거나 저장하지 않아요.",
+                                    "Android may require photo location access to read original bytes. MIRA does not extract or store locations."))
+                                TextButton({ metadata.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) }, enabled = !busy) {
+                                    Text(t("원본 비교 권한 요청", "Allow original-file comparison"))
+                                }
+                            }
+                        }
+                        result.groups.forEachIndexed { index, group ->
+                            val chosenCount = group.copies.count { it.source in selected }
+                            val kept = group.copies.size - chosenCount
+                            if (!review || chosenCount > 0) {
+                                item(key = group.digest) {
+                                    Text(t("묶음 ${index + 1} · ${kept}장 보관", "Group ${index + 1} · keeping $kept"),
+                                        style = MaterialTheme.typography.titleMedium)
+                                }
+                                items(if (review) group.copies.filter { it.source in selected } else group.copies, key = { it.source.toString() }) { photo ->
+                                    val checked = photo.source in selected
+                                    val canChange = !busy && (checked || kept > 1 && selected.size < 2000)
+                                    DuplicatePhotoRow(photo, checked, canChange, review, t) { choose ->
+                                        if (choose) {
+                                            if (selected.size < 2000 && group.copies.any { it.source != photo.source && it.source !in selected })
+                                                selected = selected + photo.source
+                                        } else selected = selected - photo.source
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton({ if (review) review = false else onClose() }, enabled = !review || !busy) {
+                        Text(if (review) t("뒤로", "Back") else t("닫기", "Close"))
+                    }
+                    if (review) Button(::confirm, enabled = !busy, modifier = Modifier.testTag("duplicate_trash")) {
+                        Text(t("휴지통으로 이동", "Move to trash"))
+                    } else if (selected.isNotEmpty()) Button({ review = true }, enabled = !busy, modifier = Modifier.testTag("duplicate_review")) {
+                        Text(t("${selected.size}장 확인", "Review ${selected.size}"))
+                    } else Button({
+                        if (personPhotoGalleryAccess(context) == PersonPhotoGalleryAccess.NONE)
+                            permission.launch(personPhotoGalleryPermissions())
+                        else search()
+                    }, enabled = !busy, modifier = Modifier.testTag("duplicate_scan")) {
+                        Text(if (result == null) t("사진 비교", "Compare photos") else t("다시 비교", "Scan again"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuplicatePhotoRow(photo: PersonPhotoMedia, checked: Boolean, enabled: Boolean, review: Boolean,
+    t: MiraCopy, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val thumbnail by produceState<Bitmap?>(null, photo.source) {
+        value = withContext(Dispatchers.IO) {
+            try { context.contentResolver.loadThumbnail(photo.source, Size(120, 120), null) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { null }
+        }
+    }
+    val modifier = if (review) Modifier.testTag("duplicate_review_item") else Modifier.testTag("duplicate_copy")
+        .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+    Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!review) Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        thumbnail?.let { Image(it.asImageBitmap(), null, Modifier.size(48.dp)) }
+        Column {
+            Text(photo.displayName ?: t("사진", "Photo"))
+            val date = if (photo.addedSeconds > 0) DateFormat.getDateInstance().format(Date(photo.addedSeconds * 1000)) else null
+            Text(listOfNotNull(photo.album?.name, date, Formatter.formatFileSize(context, photo.bytes)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

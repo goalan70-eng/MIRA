@@ -1,0 +1,2132 @@
+{
+  "date_kst": "2026-11-15",
+  "core_junit": {
+    "tests": 121,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 121
+  },
+  "android_instrumentation": {
+    "tests": 91,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 5,
+    "passed": 86,
+    "evidence_xml": [
+      "docs/bug-audit-full-before-test-adjustment.xml",
+      "docs/bug-audit-followup.xml"
+    ]
+  },
+  "android_device": "MIRA_API36 x86_64 emulator (API36)",
+  "lint_errors": 0,
+  "lint_warnings": 9,
+  "apk_bytes": 45930400,
+  "apk_sha256": "64709e2320453e005dd533805aa6fa7288af03efb27d64dc7e7c50b16daa419c",
+  "real_cloud_inference_verified": false,
+  "real_on_device_inference_verified": false,
+  "physical_device_e2e_verified": false,
+  "cloud_enabled_by_default": false,
+  "design_revision": "Opt-in automatic scene director: typed bounded plans, capabilities/history metadata, current-request validation and deterministic recovery; genuine Firebase adapter compiled, model calls unverified",
+  "design_verification_log": "docs/scene-director-large-font.log",
+  "final_build_log": "docs/bug-audit-verified.log",
+  "manual_ui_checks": {
+    "settings_to_empty_memories_navigation": true,
+    "small_screen_width_dp": 320,
+    "font_scale": 1.3,
+    "keyboard_visible_controls_in_bounds": true,
+    "demo_label_present_while_typing": true,
+    "emulator_display_and_font_restored": true,
+    "chat_revision_320dp_font1_3_keyboard": true,
+    "copy_original_response_instrumentation_verified": true,
+    "app_window_focus_required_by_ui_tests": true,
+    "appearance_force_stop_relaunch_persisted": true,
+    "custom_hex_and_mono_applied": true,
+    "appearance_defaults_restored": true,
+    "curated_cards_paper_and_sage_visually_checked": true
+  },
+  "appearance_junit": {
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "total_unit_tests": 265,
+  "appearance_screenshots": [
+    "docs/screenshots/mira-appearance-controls.png",
+    "docs/screenshots/mira-appearance-light.png",
+    "docs/screenshots/mira-appearance-custom.png",
+    "docs/screenshots/mira-appearance-custom-settings.png"
+  ],
+  "device_verification_log": "docs/bug-audit-verified.log",
+  "curated_style_screenshots": [
+    "docs/screenshots/mira-curated-styles.png",
+    "docs/screenshots/mira-curated-paper-settings.png",
+    "docs/screenshots/mira-curated-paper-home.png",
+    "docs/screenshots/mira-curated-sage-home.png"
+  ],
+  "curated_styles_instrumentation": {
+    "reading_size_140_percent_preserved": true,
+    "manual_font_change_deselects_presets": true,
+    "all_four_applied": true,
+    "selection_restored_after_activity_recreation": true
+  },
+  "initial_development_verification": {
+    "report": "docs/INITIAL_DEVELOPMENT_VERIFICATION.md",
+    "date_kst": "2026-11-14",
+    "product_code_changed": false,
+    "build_tasks_rerun": 113,
+    "firebase_config_present": false,
+    "physical_device_connected": false,
+    "setup_notice_without_generated_reply_verified": true,
+    "unconsented_dialogue_absent_after_force_stop_relaunch": true,
+    "manual_screenshot": "docs/screenshots/mira-initial-not-configured.png",
+    "official_docs_checked": [
+      "https://firebase.google.com/docs/ai-logic/hybrid/android/get-started",
+      "https://firebase.google.com/docs/ai-logic/hybrid/android/configuration-options",
+      "https://developers.google.com/ml-kit/genai"
+    ],
+    "conclusion": "Local MVP checks passed; real cloud/on-device inference and full initial product completion remain unverified."
+  },
+  "appearance_release_junit": {
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "total_junit_executions": 296,
+  "release_lint": {
+    "errors": 0,
+    "warnings": 8
+  },
+  "release_apk": {
+    "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+    "bytes": 34391477,
+    "sha256": "10b734ec116ebd5b1a6e04d342910cb8ab2e9cd72f28d779d425ddfe389f0e42"
+  },
+  "implementation_review": {
+    "report": "docs/IMPLEMENTATION_REVIEW.md",
+    "date_kst": "2026-11-14",
+    "build_tasks_rerun": 158,
+    "critical_defects_fixed": 1,
+    "regression_tests_failed_before_fix": 2,
+    "changed_source_files": [
+      "core/src/main/kotlin/com/alwayshere/core/ChatSession.kt",
+      "core/src/test/kotlin/com/alwayshere/core/SessionTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/PrivacyStorageTest.kt"
+    ],
+    "baseline_git_status": "docs/implementation-review-git-before.txt",
+    "baseline_file_inventory": "docs/implementation-review-file-inventory.json",
+    "firebase_runtime": {
+      "firebase_config_file_present": false,
+      "setup_notice_shown": true,
+      "generated_reply_shown": false,
+      "history_saving_off": true,
+      "unconsented_input_absent_after_process_restart": true,
+      "real_on_device_inference_executed": false,
+      "real_cloud_inference_executed": false
+    },
+    "appcheck": {
+      "release_excludes_debug_dependency": true,
+      "server_enforcement_verified": false,
+      "debug_compiled_provider": "DebugAppCheckProviderFactory",
+      "real_token_exchange_verified": false,
+      "release_compiled_provider": "PlayIntegrityAppCheckProviderFactory"
+    },
+    "real_nano4_inference_verified": false,
+    "cloud_default_in_debug_and_release": false,
+    "physical_device_verified": false,
+    "paid_model_calls_made": false,
+    "optional_features_added": false,
+    "pushed_or_deployed": false
+  },
+  "app_debug_junit": {
+    "tests": 144,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 144
+  },
+  "app_release_junit": {
+    "tests": 144,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 144
+  },
+  "integrated_mira": {
+    "report": "docs/INTEGRATED_MIRA_EXPERIENCE.md",
+    "date_kst": "2026-11-14",
+    "changed_source_and_test_files": 22,
+    "source_change_inventory": "docs/integrated-changes.json",
+    "flow": "normal private reply -> abstract proposal -> validation -> private reaction -> expression/anomaly/Unicode/freeze/recovery",
+    "real_cloud_path_implemented": true,
+    "real_cloud_path_executed": false,
+    "real_nano4_inference_verified": false,
+    "firebase_configuration_present": false,
+    "cloud_enabled_by_default": false,
+    "private_engine_mode": "ONLY_ON_DEVICE",
+    "story_engine_mode": "ONLY_IN_CLOUD",
+    "room_schema_changed": false,
+    "prompt_default_utf8_byte_budget": 3072,
+    "exact_token_count_verified": false,
+    "max_output_tokens": 256,
+    "max_effect_duration_ms": 3000,
+    "event_cooldown_ms": 15000,
+    "cloud_request_cooldown_ms": 60000,
+    "demo_reading_beat_ms": 650,
+    "user_and_system_reduced_motion_instrumented": true,
+    "canonical_records_and_continued_dialogue_instrumented": true,
+    "existing_vector_and_four_styles_preserved": true,
+    "avatar_selection_onboarding_exists": false,
+    "screenshots": [
+      "docs/screenshots/mira-integrated-preparing.png",
+      "docs/screenshots/mira-integrated-anomaly.png",
+      "docs/screenshots/mira-integrated-distortion.png",
+      "docs/screenshots/mira-integrated-recovered.png",
+      "docs/screenshots/mira-integrated-continued.png"
+    ],
+    "demo_video": "docs/screenshots/mira-integrated-demo.mp4",
+    "demo_recording_is_model_evidence": false,
+    "manual_test_mode_stage_horror_intensity_restored": true,
+    "android_animation_scale_restored": "1.0",
+    "paid_model_calls_made": false,
+    "optional_photo_usage_voice_backup_added": false,
+    "pushed_or_deployed": false,
+    "blockers": [
+      "Firebase configuration and real App Check console/token setup",
+      "Supported physical device and actual model/version/quality/latency validation",
+      "Real cloud call authorization and execution"
+    ]
+  },
+  "local_storage": {
+    "report": "docs/LOCAL_STORAGE_IMPROVEMENTS.md",
+    "results": "docs/local-storage-results.json",
+    "date_kst": "2026-11-14",
+    "changed_existing_source_files": 2,
+    "added_storage_instrumentation_tests": 10,
+    "initial_red_failures": 7,
+    "schema_changed": false,
+    "full_history_read_still_present": true,
+    "private_engine_mode": "ONLY_ON_DEVICE",
+    "cloud_enabled_by_default": false,
+    "real_model_calls_made": false,
+    "pushed_or_deployed": false
+  },
+  "cloud_avatar": {
+    "report": "docs/CLOUD_AVATAR_IMPLEMENTATION.md",
+    "roadmap": "docs/DEVELOPMENT_ROADMAP.md",
+    "results": "docs/avatar-results.json",
+    "changed_existing_source_or_config_files": 6,
+    "added_source_or_test_files": 9,
+    "cloud_path_implemented": true,
+    "real_generation_executed": false,
+    "model_name": "gemini-nano-banana-2.1",
+    "inference_mode": "ONLY_IN_CLOUD",
+    "enabled_by_default": false,
+    "independent_story_flag": true,
+    "description_saved": false,
+    "private_chat_or_memory_sent": false,
+    "actual_firebase_config_present": false,
+    "max_description_characters": 300,
+    "generated_max_side_px": 768,
+    "image_storage": "app-private noBackupFilesDir/avatar, AtomicFile PNG",
+    "single_portrait_facial_animation": false,
+    "original_vector_preserved": true,
+    "system_and_user_reduced_motion_preserved": true,
+    "screenshot": "docs/screenshots/mira-avatar-setup.png",
+    "screenshot_is_model_evidence": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false
+  },
+  "memory_recall": {
+    "report": "docs/MEMORY_RECALL_IMPROVEMENTS.md",
+    "results": "docs/memory-recall-results.json",
+    "changed_existing_files": 4,
+    "added_files": 4,
+    "added_core_tests": 14,
+    "added_android_tests": 1,
+    "candidate_limit": 8,
+    "max_complete_prompt_memories": 3,
+    "prompt_utf8_byte_budget": 3072,
+    "schema_changed": false,
+    "private_inference_mode": "ONLY_ON_DEVICE",
+    "real_model_inference_executed": false,
+    "cloud_avatar_config_present": false,
+    "cloud_or_paid_calls_made": false,
+    "semantic_search_added": false,
+    "automatic_memory_extraction_added": false,
+    "existing_avatar_and_assets_preserved": true,
+    "pushed_or_deployed": false
+  },
+  "usage_jealousy": {
+    "report": "docs/APP_USAGE_JEALOUSY.md",
+    "results": "docs/usage-results.json",
+    "source_inventory": "docs/usage-changes.json",
+    "changed_existing_files": 11,
+    "added_source_or_test_files": 13,
+    "in_app_consent_default": false,
+    "system_permission_auto_granted": false,
+    "foreground_only": true,
+    "window_ms": 900000,
+    "threshold_ms": 120000,
+    "cooldown_ms": 1800000,
+    "max_events": 5000,
+    "raw_usage_persisted": false,
+    "checkpoint_fields": [
+      "armedAt",
+      "lastSignalAt"
+    ],
+    "cloud_payload_fields": [
+      "stage",
+      "emotion",
+      "intensity",
+      "sequence"
+    ],
+    "usage_packages_or_durations_sent_to_models": false,
+    "fabricated_user_messages": false,
+    "runtime_access_persisted": false,
+    "actual_usage_api_queried": true,
+    "actual_own_app_appops_tested": true,
+    "actual_os_revocation_disk_rollback_tested": true,
+    "actual_positive_other_ai_usage_verified": false,
+    "real_model_inference_executed": false,
+    "firebase_config_present": false,
+    "screenshot": "docs/screenshots/mira-usage-opt-in.png",
+    "screenshot_is_model_evidence": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false
+  },
+  "local_voice": {
+    "report": "docs/LOCAL_VOICE.md",
+    "results": "docs/voice-results.json",
+    "source_inventory": "docs/voice-changes.json",
+    "stt_factory": "createOnDeviceSpeechRecognizer",
+    "tts_network_voices_allowed": false,
+    "voice_default": false,
+    "auto_read_default": false,
+    "raw_audio_saved": false,
+    "auto_send": false,
+    "input_timeout_ms": 30000,
+    "output_timeout_ms": 60000,
+    "platform_evidence": [
+      {
+        "offline_demo_auto_read_real_tts": "true",
+        "offline_demo_canonical_preserved": "true",
+        "offline_demo_gemini_called": "false",
+        "offline_demo_language": "KO",
+        "offline_demo_lip_state_changed": "true"
+      },
+      {
+        "offline_demo_activity_background_stopped": "true",
+        "offline_demo_delete_stopped": "true",
+        "offline_demo_language": "KO",
+        "offline_demo_manual_real_tts": "true",
+        "offline_demo_no_resume_autoplay": "true"
+      },
+      {
+        "tts_accepted": "true",
+        "tts_audio_bytes": "134060",
+        "tts_failed": "false",
+        "tts_finished": "true",
+        "tts_installed_offline_candidates": "5",
+        "tts_language": "KO",
+        "tts_ranges": "6",
+        "tts_ready": "true",
+        "tts_started": "true"
+      },
+      {
+        "tts_accepted": "true",
+        "tts_audio_bytes": "115150",
+        "tts_failed": "false",
+        "tts_finished": "true",
+        "tts_installed_offline_candidates": "9",
+        "tts_language": "EN",
+        "tts_ranges": "7",
+        "tts_ready": "true",
+        "tts_started": "true"
+      },
+      {
+        "stt_en_ready": "true",
+        "stt_ko_ready": "true",
+        "stt_microphone_capture_attempted": "false",
+        "stt_on_device_service": "true",
+        "stt_readiness_scope": "installed_language",
+        "stt_sdk": "36"
+      },
+      {
+        "ko_stt_fixture_channels": "1",
+        "ko_stt_fixture_pcm_bytes": "118438",
+        "ko_stt_fixture_sample_rate": "24000"
+      },
+      {
+        "ko_stt_final_segments": "1"
+      },
+      {
+        "ko_stt_audio_origin": "known offline TTS fixture via ParcelFileDescriptor",
+        "ko_stt_fixture_channels": "1",
+        "ko_stt_fixture_exact_hangul_match": "true",
+        "ko_stt_fixture_pcm_bytes": "118438",
+        "ko_stt_fixture_sample_rate": "24000",
+        "ko_stt_gemini_called": "false",
+        "ko_stt_host_microphone_used": "false",
+        "ko_stt_real_recognition": "true"
+      }
+    ],
+    "real_stt_recognition_verified": true,
+    "real_english_tts_synthesis_verified": true,
+    "real_korean_tts_synthesis_verified": true,
+    "precise_phoneme_sync": false,
+    "firebase_config_present": false,
+    "physical_device_verified": false,
+    "actual_audibility_verified": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "changed_existing_files": 8,
+    "added_source_or_test_files": 17,
+    "deleted_files": 0,
+    "screenshot": "docs/screenshots/mira-local-voice.png",
+    "manual_voice_panel_verified": true,
+    "offline_emulator_followup": {
+      "android_instrumentation": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "network_airplane_mode": true,
+      "wifi_disabled": true,
+      "mobile_data_disabled": true,
+      "active_default_network": "none",
+      "network_restored": true,
+      "dialogue_provider": "SCRIPTED_DEMO",
+      "speech_provider": "installed Android offline TTS",
+      "microphone_capture_attempted": false,
+      "gemini_inference_executed": false,
+      "lint_debug": {
+        "errors": 0,
+        "warnings": 17
+      },
+      "platform_evidence": [
+        {
+          "offline_demo_auto_read_real_tts": "true",
+          "offline_demo_canonical_preserved": "true",
+          "offline_demo_gemini_called": "false",
+          "offline_demo_lip_state_changed": "true"
+        },
+        {
+          "offline_demo_activity_background_stopped": "true",
+          "offline_demo_delete_stopped": "true",
+          "offline_demo_manual_real_tts": "true",
+          "offline_demo_no_resume_autoplay": "true"
+        },
+        {
+          "tts_accepted": "false",
+          "tts_audio_bytes": "0",
+          "tts_failed": "false",
+          "tts_finished": "false",
+          "tts_installed_offline_candidates": "0",
+          "tts_language": "KO",
+          "tts_ranges": "0",
+          "tts_ready": "false",
+          "tts_started": "false"
+        },
+        {
+          "tts_accepted": "true",
+          "tts_audio_bytes": "115150",
+          "tts_failed": "false",
+          "tts_finished": "true",
+          "tts_installed_offline_candidates": "9",
+          "tts_language": "EN",
+          "tts_ranges": "7",
+          "tts_ready": "true",
+          "tts_started": "true"
+        },
+        {
+          "stt_en_ready": "true",
+          "stt_ko_ready": "false",
+          "stt_microphone_capture_attempted": "false",
+          "stt_on_device_service": "true",
+          "stt_readiness_scope": "installed_language",
+          "stt_sdk": "36"
+        }
+      ],
+      "product_code_changed": false,
+      "new_instrumentation_tests": 2,
+      "previous_full_suite_xml": "docs/voice-full-instrumentation.xml",
+      "report": "docs/LOCAL_VOICE.md"
+    },
+    "initial_platform_evidence": [
+      {
+        "stt_en_ready": "true",
+        "stt_ko_ready": "false",
+        "stt_microphone_capture_attempted": "false",
+        "stt_on_device_service": "true",
+        "stt_readiness_scope": "installed_language",
+        "stt_sdk": "36"
+      },
+      {
+        "tts_accepted": "false",
+        "tts_audio_bytes": "0",
+        "tts_failed": "false",
+        "tts_finished": "false",
+        "tts_installed_offline_candidates": "0",
+        "tts_language": "KO",
+        "tts_ranges": "0",
+        "tts_ready": "false",
+        "tts_started": "false"
+      },
+      {
+        "tts_accepted": "true",
+        "tts_audio_bytes": "115150",
+        "tts_failed": "false",
+        "tts_finished": "true",
+        "tts_installed_offline_candidates": "9",
+        "tts_language": "EN",
+        "tts_ranges": "7",
+        "tts_ready": "true",
+        "tts_started": "true"
+      }
+    ],
+    "real_microphone_recognition_verified": false,
+    "recognition_audio_source": "fixed synthetic offline TTS PCM via audio pipe, segmented session",
+    "latest_selected_results": "docs/korean-voice-results.json"
+  },
+  "android_instrumentation_xml": "docs/chat-app-refresh-instrumentation.xml",
+  "korean_voice": {
+    "date_kst": "2026-11-14",
+    "report": "docs/KOREAN_VOICE_VERIFICATION.md",
+    "avd": "D:/Android/AVD/AlwaysHere_API36.avd",
+    "sdk": 36,
+    "android_instrumentation": {
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "model_setup_junit": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "korean_stt_installed": true,
+    "korean_tts_installed": true,
+    "korean_tts_ui_pack_approx_mb": 12,
+    "korean_stt_download_prompt_mb": 37.57,
+    "korean_stt_download_result": "success",
+    "network_disabled": true,
+    "network_restored": true,
+    "real_korean_tts_synthesis_verified": true,
+    "real_korean_stt_recognition_verified": true,
+    "recognition_source": "fixed synthetic offline TTS PCM via audio pipe, segmented session",
+    "real_microphone_recognition_verified": false,
+    "host_microphone_used": false,
+    "audio_file_created": false,
+    "actual_audibility_verified": false,
+    "real_gemini_inference_verified": false,
+    "dialogue_provider": "SCRIPTED_DEMO",
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "product_code_changed": false,
+    "modified_test_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/VoiceOfflineFlowTest.kt"
+    ],
+    "added_test_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/KoreanSpeechModelSetupTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/KoreanOfflineRecognitionTest.kt"
+    ],
+    "initial_failure": {
+      "selected_tests": 7,
+      "failures": 1,
+      "diagnostic_reproduction_failures": 1,
+      "cause": "Non-segmented external-audio session returned empty results bundle; documented segmented callback contract fixed the test harness",
+      "resolved": true
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 17
+    },
+    "unit_tasks_up_to_date": true,
+    "platform_evidence": [
+      {
+        "offline_demo_auto_read_real_tts": "true",
+        "offline_demo_canonical_preserved": "true",
+        "offline_demo_gemini_called": "false",
+        "offline_demo_language": "KO",
+        "offline_demo_lip_state_changed": "true"
+      },
+      {
+        "offline_demo_activity_background_stopped": "true",
+        "offline_demo_delete_stopped": "true",
+        "offline_demo_language": "KO",
+        "offline_demo_manual_real_tts": "true",
+        "offline_demo_no_resume_autoplay": "true"
+      },
+      {
+        "tts_accepted": "true",
+        "tts_audio_bytes": "134060",
+        "tts_failed": "false",
+        "tts_finished": "true",
+        "tts_installed_offline_candidates": "5",
+        "tts_language": "KO",
+        "tts_ranges": "6",
+        "tts_ready": "true",
+        "tts_started": "true"
+      },
+      {
+        "tts_accepted": "true",
+        "tts_audio_bytes": "115150",
+        "tts_failed": "false",
+        "tts_finished": "true",
+        "tts_installed_offline_candidates": "9",
+        "tts_language": "EN",
+        "tts_ranges": "7",
+        "tts_ready": "true",
+        "tts_started": "true"
+      },
+      {
+        "stt_en_ready": "true",
+        "stt_ko_ready": "true",
+        "stt_microphone_capture_attempted": "false",
+        "stt_on_device_service": "true",
+        "stt_readiness_scope": "installed_language",
+        "stt_sdk": "36"
+      },
+      {
+        "ko_stt_fixture_channels": "1",
+        "ko_stt_fixture_pcm_bytes": "118438",
+        "ko_stt_fixture_sample_rate": "24000"
+      },
+      {
+        "ko_stt_final_segments": "1"
+      },
+      {
+        "ko_stt_audio_origin": "known offline TTS fixture via ParcelFileDescriptor",
+        "ko_stt_fixture_channels": "1",
+        "ko_stt_fixture_exact_hangul_match": "true",
+        "ko_stt_fixture_pcm_bytes": "118438",
+        "ko_stt_fixture_sample_rate": "24000",
+        "ko_stt_gemini_called": "false",
+        "ko_stt_host_microphone_used": "false",
+        "ko_stt_real_recognition": "true"
+      }
+    ],
+    "model_setup_evidence": [
+      {
+        "stt_before_installed_languages": "en-US",
+        "stt_before_ko_installed": "false",
+        "stt_before_pending_languages": "",
+        "stt_before_supported_local_languages": "de-DE,es-ES,fr-FR,it-IT,en-AU,en-GB,en-IE,en-SG,ja-JP,de-AT,de-BE,de-CH,en-CA,en-IN,es-US,fr-BE,fr-CA,fr-CH,hi-IN,id-ID,it-CH,ko-KR,pt-BR,th-TH,cmn-Hans-CN,cmn-Hant-TW,pl-PL,ru-RU,tr-TR,vi-VN"
+      },
+      {
+        "stt_download_progress": "0"
+      },
+      {
+        "stt_download_progress": "16"
+      },
+      {
+        "stt_download_progress": "28"
+      },
+      {
+        "stt_download_progress": "47"
+      },
+      {
+        "stt_download_progress": "58"
+      },
+      {
+        "stt_download_progress": "63"
+      },
+      {
+        "stt_download_progress": "70"
+      },
+      {
+        "stt_download_progress": "76"
+      },
+      {
+        "stt_download_progress": "86"
+      },
+      {
+        "stt_download_result": "success"
+      },
+      {
+        "stt_after_installed_languages": "en-US,ko-KR",
+        "stt_after_ko_installed": "true",
+        "stt_after_pending_languages": "",
+        "stt_after_supported_local_languages": "de-DE,es-ES,fr-FR,it-IT,en-AU,en-GB,en-IE,en-SG,ja-JP,de-AT,de-BE,de-CH,en-CA,en-IN,es-US,fr-BE,fr-CA,fr-CH,hi-IN,id-ID,it-CH,pt-BR,th-TH,cmn-Hans-CN,cmn-Hant-TW,pl-PL,ru-RU,tr-TR,vi-VN"
+      },
+      {
+        "stt_capture_attempted": "false",
+        "stt_final_ko_installed": "true",
+        "stt_model_download_attempted": "true"
+      }
+    ],
+    "log": "docs/korean-voice-final-verification.log",
+    "xml": "docs/korean-voice-final-instrumentation.xml"
+  },
+  "submission_preparation": {
+    "report": "docs/SUBMISSION_READINESS.md",
+    "readiness_result": "docs/submission-readiness.json",
+    "checker_regressions": {
+      "tests": 12,
+      "failures": 0
+    },
+    "relative_document_links_valid": true,
+    "app_and_test_source_hashes_unchanged": true,
+    "debug_apk_hash_unchanged": true,
+    "build_log": "docs/submission-polish-build.log",
+    "gradle_tasks": 94,
+    "executed_tasks": 1,
+    "up_to_date_tasks": 93,
+    "unit_results_reused_not_rerun": true,
+    "android_instrumentation_rerun": false,
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 17
+    },
+    "license_selected": false,
+    "contest_eligibility_confirmed": false,
+    "paid_calls_made": false,
+    "pushed_or_published": false,
+    "external_messages_sent": false,
+    "changed_files": [
+      ".gitignore",
+      "dev.ps1",
+      "check-submission.ps1",
+      "README.md",
+      "docs/DEVELOPMENT_STATUS.md",
+      "docs/DEVELOPMENT_ROADMAP.md",
+      "docs/SUBMISSION_EN.md",
+      "docs/TESTING_EN.md",
+      "docs/LICENSING_STATUS.md",
+      "docs/SUBMISSION_READINESS.md",
+      "docs/submission-readiness.json",
+      "docs/submission-readiness-checks.json"
+    ],
+    "latest_verification": "docs/feature-verification-results.json"
+  },
+  "feature_verification": {
+    "report": "docs/FEATURE_VERIFICATION.md",
+    "results": "docs/feature-verification-results.json",
+    "android_passed": 49,
+    "intentional_skips": 1,
+    "tool_tests": 12,
+    "tool_failures": 0,
+    "fresh_gradle_tasks": 158,
+    "app_source_changed": false,
+    "real_gemini_inference_verified": false
+  },
+  "voice_chat_polish": {
+    "date_kst": "2026-11-14",
+    "report": "docs/VOICE_CHAT_POLISH.md",
+    "app_debug_junit": {
+      "skipped": 0,
+      "tests": 94,
+      "errors": 0,
+      "failures": 0
+    },
+    "app_release_junit": {
+      "skipped": 0,
+      "tests": 94,
+      "errors": 0,
+      "failures": 0
+    },
+    "core_junit": {
+      "skipped": 0,
+      "tests": 95,
+      "errors": 0,
+      "failures": 0
+    },
+    "core_results_reused": true,
+    "full_instrumentation": {
+      "tests": 53,
+      "xml": "docs/voice-polish-instrumentation.xml",
+      "passed": 52,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 1
+    },
+    "full_suite_scope_note": "Full suite precedes final header/spacing adjustment; final presentation tests, unit tests, APK builds and lint were rerun.",
+    "final_large_font_presentation": {
+      "screen_dp": "360x640",
+      "tests": 5,
+      "font_scale": 1.8,
+      "log": "docs/voice-polish-large-font-final.log",
+      "failures": 0
+    },
+    "final_build_log": "docs/voice-polish-final-build.log",
+    "final_gradle_tasks": {
+      "executed": 34,
+      "up_to_date": 122,
+      "total": 156
+    },
+    "lint_debug": {
+      "warnings": 17,
+      "errors": 0
+    },
+    "lint_release": {
+      "warnings": 8,
+      "errors": 0
+    },
+    "real_korean_tts_verified": true,
+    "real_korean_stt_synthetic_pcm_verified": true,
+    "english_stt_ready": false,
+    "real_gemini_inference_verified": false,
+    "human_microphone_recognition_verified": false,
+    "physical_device_verified": false,
+    "display_and_network_restored": true,
+    "paid_calls_made": false,
+    "pushed_or_deployed": false,
+    "external_messages_sent": false,
+    "screenshot": "docs/screenshots/voice-polish-small-large-font.png",
+    "changed_source_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/VoiceOfflineFlowTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/VoicePresentationTest.kt",
+      "app/src/main/java/com/alwayshere/mira/MiraViewModel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/VoicePanel.kt",
+      "app/src/main/java/com/alwayshere/mira/voice/VoiceController.kt",
+      "app/src/main/java/com/alwayshere/mira/voice/VoiceDraftPolicy.kt",
+      "app/src/test/java/com/alwayshere/mira/voice/VoiceControllerTest.kt",
+      "app/src/test/java/com/alwayshere/mira/voice/VoiceDraftPolicyTest.kt"
+    ],
+    "debug_apk": {
+      "bytes": 45182826,
+      "sha256": "72a907d3db42aa5b7fe6b3cc1d9daaf53ad63fbebe9a5494b88b14f7d79556f8",
+      "path": "app/build/outputs/apk/debug/app-debug.apk"
+    },
+    "release_apk": {
+      "bytes": 34194377,
+      "sha256": "01453024febcf3464dd12b13a2a2540faf9e80114a9e412eb3127951a9c627a5",
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk"
+    }
+  },
+  "settings_redesign": {
+    "date_kst": "2026-11-15",
+    "report": "docs/SETTINGS_REDESIGN.md",
+    "final_build_log": "docs/settings-final-build.log",
+    "final_gradle_tasks": {
+      "total": 158,
+      "executed": 31,
+      "up_to_date": 127
+    },
+    "core_results_reused": true,
+    "full_android_suite": {
+      "before_system_bar_only_fix": true,
+      "tests": 58,
+      "errors": 0,
+      "failures": 0,
+      "xml": "docs/settings-instrumentation.xml",
+      "skipped": 1,
+      "passed": 57
+    },
+    "system_bar_regression": {
+      "xml": "docs/settings-system-bars-green.xml",
+      "errors": 0,
+      "tests": 1,
+      "failures": 0
+    },
+    "final_large_font_settings": {
+      "tests": 6,
+      "errors": 0,
+      "failures": 0,
+      "screen_dp": "360x640",
+      "log": "docs/settings-large-font-final.log",
+      "font_scale": 1.8
+    },
+    "real_gemini_inference_verified": false,
+    "paid_calls_made": false,
+    "pushed_or_deployed": false,
+    "external_messages_sent": false,
+    "screenshots": [
+      "docs/screenshots/settings-home.png",
+      "docs/screenshots/settings-home-paper.png",
+      "docs/screenshots/settings-privacy.png",
+      "docs/screenshots/settings-home-large-font.png"
+    ],
+    "core_junit": {
+      "errors": 0,
+      "tests": 95,
+      "skipped": 0,
+      "failures": 0
+    },
+    "app_debug_junit": {
+      "errors": 0,
+      "tests": 94,
+      "skipped": 0,
+      "failures": 0
+    },
+    "app_release_junit": {
+      "errors": 0,
+      "tests": 94,
+      "skipped": 0,
+      "failures": 0
+    },
+    "lint_debug": {
+      "warnings": 8,
+      "errors": 0
+    },
+    "lint_release": {
+      "warnings": 8,
+      "errors": 0
+    },
+    "debug_apk": {
+      "bytes": 45263342,
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "sha256": "5173988a210a5fc0d7b4724e4006bb283b6114e44dbec28eef2008ca542b3a73"
+    },
+    "release_apk": {
+      "bytes": 34243529,
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "sha256": "fa3567574ae751eabf87e93893ab16749c20f32c5c17d7a67cc4733d46aa97b1"
+    },
+    "changed_source_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/AppearanceUiTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/ChatSmokeTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/IntegratedMotionTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/SettingsNavigationTest.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/AvatarPanel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraPanels.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/UsagePanel.kt"
+    ],
+    "display_and_network_restored": true,
+    "style_restored": "CLASSIC"
+  },
+  "chat_app_reference_refresh": {
+    "date_kst": "2026-11-15",
+    "report": "docs/CHAT_APP_REFERENCE_REFRESH.md",
+    "build_log": "docs/chat-app-refresh-build.log",
+    "gradle_tasks": {
+      "total": 158,
+      "up_to_date": 113,
+      "executed": 45
+    },
+    "core_results_reused": true,
+    "large_font_ui": {
+      "log": "docs/chat-app-refresh-large-font.log",
+      "font_scale": 1.8,
+      "failures": 0,
+      "screen_dp": "360x640",
+      "errors": 0,
+      "tests": 13
+    },
+    "real_gemini_inference_verified": false,
+    "human_microphone_verified": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "external_messages_sent": false,
+    "reference_sources": [
+      "https://play.google.com/store/apps/details?id=com.openai.chatgpt&hl=en",
+      "https://help.openai.com/en/articles/8142208-chatgpt-ios-and-android-app-faq",
+      "https://play.google.com/store/apps/details?id=com.anthropic.claude&hl=en",
+      "https://support.google.com/gemini/answer/14554984?hl=en&co=GENIE.Platform%3DAndroid"
+    ],
+    "reference_scope": "Official public promotional screenshots and help pages; no signed-in app inspection",
+    "screenshots": [
+      "docs/screenshots/chat-app-refresh-empty.png",
+      "docs/screenshots/chat-app-refresh-conversation.png",
+      "docs/screenshots/chat-app-refresh-settings.png",
+      "docs/screenshots/chat-app-refresh-avatar.png",
+      "docs/screenshots/chat-app-refresh-voice.png",
+      "docs/screenshots/chat-app-refresh-appearance.png",
+      "docs/screenshots/chat-app-refresh-paper.png",
+      "docs/screenshots/chat-app-refresh-copy-feedback.png"
+    ],
+    "core_junit": {
+      "failures": 0,
+      "tests": 95,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "failures": 0,
+      "tests": 94,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "failures": 0,
+      "tests": 94,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android_instrumentation": {
+      "passed": 59,
+      "failures": 0,
+      "xml": "docs/chat-app-refresh-instrumentation.xml",
+      "skipped": 1,
+      "errors": 0,
+      "tests": 60
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "debug_apk": {
+      "sha256": "70e0c5974b1880ea59ca679c46d0bb9494c6a98f4e33f2b7a8522ccabc89102c",
+      "bytes": 45272282,
+      "path": "app/build/outputs/apk/debug/app-debug.apk"
+    },
+    "release_apk": {
+      "sha256": "7cb16f6be077a83ba89827d746370b5144b854fabaf1aad6c6d33c791cfb99e9",
+      "bytes": 34243529,
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk"
+    },
+    "changed_source_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/ChatSmokeTest.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/AppearancePanel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/AvatarPanel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraIcons.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraPanels.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/UsagePanel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/VoicePanel.kt"
+    ],
+    "display_and_network_restored": true,
+    "style_restored": "CLASSIC"
+  },
+  "data_usability": {
+    "date_kst": "2026-11-15",
+    "report": "docs/DATA_USABILITY.md",
+    "core_junit": {
+      "tests": 95,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core_results_reused": true,
+    "app_debug_junit": {
+      "tests": 94,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "tests": 94,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android_instrumentation": {
+      "tests": 63,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "passed": 62,
+      "xml": "docs/data-usability-instrumentation.xml"
+    },
+    "large_font_ui": {
+      "tests": 3,
+      "failures": 0,
+      "screen_dp": "360x640",
+      "font_scale": 1.8,
+      "log": "docs/data-usability-large-font.log"
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "build_log": "docs/data-usability-build.log",
+    "gradle_tasks": {
+      "total": 158,
+      "executed": 40,
+      "up_to_date": 118
+    },
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 45312194,
+      "sha256": "b3b0519da5691023b174135915d27b0a23eaf7673ae3b3c8e69993056ab968ce"
+    },
+    "release_apk": {
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "bytes": 34276297,
+      "sha256": "cbec259257ae79f40dd8f4af0e210b57101e4945217a1f7388fc4691728a7b6f"
+    },
+    "changed_source_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/DataUsabilityUiTest.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/DataConnectionsContent.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraPanels.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt"
+    ],
+    "additional_android_permissions_added": false,
+    "new_data_source_choice_pending": true,
+    "real_gemini_inference_verified": false,
+    "firebase_config_present": false,
+    "real_korean_stt_synthetic_pcm_verified": true,
+    "real_korean_tts_verified": true,
+    "human_microphone_verified": false,
+    "physical_device_verified": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "external_messages_sent": false,
+    "display_and_network_restored": true,
+    "screenshots": [
+      "docs/screenshots/data-usability-overview.png"
+    ]
+  },
+  "five_review_fixes": {
+    "date_kst": "2026-11-15",
+    "report": "docs/FIVE_REVIEW_FIXES.md",
+    "core_junit": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "tests": 99,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "tests": 99,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core_results_reused_in_final_run": true,
+    "core_tests_executed_earlier_this_task": true,
+    "android_instrumentation": {
+      "tests": 68,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "passed": 67,
+      "xml": "docs/five-fixes-instrumentation.xml"
+    },
+    "focused_ui": {
+      "tests": 5,
+      "failures": 0,
+      "log": "docs/five-fixes-focused-ui-retry.log"
+    },
+    "large_font_ui": {
+      "tests": 8,
+      "failures": 0,
+      "screen_dp": "360x640",
+      "font_scale": 1.8,
+      "log": "docs/five-fixes-large-font.log"
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "build_log": "docs/five-fixes-final-verification.log",
+    "gradle_tasks": {
+      "total": 159,
+      "executed": 41,
+      "up_to_date": 118
+    },
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 45330518,
+      "sha256": "091b6394b1bf48d7090e0bfd84f39a210b4eb56d1eb4a7916907864e094c3fd5"
+    },
+    "release_apk": {
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "bytes": 34292681,
+      "sha256": "4769933abe1971d31029a40b3cbad679920c87255f13a54aceb31c5dc56b1150"
+    },
+    "changed_source_files": [
+      "app/src/androidTest/java/com/alwayshere/mira/DataUsabilityUiTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/MemoryCorrectionPresentationTest.kt",
+      "app/src/androidTest/java/com/alwayshere/mira/SettingsNavigationTest.kt",
+      "app/src/main/java/com/alwayshere/mira/ai/AiAvailabilityMonitor.kt",
+      "app/src/main/java/com/alwayshere/mira/MiraViewModel.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/DataConnectionsContent.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MemoryCorrectionDialog.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraPanels.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+      "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt",
+      "app/src/test/java/com/alwayshere/mira/ai/AiAvailabilityMonitorTest.kt",
+      "core/src/main/kotlin/com/alwayshere/core/ChatSession.kt",
+      "core/src/main/kotlin/com/alwayshere/core/DialoguePrompt.kt",
+      "core/src/test/kotlin/com/alwayshere/core/DialoguePromptTest.kt",
+      "core/src/test/kotlin/com/alwayshere/core/SessionTest.kt"
+    ],
+    "additional_android_permissions_added": false,
+    "private_dialogue_adapter_unchanged": true,
+    "firebase_config_present": false,
+    "real_gemini_inference_verified": false,
+    "physical_device_verified": false,
+    "human_microphone_verified": false,
+    "real_korean_stt_synthetic_pcm_verified": true,
+    "real_korean_tts_verified": true,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "external_messages_sent": false,
+    "display_and_network_restored": true,
+    "network_after": {
+      "airplane": "0",
+      "wifi": "1",
+      "data": "1"
+    },
+    "initial_ui_environment_failures": 2,
+    "initial_ui_failure_reason": "System UI ANR overlay blocked activity focus before test actions",
+    "initial_gradle_invocation_failed_before_tasks": true,
+    "screenshots": [
+      "docs/screenshots/five-fixes-data-status.png",
+      "docs/screenshots/five-fixes-deletion-notice.png"
+    ]
+  },
+  "firebase_preparation": {
+    "date_kst": "2026-11-15",
+    "report": "docs/FIREBASE_PREPARATION_RESULTS.md",
+    "user_guide": "docs/FIREBASE_SETUP_KO.md",
+    "user_device": "Samsung Galaxy S25+",
+    "new_firebase_project_required": true,
+    "firebase_project_created": false,
+    "firebase_project_id": null,
+    "console_automation_available": false,
+    "configuration_status": "MISSING",
+    "configuration_imported": false,
+    "configuration_helper_tests": {
+      "tests": 14,
+      "failures": 0
+    },
+    "existing_checker_tests": {
+      "tests": 12,
+      "failures": 0
+    },
+    "unit_results_reused": true,
+    "core_junit": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "tests": 99,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "tests": 99,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "gradle_tasks": {
+      "total": 158,
+      "executed": 10,
+      "up_to_date": 148
+    },
+    "build_log": "docs/firebase-preparation-build.log",
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "appcheck_instrumentation_compiled": true,
+    "appcheck_instrumentation_executed": false,
+    "full_instrumentation_rerun": false,
+    "real_token_exchange_verified": false,
+    "server_enforcement_verified": false,
+    "real_on_device_inference_verified": false,
+    "real_cloud_inference_verified": false,
+    "debug_signatures": {
+      "package_name": "com.alwayshere.mira",
+      "certificate_kind": "DEBUG_NOT_RELEASE",
+      "sha1": "54:24:C1:CC:D1:00:60:2A:94:FB:B2:7B:F9:89:95:5C:1D:98:48:2F",
+      "sha256": "39:DB:99:E7:37:0C:56:61:A0:D6:A7:86:C4:D0:A0:A2:76:F6:14:CF:E7:D6:D9:D1:22:E8:79:78:F0:89:C8:08",
+      "signing_key_exported": false,
+      "model_called": false
+    },
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 45330518,
+      "sha256": "091b6394b1bf48d7090e0bfd84f39a210b4eb56d1eb4a7916907864e094c3fd5"
+    },
+    "release_apk": {
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "bytes": 34292681,
+      "sha256": "4769933abe1971d31029a40b3cbad679920c87255f13a54aceb31c5dc56b1150"
+    },
+    "debug_apk_unchanged": true,
+    "app_and_core_main_source_unchanged": true,
+    "connected_devices_at_check": 0,
+    "cloud_enabled": false,
+    "avatar_cloud_enabled": false,
+    "billing_enabled_by_this_task": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "official_sources": [
+      "https://firebase.google.com/docs/ai-logic/get-started?platform=android",
+      "https://firebase.google.com/docs/ai-logic/app-check",
+      "https://firebase.google.com/docs/app-check/android/debug-provider",
+      "https://firebase.google.com/docs/app-check/android/play-integrity-provider",
+      "https://firebase.google.com/docs/ai-logic/models",
+      "https://developers.google.com/ml-kit/genai"
+    ]
+  },
+  "android_instrumentation_scope_note": "Final full 85-case API36 run: 83 pass, App Check and speech-install opt-ins skipped. Four new director tests included; current tests/code. Fake cloud routing and explicit authored demo are not real Firebase inference.",
+  "branding": {
+    "date_kst": "2026-11-15",
+    "app_name": "MIRA",
+    "full_name": "MIRA-Memory-Integrated Relationship Assistant",
+    "firebase_display_name": "MIRA",
+    "package_name": "com.alwayshere.mira",
+    "apk_label_verified": true,
+    "korean_apk_label_verified": true,
+    "build_log": "docs/mira-name-build.log",
+    "checker_tests": {
+      "tests": 12,
+      "failures": 0
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "android_device_test_run": false,
+    "release_rebuilt": false,
+    "paid_model_calls_made": false,
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 45384630,
+      "sha256": "4da933caed2ef89982a353692e63c1071989447a94aece2307f85378e2220dfa"
+    }
+  },
+  "app_check_runtime": {
+    "real_token_exchange_verified": false,
+    "server_enforcement_verified": false,
+    "evidence_report": null
+  },
+  "contest_preparation": {
+    "date_kst": "2026-11-15",
+    "report": "docs/CONTEST_PREPARATION_RESULTS.md",
+    "submission_checker_tests": {
+      "tests": 31,
+      "failures": 0,
+      "new_regressions": 19,
+      "pre_fix_failures": 19
+    },
+    "firebase_helper_tests": {
+      "tests": 14,
+      "failures": 0
+    },
+    "gradle_tasks": {
+      "total": 94,
+      "executed": 5,
+      "up_to_date": 89
+    },
+    "build_log": "docs/contest-preparation-verify.log",
+    "core_and_app_unit_results_reused": true,
+    "app_and_test_sources_unchanged": true,
+    "debug_apk_unchanged": true,
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 17
+    },
+    "android_instrumentation_rerun": false,
+    "relative_links_checked": 115,
+    "submission_assets_provided": false,
+    "firebase_config_present": false,
+    "real_gemini_inference_verified": false,
+    "real_appcheck_verified": false,
+    "root_license_selected": false,
+    "paid_model_calls_made": false,
+    "pushed_or_published": false,
+    "organizer_messages_sent": false,
+    "source_urls": [
+      "https://firebasehybridaihackathon.devpost.com/",
+      "https://firebasehybridaihackathon.devpost.com/rules",
+      "https://firebasehybridaihackathon.devpost.com/details/faqs",
+      "https://firebasehybridaihackathon.devpost.com/resources"
+    ],
+    "initial_relative_links_checked": 83,
+    "strict_readiness_exit_code": 2,
+    "strict_readiness_log": "docs/contest-readiness-strict.json"
+  },
+  "latest_preparation_report": "docs/CONTEST_PREPARATION_RESULTS.md",
+  "stage3_horror": {
+    "date_kst": "2026-11-15",
+    "report": "docs/STAGE3_HORROR_EFFECTS.md",
+    "source_changes": {
+      "modified": [
+        "app/src/main/AndroidManifest.xml",
+        "app/src/main/java/com/alwayshere/mira/MiraApplication.kt",
+        "app/src/main/java/com/alwayshere/mira/MiraViewModel.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt"
+      ],
+      "added": [
+        "app/src/androidTest/java/com/alwayshere/mira/HorrorNotificationPlatformTest.kt",
+        "app/src/androidTest/java/com/alwayshere/mira/Stage3HorrorPresentationTest.kt",
+        "app/src/androidTest/java/com/alwayshere/mira/Stage3HorrorUiTest.kt",
+        "app/src/main/java/com/alwayshere/mira/horror/AndroidHorrorNotices.kt",
+        "app/src/main/java/com/alwayshere/mira/horror/HorrorEffectsPolicy.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/AvatarCloseUp.kt",
+        "app/src/test/java/com/alwayshere/mira/horror/HorrorEffectsPolicyTest.kt"
+      ],
+      "removed": []
+    },
+    "git_all_untracked": true,
+    "commit_push_deploy_performed": false,
+    "core_junit": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core_results_reused": true,
+    "app_debug_junit": {
+      "tests": 110,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "tests": 110,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "new_policy_cases": 11,
+    "new_android_cases": 7,
+    "android_instrumentation": {
+      "tests": 76,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 2,
+      "passed": 74,
+      "xml": "docs/stage3-horror-instrumentation.xml"
+    },
+    "large_font": {
+      "passed": 12,
+      "failures": 0,
+      "size": "720x1280",
+      "density": 320,
+      "font_scale": 1.8,
+      "log": "docs/stage3-horror-large-font.log"
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 17
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 45384689,
+      "sha256": "ed0c99001015f06572da6ccf4a413363fce1e5f2e5e3fcf892055a076065de14"
+    },
+    "release_apk": {
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "bytes": 34325941,
+      "sha256": "71b11f7c5b34fde607d96cd6ae221405b028c6f4acbc1926c140f41aad159708"
+    },
+    "test_apk": {
+      "path": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+      "bytes": 3267161,
+      "sha256": "e174d5cb25ed7fb53173b0d3a23e91c0dfc5602829dc4ae5a9ce88b45cf00b58"
+    },
+    "release_rebuilt": true,
+    "full_build_log": "docs/stage3-horror-final-verification.log",
+    "gradle_tasks": {
+      "total": 159,
+      "executed": 50,
+      "up_to_date": 109
+    },
+    "initial_failures": {
+      "lint_activity_context_cast": 1,
+      "first_instrumentation_failures": 3,
+      "focus_failures_overlapped_system_ui_anr": 2,
+      "notification_async_cancel_test_fixed": true,
+      "log": "docs/stage3-horror-first-verification.log",
+      "xml": "docs/stage3-horror-first-instrumentation.xml"
+    },
+    "features": {
+      "close_up_current_avatar": true,
+      "close_up_ms": 220,
+      "close_up_requires_proposal_and_global_intensity_2": true,
+      "unicode_visual_only": true,
+      "close_up_and_notices_default_off": true,
+      "options_session_only": true,
+      "notice_delays_seconds": [
+        120,
+        60,
+        90
+      ],
+      "notice_expiry_seconds": 600,
+      "notice_cooldown_seconds": 900,
+      "posted_notice_timeout_seconds": 60,
+      "notice_templates_authored_not_inference": true
+    },
+    "platform_evidence": {
+      "native_alarm_scheduled": true,
+      "native_notification_post_and_cancel_verified": true,
+      "delivery_clock_controlled": true,
+      "natural_alarm_firing_verified": false,
+      "runtime_permission_denial_ui_verified": true,
+      "denial_screenshot": "docs/screenshots/stage3-horror-settings.png",
+      "receiver_unexported_verified": true,
+      "test_device_restored": "docs/stage3-horror-device-restored.json"
+    },
+    "preserved": {
+      "core_unchanged": true,
+      "existing_tests_unchanged": true,
+      "assets_unchanged": true,
+      "model_adapters_unchanged": true,
+      "no_canonical_chat_mutation_for_effects": true
+    },
+    "reads_current_other_app": false,
+    "background_model_calls": false,
+    "real_cloud_inference_verified": false,
+    "real_on_device_inference_verified": false,
+    "app_check_verified": false,
+    "physical_device_verified": false,
+    "paid_model_calls_made": false,
+    "firebase_config_present": false,
+    "official_platform_sources": [
+      "https://developer.android.com/develop/ui/views/notifications/notification-permission",
+      "https://developer.android.com/develop/background-work/services/alarms/schedule"
+    ]
+  },
+  "latest_implementation_report": "docs/AUTOMATIC_SCENE_DIRECTOR.md",
+  "horror_variety": {
+    "date_kst": "2026-11-15",
+    "report": "docs/HORROR_VARIETY.md",
+    "user_tone_choice": "mixed character anomalies and error-screen atmosphere",
+    "source_changes": {
+      "modified": [
+        "app/src/androidTest/java/com/alwayshere/mira/Stage3HorrorUiTest.kt",
+        "app/src/main/java/com/alwayshere/mira/MiraViewModel.kt",
+        "app/src/main/java/com/alwayshere/mira/horror/HorrorEffectsPolicy.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt",
+        "core/src/main/kotlin/com/alwayshere/core/ChatSession.kt",
+        "core/src/test/kotlin/com/alwayshere/core/IntegratedExperienceTest.kt"
+      ],
+      "added": [
+        "app/src/androidTest/java/com/alwayshere/mira/HorrorVarietyPresentationTest.kt",
+        "app/src/androidTest/java/com/alwayshere/mira/HorrorVarietyUiTest.kt",
+        "app/src/main/java/com/alwayshere/mira/horror/HorrorVisualPolicy.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/HorrorAtmosphere.kt",
+        "app/src/test/java/com/alwayshere/mira/horror/HorrorVisualPolicyTest.kt"
+      ],
+      "removed": []
+    },
+    "source_before": "docs/horror-variety-before.json",
+    "source_after": "docs/horror-variety-after.json",
+    "core_junit": {
+      "tests": 99,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "tests": 120,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "tests": 120,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "new_app_policy_cases": 10,
+    "new_core_regression_cases": 1,
+    "new_android_cases": 5,
+    "android_instrumentation": {
+      "tests": 81,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 2,
+      "passed": 79,
+      "xml": "docs/horror-variety-instrumentation.xml"
+    },
+    "full_device_log": "docs/horror-variety-full-instrumentation.log",
+    "focused_android": {
+      "tests": 8,
+      "failures": 0,
+      "log": "docs/horror-variety-focused-final.log"
+    },
+    "latest_ui_after_test_harness_changes": {
+      "tests": 3,
+      "failures": 0,
+      "log": "docs/horror-variety-ui-final.log"
+    },
+    "large_font": {
+      "tests": 12,
+      "failures": 0,
+      "size": "720x1280",
+      "density": 320,
+      "font_scale": 1.8,
+      "log": "docs/horror-variety-large-font.log"
+    },
+    "full_suite_precedes_test_only_scroll_clipboard_ime_changes": true,
+    "production_sources_and_apks_unchanged_after_full_suite": true,
+    "full_suite_test_apk_sha256": "3292c496301c3859c2bd0db828f5bbf9448d1bbf2b7842ea6ba352484db59849",
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 17
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "final_build_log": "docs/horror-variety-final-build.log",
+    "final_test_compile_log": "docs/horror-variety-final-test-build-ime.log",
+    "final_lint_log": "docs/horror-variety-final-lint.log",
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 45384689,
+      "sha256": "66c204de1871dd7fc8c7e2ddaba3cf6ca180e6f2845e66c388131203a55c6805"
+    },
+    "release_apk": {
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "bytes": 34358709,
+      "sha256": "6f25dcb72e5792484c40d5cdf14330fe54e076a6719281ba9ed3743dcde60b1d"
+    },
+    "test_apk": {
+      "path": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+      "bytes": 3304641,
+      "sha256": "c8c69faa82e5106809c45288f222941c3c8c27334818147ec0ad817db8fe4da4"
+    },
+    "features": {
+      "styles": [
+        "FRACTURE",
+        "ECHO",
+        "SIGNAL_LOSS"
+      ],
+      "varied_selection": "deterministic event sequence cycle",
+      "screen_artifacts": [
+        "FRACTURE_BANDS",
+        "AFTERIMAGE",
+        "SCANLINES"
+      ],
+      "screen_opt_in_default": false,
+      "options_session_only": true,
+      "captions_authored_text_not_audio_or_model_output": true,
+      "decorations_max_added_chars": 96,
+      "canonical_clipboard_speech_accessibility_and_history": true,
+      "reduced_motion_suppresses_new_effects": true,
+      "existing_event_timeout_and_cooldown_preserved": true
+    },
+    "fixed_existing_defect": {
+      "scripted_demo_intensity_was_hardcoded_to_1": true,
+      "now_uses_user_selected_abstract_context_intensity": true,
+      "genuine_cloud_intensity_never_raised": true,
+      "regression_failed_before_fix": "docs/horror-variety-demo-red.log"
+    },
+    "initial_failures": {
+      "policy_stub_tests": 10,
+      "policy_stub_failures": 6,
+      "focused_stage_option_and_demo_intensity_failures": [
+        1,
+        1
+      ],
+      "large_font_first_failures": 1,
+      "large_font_second_failures": 1,
+      "resolved_in_latest_targeted_runs": true
+    },
+    "preserved": {
+      "assets_models_manifest_and_payload_contract_hashes_match": true,
+      "protected_source_files": 16,
+      "new_permissions": false,
+      "new_dependencies": false,
+      "private_dialogue_only_on_device_unchanged": true,
+      "genuine_model_adapters_unchanged": true
+    },
+    "screenshots": [
+      "docs/screenshots/horror-fracture.png",
+      "docs/screenshots/horror-echo.png",
+      "docs/screenshots/horror-signal-loss.png"
+    ],
+    "screenshot_kind": "public synthetic Compose fixtures; not model inference",
+    "device_restored": "docs/horror-variety-device-restored.json",
+    "real_cloud_inference_verified": false,
+    "real_on_device_inference_verified": false,
+    "real_app_check_verified": false,
+    "physical_device_verified": false,
+    "paid_model_calls_made": false,
+    "pushed_deployed_published_or_committed": false,
+    "firebase_config_present": false,
+    "git_all_untracked": true
+  },
+  "automatic_scene_director": {
+    "date_kst": "2026-11-15",
+    "report": "docs/AUTOMATIC_SCENE_DIRECTOR.md",
+    "source_changes": {
+      "modified": [
+        "app/src/androidTest/java/com/alwayshere/mira/Stage3HorrorUiTest.kt",
+        "app/src/main/java/com/alwayshere/mira/MiraViewModel.kt",
+        "app/src/main/java/com/alwayshere/mira/ai/FirebaseEngines.kt",
+        "app/src/main/java/com/alwayshere/mira/horror/HorrorEffectsPolicy.kt",
+        "app/src/main/java/com/alwayshere/mira/horror/HorrorVisualPolicy.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/MiraScreen.kt",
+        "app/src/main/java/com/alwayshere/mira/ui/SettingsPanel.kt",
+        "core/src/main/kotlin/com/alwayshere/core/ChatSession.kt",
+        "core/src/main/kotlin/com/alwayshere/core/Models.kt",
+        "core/src/main/kotlin/com/alwayshere/core/Policy.kt",
+        "core/src/test/kotlin/com/alwayshere/core/PolicyTest.kt"
+      ],
+      "added": [
+        "app/src/androidTest/java/com/alwayshere/mira/AutomaticSceneDirectorUiTest.kt",
+        "app/src/test/java/com/alwayshere/mira/horror/DirectedSceneVisualTest.kt",
+        "core/src/main/kotlin/com/alwayshere/core/SceneDirector.kt",
+        "core/src/main/kotlin/com/alwayshere/core/SceneDirectorPrompt.kt",
+        "core/src/test/kotlin/com/alwayshere/core/SceneDirectorTest.kt",
+        "core/src/test/kotlin/com/alwayshere/core/SceneIntegrationTest.kt",
+        "core/src/test/kotlin/com/alwayshere/core/SceneWireTest.kt"
+      ],
+      "removed": []
+    },
+    "source_before": "docs/scene-director-before.json",
+    "source_after": "docs/scene-director-after.json",
+    "core_junit": {
+      "tests": 121,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "tests": 123,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_release_junit": {
+      "tests": 123,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "new_core_cases": 22,
+    "new_app_visual_cases": 3,
+    "new_android_cases": 4,
+    "android_instrumentation": {
+      "tests": 85,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 2,
+      "passed": 83,
+      "xml": "docs/scene-director-instrumentation.xml"
+    },
+    "focused_ui": {
+      "tests": 7,
+      "failures": 0,
+      "log": "docs/scene-director-focused-ui.log"
+    },
+    "large_font": {
+      "tests": 11,
+      "failures": 0,
+      "size": "720x1280",
+      "density": 320,
+      "font_scale": 1.8,
+      "log": "docs/scene-director-large-font.log"
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 17
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "build_log": "docs/scene-director-final-build.log",
+    "final_unit_test_compile_lint_log": "docs/scene-director-final-test-build.log",
+    "full_device_log": "docs/scene-director-full-instrumentation.log",
+    "debug_apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 46204649,
+      "sha256": "34d80df982961455771a5d437cb5b32bda4a7e1817fafd9eb6c8e1c27e9e1f58"
+    },
+    "release_apk": {
+      "path": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "bytes": 34391477,
+      "sha256": "10b734ec116ebd5b1a6e04d342910cb8ab2e9cd72f28d779d425ddfe389f0e42"
+    },
+    "test_apk": {
+      "path": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+      "bytes": 3321825,
+      "sha256": "94d5276aba003f818ce390ceebe526d88b2a0e36dcaf602f661078bc81570d05"
+    },
+    "contract": {
+      "type": "DIRECTED_SCENE",
+      "flat_json_fields": 12,
+      "steps_min": 2,
+      "steps_max": 4,
+      "unique_steps": true,
+      "total_duration_ms": [
+        1500,
+        3000
+      ],
+      "mandatory_local_recovery_ms": 300,
+      "close_up_max_ms": 220,
+      "max_wire_chars": 768,
+      "arbitrary_text_code_urls_or_background_steps": false,
+      "legacy_contract_preserved": true
+    },
+    "features": {
+      "automatic_post_dialogue_plan_validation_private_reaction_and_playback": true,
+      "capability_snapshot_revalidation": true,
+      "manual_style_authoritative": true,
+      "reduced_motion_skips_planning": true,
+      "interruption_caps_next_intensity": 1,
+      "session_only_preferences_and_recent_plan_metadata": true,
+      "opt_out_and_clear_remove_feedback": true,
+      "private_dialogue_memory_app_names_or_photos_sent_to_cloud": false,
+      "canonical_records_clipboard_speech_accessibility_preserved": true,
+      "default_director_enabled": false,
+      "playback_cursor_bound_to_event_id": true
+    },
+    "initial_failures": {
+      "policy_stub_tests": 7,
+      "policy_stub_failures": 5,
+      "legacy_context_field_allowlist_updated_for_typed_director": true,
+      "first_full_ui_failures": 1,
+      "cause": "Test required an optional atmosphere step even when the valid proposal omitted it",
+      "test_fixed_and_full_suite_rerun": true,
+      "first_xml": "docs/scene-director-first-instrumentation.xml",
+      "first_log": "docs/scene-director-first-full.log"
+    },
+    "verification_limits": {
+      "genuine_firebase_cloud_adapter_compiled": true,
+      "mock_cloud_path_verified": true,
+      "scripted_demo_not_a_model_fallback": true,
+      "actual_firebase_cloud_generation_executed": false,
+      "actual_nano_inference_executed": false,
+      "actual_app_check_exchange_or_enforcement_verified": false,
+      "physical_s25_plus_verified": false,
+      "server_schema_quality_latency_and_real_plan_quality_verified": false
+    },
+    "protected_assets_storage_appearance_manifest_files": 17,
+    "private_adapter_reviewed_only_on_device": true,
+    "new_permissions_or_dependencies": false,
+    "persisted_schema_changed": false,
+    "firebase_config_present": false,
+    "cloud_enabled_by_default": false,
+    "paid_model_calls_made": false,
+    "pushed_published_deployed_or_committed": false,
+    "git_all_untracked": true,
+    "test_device_restored": "docs/scene-director-device-restored.json"
+  },
+  "identity_migration": {
+    "date_kst": "2026-11-15",
+    "project_name": "MIRA",
+    "developer": "에일스바이트",
+    "application_id": "com.aislebyte.mira",
+    "namespace": "com.aislebyte.mira",
+    "core_package": "com.aislebyte.core",
+    "project_directory": "D:/Project/MIRA",
+    "avd_name": "MIRA_API36",
+    "changed_text_files": 142,
+    "assets_preserved": 52,
+    "historical_evidence_preserved": 355,
+    "current_summary_updated": true,
+    "previous_summary_archived": false,
+    "originals_backup": "D:\\DevCaches\\tmp\\mira-rebrand-20261115-state.zip",
+    "core_junit": {
+      "tests": 121,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 121
+    },
+    "app_debug_junit": {
+      "tests": 123,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 123
+    },
+    "app_release_junit": {
+      "tests": 123,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 123
+    },
+    "android_instrumentation": {
+      "tests": 85,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 5,
+      "passed": 80
+    },
+    "android_full_suite": {
+      "tests": 85,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 8,
+      "passed": 77
+    },
+    "android_notification_followup": {
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 5
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 8
+    },
+    "debug_apk_bytes": 44897812,
+    "debug_apk_sha256": "4ee70f26c8939116e6e557647ba4b3ead9a20563592df676ec2b0d41f21d9200",
+    "build_log": "docs/rebrand-build.log",
+    "instrumentation_log": "docs/rebrand-instrumentation.log",
+    "initial_instrumentation": {
+      "completed_failures": 5,
+      "failed_test_names": [
+        "com.aislebyte.mira.AppearanceUiTest.curatedStylesKeepReadingSizeAndReflectManualChanges",
+        "com.aislebyte.mira.AppearanceUiTest.appearanceSurvivesRecreationAndResetKeepsConversation",
+        "com.aislebyte.mira.AutomaticSceneDirectorUiTest.explicitDemoAutomaticallyPlansPlaysAndRecoversWithCanonicalHistory",
+        "com.aislebyte.mira.AutomaticSceneDirectorUiTest.changingCapabilitiesCancelsTheActivePlanWithoutChangingMessages",
+        "com.aislebyte.mira.AutomaticSceneDirectorUiTest.reducedMotionSkipsDirectorAndOrdinaryDialogueContinues"
+      ],
+      "status": "interrupted after System UI ANR dialog prevented window focus",
+      "log": "docs/rebrand-instrumentation-initial-interrupted.log"
+    },
+    "skipped_android_tests": [
+      "com.aislebyte.mira.FirebaseAppCheckConnectionTest.explicitlyAuthorizedTokenExchangeWithoutGeminiCall",
+      "com.aislebyte.mira.KoreanOfflineRecognitionTest.recognizesKnownKoreanOfflineSynthesisThroughAudioPipe",
+      "com.aislebyte.mira.KoreanSpeechModelSetupTest.explicitlyRequestKoreanOnDeviceModelAndReportInstalledState",
+      "com.aislebyte.mira.VoiceOfflineFlowTest.explicitAutoReadConnectsDemoReplyToRealOfflinePlaybackAndLipState",
+      "com.aislebyte.mira.VoiceOfflineFlowTest.manualPlaybackStopsOnActualActivityBackgroundAndDeletion"
+    ],
+    "firebase_config_present": false,
+    "real_cloud_inference_verified": false,
+    "real_on_device_inference_verified": false,
+    "app_data_migrated_between_packages": false,
+    "existing_apps_uninstalled": false,
+    "cloud_calls_made": false,
+    "published_or_pushed": false
+  },
+  "avatar_onboarding": {
+    "date_kst": "2026-11-15",
+    "feature": "first_launch_avatar_questionnaire",
+    "application_id": "com.aislebyte.mira",
+    "questions": [
+      "gender_expression",
+      "visual_mood",
+      "hair_length",
+      "hair_color",
+      "eye_expression",
+      "outfit",
+      "portrait_style",
+      "optional_details"
+    ],
+    "portrait_styles": [
+      "illustration",
+      "anime",
+      "watercolor",
+      "3d",
+      "realistic"
+    ],
+    "candidate_count": 3,
+    "new_unit_tests": 20,
+    "new_android_tests": 4,
+    "core_junit": {
+      "tests": 121,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 121
+    },
+    "app_debug_junit": {
+      "tests": 143,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 143
+    },
+    "app_release_junit": {
+      "tests": 143,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 143
+    },
+    "android_instrumentation": {
+      "tests": 89,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 5,
+      "passed": 84
+    },
+    "focused_android_instrumentation": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 4
+    },
+    "post_language_fix_android": {
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 16
+    },
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 9
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 9
+    },
+    "debug_apk_bytes": 45917244,
+    "debug_apk_sha256": "f48e3a733dc24a3d009b49e8fbe80daddcb3f149eb4656108a528f836beae6d1",
+    "existing_resource_files_preserved": 6,
+    "modified_existing_source_files": [
+      "app/src/androidTest/java/com/aislebyte/mira/AppearanceUiTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/AutomaticSceneDirectorUiTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/AvatarMotionUiTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/AvatarSetupTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/ChatSmokeTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/DataUsabilityUiTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/HorrorVarietyUiTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/IntegratedMotionTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/SettingsNavigationTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/Stage3HorrorUiTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/UsagePanelTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/VoiceOfflineFlowTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/VoiceUiTest.kt",
+      "app/src/main/java/com/aislebyte/mira/MiraApplication.kt",
+      "app/src/main/java/com/aislebyte/mira/MiraViewModel.kt",
+      "app/src/main/java/com/aislebyte/mira/avatar/AvatarController.kt",
+      "app/src/main/java/com/aislebyte/mira/ui/AvatarPanel.kt",
+      "app/src/main/java/com/aislebyte/mira/ui/MiraScreen.kt"
+    ],
+    "baseline_backup": "D:\\DevCaches\\tmp\\mira-onboarding-originals-20261115.zip",
+    "cloud_images_mocked_in_tests": true,
+    "real_cloud_avatar_generation_verified": false,
+    "real_cloud_inference_verified": false,
+    "real_on_device_inference_verified": false,
+    "paid_model_calls_made": false,
+    "firebase_config_present": false,
+    "image_cloud_enabled_by_default": false,
+    "build_log": "docs/avatar-onboarding-final-all.log",
+    "instrumentation_xml": "docs/avatar-onboarding-device.xml",
+    "background_preserves_completed_candidates": true,
+    "appearance_answers_persisted_locally": false,
+    "manual_ui": {
+      "first_run_ko_en_verified": true,
+      "small_screen_width_dp": 320,
+      "system_font_scale_tested": 1.3,
+      "idle_background_return_verified": true,
+      "display_restored": true,
+      "test_permissions_revoked": true,
+      "owned_emulator_stopped": true
+    },
+    "independent_read_only_review": {
+      "critical_findings": 0,
+      "important_findings": 0
+    }
+  },
+  "bug_audit": {
+    "date_kst": "2026-11-15",
+    "scope": "avatar onboarding, navigation, load recovery and existing automated suites",
+    "fixed_issues": [
+      "settings_questionnaire_route_lost_after_recreation",
+      "avatar_load_error_cleared_without_non_destructive_retry"
+    ],
+    "core_junit": {
+      "tests": 121,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 121
+    },
+    "app_debug_junit": {
+      "tests": 144,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 144
+    },
+    "app_release_junit": {
+      "tests": 144,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 144
+    },
+    "android_full_before_wait_fix": {
+      "tests": 91,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 5,
+      "passed": 85
+    },
+    "android_followup": {
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 8
+    },
+    "android_instrumentation": {
+      "tests": 91,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 5,
+      "passed": 86
+    },
+    "android_evidence_xml": [
+      "docs/bug-audit-full-before-test-adjustment.xml",
+      "docs/bug-audit-followup.xml"
+    ],
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 9
+    },
+    "lint_release": {
+      "errors": 0,
+      "warnings": 9
+    },
+    "debug_apk_bytes": 45930400,
+    "debug_apk_sha256": "64709e2320453e005dd533805aa6fa7288af03efb27d64dc7e7c50b16daa419c",
+    "modified_source_files": [
+      "app/src/androidTest/java/com/aislebyte/mira/AvatarFirstLaunchTest.kt",
+      "app/src/androidTest/java/com/aislebyte/mira/AvatarOnboardingUiTest.kt",
+      "app/src/main/java/com/aislebyte/mira/MiraViewModel.kt",
+      "app/src/main/java/com/aislebyte/mira/avatar/AvatarController.kt",
+      "app/src/main/java/com/aislebyte/mira/ui/AvatarPanel.kt",
+      "app/src/main/java/com/aislebyte/mira/ui/MiraScreen.kt",
+      "app/src/test/java/com/aislebyte/mira/avatar/AvatarOnboardingTest.kt"
+    ],
+    "preserved_resource_files": 6,
+    "new_regressions": {
+      "unit": 1,
+      "android": 2
+    },
+    "private_drafts_preferences_or_images_added_to_saved_state": false,
+    "real_cloud_avatar_generation_verified": false,
+    "real_cloud_inference_verified": false,
+    "real_on_device_inference_verified": false,
+    "paid_model_calls_made": false,
+    "pushed_or_deployed": false,
+    "build_log": "docs/bug-audit-verified.log"
+  }
+}

@@ -1,0 +1,275 @@
+package com.aislebyte.mira.documents
+
+import android.app.Service
+import android.content.Intent
+import android.graphics.pdf.PdfRenderer
+import android.os.Binder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Parcel
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.system.Os
+import android.system.OsConstants
+import androidx.annotation.RequiresApi
+import java.io.EOFException
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal enum class DocumentIssue {
+    UNAVAILABLE,
+    LOCAL_FILES_ONLY,
+    INVALID_FILE,
+    UNSUPPORTED_TEXT,
+    UNSUPPORTED_PDF_VERSION,
+    ENCRYPTED_PDF,
+    NO_TEXT,
+    FILE_LIMIT,
+    PAGE_LIMIT,
+    TEXT_LIMIT,
+    TIMED_OUT,
+    OCR_UNAVAILABLE,
+}
+
+internal sealed interface DocumentExtraction {
+    class Content(
+        val pdf: Boolean,
+        val sources: List<String>,
+        val ocrPages: List<Int> = emptyList(),
+        val unreadOcrPages: List<Int> = emptyList(),
+    ) : DocumentExtraction
+    class Failure(val issue: DocumentIssue) : DocumentExtraction
+}
+
+internal const val DOCUMENT_PROCESS_REQUEST = "com.aislebyte.mira.documents.extract"
+internal const val DOCUMENT_PROCESS_RESPONSE = "com.aislebyte.mira.documents.extracted"
+internal const val DOCUMENT_EXTRACT_TRANSACTION = IBinder.FIRST_CALL_TRANSACTION
+internal const val DOCUMENT_MAX_RESPONSE_BYTES = 2 * MAX_EXTRACTED_CHARS + 2048
+internal const val DOCUMENT_RESPONSE_SUCCESS = 0
+
+/** One request per isolated instance, with a read-only input descriptor and no URI or provider access. */
+class SecureDocumentService : Service() {
+    private val accepted = AtomicBoolean()
+    private val watchdog = Handler(Looper.getMainLooper())
+    private val terminate = Runnable { Process.killProcess(Process.myPid()) }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Process.isIsolated()) watchdog.postDelayed(terminate, DOCUMENT_TIMEOUT_MS)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = binder.takeIf { Process.isIsolated() }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (Process.isIsolated()) terminate.run()
+        return false
+    }
+
+    override fun onDestroy() {
+        watchdog.removeCallbacks(terminate)
+        if (Process.isIsolated()) terminate.run()
+        super.onDestroy()
+    }
+
+    private val binder = object : Binder() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            if (code != DOCUMENT_EXTRACT_TRANSACTION) return super.onTransact(code, data, reply, flags)
+            data.enforceInterface(DOCUMENT_PROCESS_REQUEST)
+            if (!accepted.compareAndSet(false, true)) return false
+            val resultReceiver = data.readStrongBinder() ?: return false
+            val descriptor = data.readTypedObject(ParcelFileDescriptor.CREATOR) ?: return false
+            val extraction = try {
+                descriptor.use {
+                    if (data.dataAvail() == 0) extractDocument(it) { page -> page.ocrVia(resultReceiver) }
+                    else DocumentExtraction.Failure(DocumentIssue.INVALID_FILE)
+                }
+            } catch (_: Exception) {
+                DocumentExtraction.Failure(DocumentIssue.INVALID_FILE)
+            }
+            sendExtraction(resultReceiver, extraction)
+            return true
+        }
+    }
+
+    private fun sendExtraction(receiver: IBinder, extraction: DocumentExtraction) {
+        val response = Parcel.obtain()
+        try {
+            response.writeInterfaceToken(DOCUMENT_PROCESS_RESPONSE)
+            when (extraction) {
+                is DocumentExtraction.Failure -> response.writeInt(extraction.issue.ordinal + 1)
+                is DocumentExtraction.Content -> {
+                    response.writeInt(DOCUMENT_RESPONSE_SUCCESS)
+                    response.writeInt(if (extraction.pdf) 1 else 0)
+                    response.writeStringList(extraction.sources)
+                    response.writeIntArray(extraction.ocrPages.toIntArray())
+                    response.writeIntArray(extraction.unreadOcrPages.toIntArray())
+                }
+            }
+            receiver.transact(DOCUMENT_EXTRACT_TRANSACTION, response, null, IBinder.FLAG_ONEWAY)
+        } catch (_: Exception) {
+            // The review UI may already have been dismissed.
+        } finally {
+            response.recycle()
+        }
+    }
+}
+
+private fun extractDocument(
+    input: ParcelFileDescriptor,
+    recognizePage: (PdfRenderer.Page) -> String?,
+): DocumentExtraction {
+    val fd = input.fileDescriptor
+    val stat = Os.fstat(fd)
+    val mode = Os.fcntlInt(fd, OsConstants.F_GETFL, 0) and OsConstants.O_ACCMODE
+    if (mode != OsConstants.O_RDONLY || !OsConstants.S_ISREG(stat.st_mode)) {
+        return DocumentExtraction.Failure(DocumentIssue.LOCAL_FILES_ONLY)
+    }
+    if (stat.st_size > MAX_DOCUMENT_BYTES) return DocumentExtraction.Failure(DocumentIssue.FILE_LIMIT)
+    if (stat.st_size <= 0L) return DocumentExtraction.Failure(DocumentIssue.NO_TEXT)
+    val header = ByteArray(minOf(stat.st_size, PDF_HEADER.size.toLong()).toInt())
+    val pdf = try {
+        readDocumentBytes(input, header)
+        header.contentEquals(PDF_HEADER)
+    } finally {
+        header.fill(0)
+    }
+    if (pdf && Build.VERSION.SDK_INT < 35) {
+        return DocumentExtraction.Failure(DocumentIssue.UNSUPPORTED_PDF_VERSION)
+    }
+    if (!pdf && stat.st_size > MAX_PLAIN_BYTES) return DocumentExtraction.Failure(DocumentIssue.FILE_LIMIT)
+    val bytes = ByteArray(stat.st_size.toInt())
+    return try {
+        readDocumentBytes(input, bytes)
+        if (Os.fstat(fd).st_size != stat.st_size) {
+            DocumentExtraction.Failure(DocumentIssue.INVALID_FILE)
+        } else if (pdf && Build.VERSION.SDK_INT >= 35) {
+            if (hasPdfEncryptionMarker(bytes)) DocumentExtraction.Failure(DocumentIssue.ENCRYPTED_PDF)
+            else extractPdf(bytes, recognizePage)
+        } else {
+            val text = decodePlainDocument(bytes)
+                ?: return DocumentExtraction.Failure(DocumentIssue.UNSUPPORTED_TEXT)
+            when {
+                text.isBlank() -> DocumentExtraction.Failure(DocumentIssue.NO_TEXT)
+                text.length > MAX_EXTRACTED_CHARS -> DocumentExtraction.Failure(DocumentIssue.TEXT_LIMIT)
+                else -> DocumentExtraction.Content(pdf = false, sources = listOf(text))
+            }
+        }
+    } finally {
+        bytes.fill(0)
+    }
+}
+
+private val PDF_HEADER = "%PDF-".encodeToByteArray()
+private const val PDF_ENCRYPT_NAME = "Encrypt"
+
+private fun readDocumentBytes(input: ParcelFileDescriptor, bytes: ByteArray) {
+    var offset = 0
+    while (offset < bytes.size) {
+        val count = Os.pread(input.fileDescriptor, bytes, offset, bytes.size - offset, offset.toLong())
+        if (count <= 0) throw EOFException()
+        offset += count
+    }
+}
+
+/** Also catches escaped name bytes such as /#45ncrypt in a PDF trailer or xref stream dictionary. */
+private fun hasPdfEncryptionMarker(bytes: ByteArray): Boolean {
+    for (index in bytes.indices) {
+        if (bytes[index] != '/'.code.toByte()) continue
+        var cursor = index + 1
+        for (expected in PDF_ENCRYPT_NAME) {
+            val candidate = bytes.getOrNull(cursor++)?.toInt() ?: break
+            val actual = if (candidate == '#'.code) {
+                val high = bytes.getOrNull(cursor++)?.toInt()?.toChar()?.digitToIntOrNull(16) ?: break
+                val low = bytes.getOrNull(cursor++)?.toInt()?.toChar()?.digitToIntOrNull(16) ?: break
+                high * 16 + low
+            } else {
+                candidate
+            }
+            if (actual != expected.code) break
+            if (expected == PDF_ENCRYPT_NAME.last()) {
+                val next = bytes.getOrNull(cursor)?.toInt()
+                if (next == null || next == 0 || next.toChar() in "\t\n\u000c\r ()<>[]{}/%") return true
+            }
+        }
+    }
+    return false
+}
+
+@RequiresApi(35)
+private fun extractPdf(
+    bytes: ByteArray,
+    recognizePage: (PdfRenderer.Page) -> String?,
+): DocumentExtraction {
+    // Snapshot the bounded input in anonymous RAM so PdfRenderer sees a fixed, seekable file.
+    val memory = Os.memfd_create("mira-document", OsConstants.MFD_CLOEXEC)
+    try {
+        var offset = 0
+        while (offset < bytes.size) {
+            val count = Os.pwrite(memory, bytes, offset, bytes.size - offset, offset.toLong())
+            if (count <= 0) return DocumentExtraction.Failure(DocumentIssue.INVALID_FILE)
+            offset += count
+        }
+        bytes.fill(0)
+        val rendererInput = ParcelFileDescriptor.dup(memory)
+        val renderer = try {
+            PdfRenderer(rendererInput)
+        } catch (_: SecurityException) {
+            rendererInput.close()
+            return DocumentExtraction.Failure(DocumentIssue.ENCRYPTED_PDF)
+        } catch (failure: Exception) {
+            rendererInput.close()
+            throw failure
+        }
+        return renderer.use {
+            val count = it.pageCount
+            if (count > MAX_PDF_PAGES) return DocumentExtraction.Failure(DocumentIssue.PAGE_LIMIT)
+            var remaining = MAX_EXTRACTED_CHARS
+            val pages = ArrayList<String>(count)
+            val ocrPages = mutableListOf<Int>()
+            val unreadOcrPages = mutableListOf<Int>()
+            var ocrAttempts = 0
+            for (index in 0 until count) {
+                val text = it.openPage(index).use { page ->
+                    val embedded = buildString {
+                        for (block in page.textContents) {
+                            val segment = block.text
+                            val separator = if (isNotEmpty()) 1 else 0
+                            if (segment.length + separator > remaining - length) {
+                                return DocumentExtraction.Failure(DocumentIssue.TEXT_LIMIT)
+                            }
+                            if (separator == 1) append('\n')
+                            append(segment)
+                        }
+                    }
+                    if (embedded.isNotBlank()) return@use embedded
+                    val recognized = if (ocrAttempts < MAX_OCR_PAGES) {
+                        ocrAttempts++
+                        try {
+                            recognizePage(page)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    if (recognized == null) unreadOcrPages += index + 1
+                    else if (recognized.isNotBlank()) ocrPages += index + 1
+                    recognized.orEmpty()
+                }
+                if (text.length > remaining) return DocumentExtraction.Failure(DocumentIssue.TEXT_LIMIT)
+                remaining -= text.length
+                pages.add(text)
+            }
+            if (pages.all(String::isBlank)) {
+                DocumentExtraction.Failure(
+                    if (unreadOcrPages.isEmpty()) DocumentIssue.NO_TEXT else DocumentIssue.OCR_UNAVAILABLE,
+                )
+            } else {
+                DocumentExtraction.Content(pdf = true, pages, ocrPages, unreadOcrPages)
+            }
+        }
+    } finally {
+        Os.close(memory)
+    }
+}

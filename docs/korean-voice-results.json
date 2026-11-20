@@ -1,0 +1,171 @@
+{
+  "date_kst": "2026-11-14",
+  "report": "docs/KOREAN_VOICE_VERIFICATION.md",
+  "avd": "D:/Android/AVD/AlwaysHere_API36.avd",
+  "sdk": 36,
+  "android_instrumentation": {
+    "tests": 7,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "model_setup_junit": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "korean_stt_installed": true,
+  "korean_tts_installed": true,
+  "korean_tts_ui_pack_approx_mb": 12,
+  "korean_stt_download_prompt_mb": 37.57,
+  "korean_stt_download_result": "success",
+  "network_disabled": true,
+  "network_restored": true,
+  "real_korean_tts_synthesis_verified": true,
+  "real_korean_stt_recognition_verified": true,
+  "recognition_source": "fixed synthetic offline TTS PCM via audio pipe, segmented session",
+  "real_microphone_recognition_verified": false,
+  "host_microphone_used": false,
+  "audio_file_created": false,
+  "actual_audibility_verified": false,
+  "real_gemini_inference_verified": false,
+  "dialogue_provider": "SCRIPTED_DEMO",
+  "paid_model_calls_made": false,
+  "pushed_or_deployed": false,
+  "product_code_changed": false,
+  "modified_test_files": [
+    "app/src/androidTest/java/com/alwayshere/mira/VoiceOfflineFlowTest.kt"
+  ],
+  "added_test_files": [
+    "app/src/androidTest/java/com/alwayshere/mira/KoreanSpeechModelSetupTest.kt",
+    "app/src/androidTest/java/com/alwayshere/mira/KoreanOfflineRecognitionTest.kt"
+  ],
+  "initial_failure": {
+    "selected_tests": 7,
+    "failures": 1,
+    "diagnostic_reproduction_failures": 1,
+    "cause": "Non-segmented external-audio session returned empty results bundle; documented segmented callback contract fixed the test harness",
+    "resolved": true
+  },
+  "lint_debug": {
+    "errors": 0,
+    "warnings": 17
+  },
+  "unit_tasks_up_to_date": true,
+  "platform_evidence": [
+    {
+      "offline_demo_auto_read_real_tts": "true",
+      "offline_demo_canonical_preserved": "true",
+      "offline_demo_gemini_called": "false",
+      "offline_demo_language": "KO",
+      "offline_demo_lip_state_changed": "true"
+    },
+    {
+      "offline_demo_activity_background_stopped": "true",
+      "offline_demo_delete_stopped": "true",
+      "offline_demo_language": "KO",
+      "offline_demo_manual_real_tts": "true",
+      "offline_demo_no_resume_autoplay": "true"
+    },
+    {
+      "tts_accepted": "true",
+      "tts_audio_bytes": "134060",
+      "tts_failed": "false",
+      "tts_finished": "true",
+      "tts_installed_offline_candidates": "5",
+      "tts_language": "KO",
+      "tts_ranges": "6",
+      "tts_ready": "true",
+      "tts_started": "true"
+    },
+    {
+      "tts_accepted": "true",
+      "tts_audio_bytes": "115150",
+      "tts_failed": "false",
+      "tts_finished": "true",
+      "tts_installed_offline_candidates": "9",
+      "tts_language": "EN",
+      "tts_ranges": "7",
+      "tts_ready": "true",
+      "tts_started": "true"
+    },
+    {
+      "stt_en_ready": "true",
+      "stt_ko_ready": "true",
+      "stt_microphone_capture_attempted": "false",
+      "stt_on_device_service": "true",
+      "stt_readiness_scope": "installed_language",
+      "stt_sdk": "36"
+    },
+    {
+      "ko_stt_fixture_channels": "1",
+      "ko_stt_fixture_pcm_bytes": "118438",
+      "ko_stt_fixture_sample_rate": "24000"
+    },
+    {
+      "ko_stt_final_segments": "1"
+    },
+    {
+      "ko_stt_audio_origin": "known offline TTS fixture via ParcelFileDescriptor",
+      "ko_stt_fixture_channels": "1",
+      "ko_stt_fixture_exact_hangul_match": "true",
+      "ko_stt_fixture_pcm_bytes": "118438",
+      "ko_stt_fixture_sample_rate": "24000",
+      "ko_stt_gemini_called": "false",
+      "ko_stt_host_microphone_used": "false",
+      "ko_stt_real_recognition": "true"
+    }
+  ],
+  "model_setup_evidence": [
+    {
+      "stt_before_installed_languages": "en-US",
+      "stt_before_ko_installed": "false",
+      "stt_before_pending_languages": "",
+      "stt_before_supported_local_languages": "de-DE,es-ES,fr-FR,it-IT,en-AU,en-GB,en-IE,en-SG,ja-JP,de-AT,de-BE,de-CH,en-CA,en-IN,es-US,fr-BE,fr-CA,fr-CH,hi-IN,id-ID,it-CH,ko-KR,pt-BR,th-TH,cmn-Hans-CN,cmn-Hant-TW,pl-PL,ru-RU,tr-TR,vi-VN"
+    },
+    {
+      "stt_download_progress": "0"
+    },
+    {
+      "stt_download_progress": "16"
+    },
+    {
+      "stt_download_progress": "28"
+    },
+    {
+      "stt_download_progress": "47"
+    },
+    {
+      "stt_download_progress": "58"
+    },
+    {
+      "stt_download_progress": "63"
+    },
+    {
+      "stt_download_progress": "70"
+    },
+    {
+      "stt_download_progress": "76"
+    },
+    {
+      "stt_download_progress": "86"
+    },
+    {
+      "stt_download_result": "success"
+    },
+    {
+      "stt_after_installed_languages": "en-US,ko-KR",
+      "stt_after_ko_installed": "true",
+      "stt_after_pending_languages": "",
+      "stt_after_supported_local_languages": "de-DE,es-ES,fr-FR,it-IT,en-AU,en-GB,en-IE,en-SG,ja-JP,de-AT,de-BE,de-CH,en-CA,en-IN,es-US,fr-BE,fr-CA,fr-CH,hi-IN,id-ID,it-CH,pt-BR,th-TH,cmn-Hans-CN,cmn-Hant-TW,pl-PL,ru-RU,tr-TR,vi-VN"
+    },
+    {
+      "stt_capture_attempted": "false",
+      "stt_final_ko_installed": "true",
+      "stt_model_download_attempted": "true"
+    }
+  ],
+  "log": "docs/korean-voice-final-verification.log",
+  "xml": "docs/korean-voice-final-instrumentation.xml"
+}

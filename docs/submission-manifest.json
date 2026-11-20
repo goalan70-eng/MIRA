@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "project_name": "MIRA",
+  "platform": "android",
+  "public_repository_url": null,
+  "video_url": null,
+  "video_duration_seconds": null,
+  "testing_build_url": null,
+  "english_materials_reviewed": false,
+  "existing_work_disclosure_reviewed": false
+}

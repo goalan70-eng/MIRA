@@ -1,0 +1,136 @@
+package com.aislebyte.mira
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aislebyte.core.Language
+import com.aislebyte.mira.voice.AndroidLocalSpeechOutput
+import com.aislebyte.mira.voice.OfflineVoiceDescriptor
+import com.aislebyte.mira.voice.OfflineVoicePolicy
+import com.aislebyte.mira.voice.VoiceOutputEvent
+import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real installed-engine synthesis only. No model, microphone, voice download, or audio file. */
+@RunWith(AndroidJUnit4::class)
+class LocalTtsPlatformTest {
+    @Test fun englishInstalledOfflineVoiceOrGracefulUnavailability() = verify(Language.EN, Locale.US)
+    @Test fun koreanInstalledOfflineVoiceOrGracefulUnavailability() = verify(Language.KO, Locale.KOREA)
+
+    private fun verify(language: Language, locale: Locale) {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val inventory = readInstalledVoices()
+                val eligible = OfflineVoicePolicy.select(inventory, locale)
+                var ready = false
+                var accepted = false
+                var started = false
+                var finished = false
+                var failed = false
+                var byteCount = 0L
+                var ranges = 0
+                val terminal = CompletableDeferred<Unit>()
+                val output = withContext(Dispatchers.Main.immediate) {
+                    AndroidLocalSpeechOutput(instrumentation.targetContext)
+                }
+                try {
+                    ready = output.prepare(language)
+                    assertEquals("Adapter readiness must agree with installed offline voice inventory", eligible != null, ready)
+                    withContext(Dispatchers.Main.immediate) {
+                        // These are fixed public test phrases, never user conversation.
+                        val phrase = if (language == Language.KO) "기기 내부 음성 합성 확인 문장입니다." else "This is a local speech synthesis test."
+                        accepted = output.speak(phrase, "platform-${language.name}") { event ->
+                            assertEquals(Looper.getMainLooper(), Looper.myLooper())
+                            when (event) {
+                                VoiceOutputEvent.Started -> started = true
+                                is VoiceOutputEvent.Range -> ranges++
+                                is VoiceOutputEvent.AudioGenerated -> byteCount += event.bytes
+                                VoiceOutputEvent.Finished -> { finished = true; terminal.complete(Unit) }
+                                VoiceOutputEvent.Failed -> { failed = true; terminal.complete(Unit) }
+                            }
+                        }
+                    }
+                    if (eligible == null) {
+                        assertFalse(ready)
+                        assertFalse(accepted)
+                        assertFalse(started)
+                        assertEquals(0L, byteCount)
+                    } else {
+                        assertTrue("Offline speech must be accepted while the test Activity is foreground", accepted)
+                        assertNotNull("Installed engine must reach a terminal callback", withTimeoutOrNull(30_000) { terminal.await() })
+                        assertTrue("Playback start callback must be observed", started)
+                        assertFalse("Engine must not report synthesis/playback failure", failed)
+                        assertTrue("Engine must finish the public test phrase", finished)
+                        assertTrue("Real engine must report synthesized audio byte count", byteCount > 0L)
+                    }
+                } finally {
+                    withContext(Dispatchers.Main.immediate) {
+                        output.stop()
+                        output.stop()
+                        output.close()
+                        output.close()
+                    }
+                    // Explicitly separate readiness, playback callbacks, and synthesis evidence.
+                    instrumentation.sendStatus(0, Bundle().apply {
+                        putString("tts_language", language.name)
+                        putInt("tts_installed_offline_candidates", inventory.count { !it.networkRequired && it.installed && it.locale.language == locale.language })
+                        putBoolean("tts_ready", ready)
+                        putBoolean("tts_accepted", accepted)
+                        putBoolean("tts_started", started)
+                        putBoolean("tts_finished", finished)
+                        putBoolean("tts_failed", failed)
+                        putLong("tts_audio_bytes", byteCount)
+                        putInt("tts_ranges", ranges)
+                    })
+                }
+            }
+        }
+    }
+
+    private suspend fun readInstalledVoices(): List<OfflineVoiceDescriptor> = withContext(Dispatchers.Main.immediate) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val handler = Handler(Looper.getMainLooper())
+        var probe: TextToSpeech? = null
+        try {
+            withTimeoutOrNull(10_000) {
+                suspendCancellableCoroutine<List<OfflineVoiceDescriptor>> { continuation ->
+                    // Post even a synchronous constructor callback until probe has been assigned.
+                    try {
+                        probe = TextToSpeech(context) { status ->
+                            handler.post {
+                                if (continuation.isActive) {
+                                    val voices = if (status == TextToSpeech.SUCCESS) runCatching {
+                                        probe?.voices.orEmpty().map { voice ->
+                                            OfflineVoiceDescriptor(voice.name, voice.locale, voice.isNetworkConnectionRequired,
+                                                !voice.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
+                                        }
+                                    }.getOrDefault(emptyList()) else emptyList()
+                                    continuation.resume(voices)
+                                }
+                            }
+                        }
+                    } catch (_: RuntimeException) {
+                        if (continuation.isActive) continuation.resume(emptyList())
+                    }
+                    continuation.invokeOnCancellation { handler.post { runCatching { probe?.shutdown() } } }
+                }
+            } ?: emptyList()
+        } finally {
+            runCatching { probe?.shutdown() }
+        }
+    }
+}

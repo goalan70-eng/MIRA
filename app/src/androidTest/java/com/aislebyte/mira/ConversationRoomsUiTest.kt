@@ -1,0 +1,216 @@
+package com.aislebyte.mira
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.lifecycle.ViewModelProvider
+import androidx.room.Room
+import com.aislebyte.core.*
+import com.aislebyte.mira.data.KeystoreCipher
+import com.aislebyte.mira.data.MiraDatabase
+import com.aislebyte.mira.data.RoomLocalStore
+import com.aislebyte.mira.rooms.ConversationRooms
+import com.aislebyte.mira.rooms.DEFAULT_ROOM
+import kotlinx.coroutines.runBlocking
+import java.util.UUID
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ConversationRoomsUiTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(CompletedAvatarOnboardingRule()).around(compose)
+
+    private fun waitForTag(tag: String, present: Boolean = true) {
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() == present }
+    }
+
+    private fun ready() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("mode_button").fetchSemanticsNodes().any { SemanticsProperties.Disabled !in it.config }
+        }
+    }
+
+    @Test fun roomsKeepMessagesAndDraftsSeparateWhileSwitching() {
+        ready()
+        compose.onNodeWithTag("mode_button").performClick()
+        compose.onNodeWithTag("demo_switch").performClick()
+        compose.onNodeWithTag("chat_input").performTextInput("Sample in the main conversation")
+        compose.onNodeWithTag("send_button").performClick()
+        waitForTag("provider_SCRIPTED_DEMO")
+        compose.onNodeWithTag("chat_input").performTextInput("Draft in the main conversation")
+
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("conversation_create").performClick()
+        waitForTag("conversation_rooms", present = false)
+        ready()
+        compose.onAllNodesWithText("Sample in the main conversation").assertCountEquals(0)
+        compose.onAllNodesWithText("Draft in the main conversation").assertCountEquals(0)
+        compose.onNodeWithTag("mode_button").performClick()
+        compose.onNodeWithTag("demo_switch").performClick()
+        compose.onNodeWithTag("chat_input").performTextInput("Sample in the second conversation")
+        compose.onNodeWithTag("send_button").performClick()
+        waitForTag("provider_SCRIPTED_DEMO")
+
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("conversation_room_actions_1").performClick()
+        compose.onNodeWithTag("conversation_rename").performClick()
+        compose.onNodeWithTag("conversation_name").performTextInput("Renamed conversation")
+        compose.onNodeWithTag("conversation_confirm_rename").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Renamed conversation").fetchSemanticsNodes().isNotEmpty() }
+        compose.activityRule.scenario.recreate()
+        ready()
+        compose.onNodeWithTag("mode_button").assertTextContains("Renamed conversation")
+        compose.onNodeWithText("Sample in the second conversation").assertIsDisplayed()
+
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("conversation_room_0").performClick()
+        waitForTag("conversation_rooms", present = false)
+        compose.onNodeWithTag("chat_input").assertTextEquals("Draft in the main conversation")
+        compose.onNodeWithText("Sample in the main conversation").assertIsDisplayed()
+        compose.onAllNodesWithText("Sample in the second conversation").assertCountEquals(0)
+
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("conversation_room_actions_1").performClick()
+        compose.onNodeWithTag("conversation_delete").performClick()
+        compose.onNodeWithTag("conversation_confirm_delete").performClick()
+        waitForTag("conversation_room_1", present = false)
+    }
+
+    @Test fun searchOpensAnOlderSavedMessageAcrossConversations() {
+        ready()
+        lateinit var navigation: ConversationRooms
+        lateinit var primary: MiraViewModel
+        compose.runOnIdle {
+            val provider = ViewModelProvider(compose.activity)
+            navigation = provider[ConversationRooms::class.java]
+            primary = provider[MiraViewModel::class.java]
+            navigation.create(primary)
+        }
+        compose.waitUntil(10_000) { navigation.state.value.index?.activeId?.let { it != DEFAULT_ROOM } == true }
+        val roomId = requireNotNull(navigation.state.value.index).activeId
+        lateinit var savedRoom: MiraViewModel
+        compose.runOnIdle { savedRoom = navigation.model(roomId, primary.avatarController) }
+        val token = UUID.randomUUID().toString().take(8)
+        val target = Message("history-target", 1, Role.USER, "Local search evidence $token")
+        val filler = (2L..46L).map { Message("later-$it", it, Role.USER, "Later message $it") }
+        try {
+            val fixture = Room.databaseBuilder(compose.activity.application, MiraDatabase::class.java, "mira-room-$roomId.db")
+                .addMigrations(MiraDatabase.MIGRATION_1_2).build()
+            try {
+                runBlocking {
+                    RoomLocalStore(fixture, KeystoreCipher("mira_fields_room_$roomId")).save(StoredData(
+                        messages = listOf(target) + filler,
+                        consent = Consent(history = true),
+                        nextTurn = 47,
+                    ))
+                }
+            } finally {
+                fixture.close()
+            }
+            compose.runOnIdle { savedRoom.retryOpen() }
+            compose.waitUntil(10_000) { savedRoom.state.value.data.messages.any { it.id == target.id } }
+            compose.runOnIdle { navigation.select(DEFAULT_ROOM, savedRoom) }
+            compose.waitUntil(10_000) { navigation.state.value.index?.activeId == DEFAULT_ROOM }
+            compose.onNodeWithTag("conversation_rooms_button").performClick()
+            compose.onNodeWithTag("conversation_search_open").performClick()
+            compose.onNodeWithTag("conversation_search_query").performTextInput("evidence $token")
+            waitForTag("conversation_search_hit")
+            compose.onAllNodesWithTag("conversation_search_hit").assertCountEquals(1)
+            compose.onNodeWithTag("conversation_search_hit").performClick()
+            compose.waitUntil(10_000) { navigation.state.value.index?.activeId == roomId }
+            waitForTag("conversation_search_target")
+            compose.onNodeWithText(target.text).assertIsDisplayed()
+        } finally {
+            if (navigation.state.value.index?.activeId == roomId) {
+                compose.runOnIdle { navigation.select(DEFAULT_ROOM, savedRoom) }
+                compose.waitUntil(10_000) { navigation.state.value.index?.activeId == DEFAULT_ROOM }
+            }
+            compose.runOnIdle { navigation.delete(roomId) }
+            compose.waitUntil(10_000) { navigation.state.value.index?.rooms?.none { it.id == roomId } == true }
+        }
+    }
+
+    @Test fun composerToolsOpenDocumentsWithoutChangingDraftOrHistory() {
+        ready()
+        compose.onNodeWithTag("chat_input").performTextInput("A local draft")
+        compose.onNodeWithTag("chat_tools").performClick()
+        compose.onNodeWithTag("chat_open_secure_document").performClick()
+        compose.onNodeWithTag("secure_document_choose").assertIsDisplayed()
+        compose.onNodeWithTag("secure_document_close").performClick()
+        compose.onNodeWithTag("chat_input").assertTextEquals("A local draft")
+        compose.onAllNodesWithTag("message_USER").assertCountEquals(0)
+    }
+
+    @Test fun roomChooserExplainsWhetherChatAndRecallAreEnabled() {
+        ready()
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("room_privacy_status").assertIsDisplayed()
+        compose.onNodeWithTag("new_room_privacy_defaults").assertIsDisplayed()
+    }
+
+    @Test fun selectedMemoryOpensItsManagerAndRecallWithdrawalHidesTheSource() {
+        ready()
+        lateinit var navigation: ConversationRooms
+        lateinit var primary: MiraViewModel
+        compose.runOnIdle {
+            val provider = ViewModelProvider(compose.activity)
+            navigation = provider[ConversationRooms::class.java]
+            primary = provider[MiraViewModel::class.java]
+            navigation.create(primary)
+        }
+        compose.waitUntil(10_000) { navigation.state.value.index?.activeId?.let { it != DEFAULT_ROOM } == true }
+        val id = requireNotNull(navigation.state.value.index).activeId
+        lateinit var room: MiraViewModel
+        compose.runOnIdle { room = navigation.model(id, primary.avatarController) }
+        try {
+            val source = Message("fixture-source", 1, Role.USER, "I use a green notebook.")
+            val memory = Memory("fixture-memory", "local", source.id, source.text)
+            val answer = Message("fixture-reply", 2, Role.MIRA, "You mentioned a notebook.", Provider.ON_DEVICE, listOf(memory.id))
+            val app = compose.activity.application
+            val fixtureDb = Room.databaseBuilder(app, MiraDatabase::class.java, "mira-room-$id.db")
+                .addMigrations(MiraDatabase.MIGRATION_1_2).build()
+            try {
+                runBlocking {
+                    RoomLocalStore(fixtureDb, KeystoreCipher("mira_fields_room_$id")).save(StoredData(
+                        messages = listOf(source, answer), memories = listOf(memory),
+                        consent = Consent(history = true, memory = true, recall = true), nextTurn = 3,
+                    ))
+                }
+            } finally {
+                fixtureDb.close()
+            }
+            compose.runOnIdle { room.retryOpen() }
+            waitForTag("memory_sources")
+            compose.onNodeWithTag("memory_sources").performScrollTo().performClick()
+            compose.onNodeWithTag("manage_source_memory").performClick()
+            compose.onNodeWithTag("memory_fixture-memory").assertTextEquals(source.text).assertIsDisplayed()
+            compose.runOnIdle { room.setConsent(ConsentScope.RECALL, false) }
+            compose.waitUntil(10_000) { !room.state.value.data.consent.recall }
+            compose.onNodeWithTag("memory_fixture-memory").assertExists()
+            compose.onNodeWithTag("settings_close").performClick()
+            waitForTag("memory_sources", present = false)
+        } finally {
+            compose.runOnIdle { navigation.select(DEFAULT_ROOM, room) }
+            compose.waitUntil(10_000) { navigation.state.value.index?.activeId == DEFAULT_ROOM }
+            compose.runOnIdle { navigation.delete(id) }
+            compose.waitUntil(10_000) { navigation.state.value.index?.rooms?.none { it.id == id } == true }
+        }
+    }
+
+    @Test fun settingsOpenDiagnosticsAndIsolatedDocumentReview() {
+        ready()
+        compose.onNodeWithTag("settings_button").performClick()
+        compose.onNodeWithTag("settings_diagnostics").performScrollTo().performClick()
+        compose.onNodeWithTag("diagnostics_ai_check").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_privacy").performScrollTo().performClick()
+        compose.onNodeWithTag("open_secure_document").performScrollTo().performClick()
+        compose.onNodeWithTag("secure_document_choose").assertIsDisplayed()
+        compose.onNodeWithTag("secure_document_close").performClick()
+        compose.onNodeWithTag("open_secure_document").performScrollTo().assertIsDisplayed()
+    }
+}
