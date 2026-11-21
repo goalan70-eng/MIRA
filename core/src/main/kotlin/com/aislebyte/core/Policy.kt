@@ -1,13 +1,40 @@
 package com.aislebyte.core
 
 object StageMachine {
+    private const val AI = """(?:다른\s*(?:ai|에이아이)|(?:an)?other\s+ai|chatgpt|챗지피티|claude|클로드|gemini|제미나이)"""
+    private val sentences = Regex("""[^.!?。！？\n]+[.!?。！？]?""")
+    private val englishUse = Regex(
+        """^\s*(?:(?:today|yesterday|earlier|actually|also)\s+)?I(?:['’](?:ve|m)|\s+(?:have|am))?\s+(?:also\s+|just\s+)?(?:use[d]?|using|asked|tried|(?:talked|spoke|chatted|chatting)\s+(?:to|with))\s+$AI\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val koreanUse = Regex(
+        """(?<![가-힣a-z0-9])$AI(?:랑|과|와|한테|에게|로|를|을|는|도)?(?:도|는)?\s*(?:사용했|사용해\s*봤|썼|써\s*봤|얘기했|이야기했|대화했|쓰고\s*있|대화\s*중|사용하고\s*있|(?:[가-힣]+\s+){0,3}(?:물어봤|보여줬|연습(?:을)?\s*(?:해\s*봤|했)))(?:어(?:요)?|다|습니다|음|는데(?:요)?|거든(?:요)?)?(?=$|[\s.!。！])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val markedSubject = Regex("""(?:^|\s)([가-힣]+(?:이|가|은|는))(?=\s|$)""")
+    private val firstPerson = setOf("나는", "내가", "저는", "제가")
+    private val timeTopics = setOf("오늘은", "어제는", "방금은", "이번에는", "요즘은", "지금은", "아까는", "최근에는")
+    private val reportedSpeech = Regex("""(?:다고|다는|라고|라는)\s*(?:했|말|친구|얘기|이야기)""")
+    private val negatedAction = Regex("""(?:^|\s)(?:안|못)\s|(?:하지|쓰지|보지)\s*않""")
+    private val contrasts = Regex("""지만\s*|[,，;]""")
+
+    private fun mentionsPersonalUse(text: String): Boolean = sentences.findAll(text).any { sentence ->
+        val value = sentence.value.trimEnd()
+        !value.endsWith('?') && !value.endsWith('？') && !reportedSpeech.containsMatchIn(value) &&
+            contrasts.split(value).any { clause ->
+                englishUse.containsMatchIn(clause) || koreanUse.find(clause)?.let { use ->
+                    val prefix = clause.substring(0, use.range.first)
+                    val subject = markedSubject.findAll(prefix).map { it.groupValues[1] }.lastOrNull { it !in timeTopics }
+                    (subject == null || subject in firstPerson) && !negatedAction.containsMatchIn(clause)
+                } == true
+            }
+    }
+
     fun allows(from: Stage, to: Stage): Boolean = to.ordinal <= from.ordinal + 1
     fun emotion(stage: Stage, text: String): Emotion = when {
         stage == Stage.ASSISTANT -> Emotion.CALM
         stage == Stage.COMPANION -> Emotion.WARM
-        Regex("사용하지\\s*않|안\\s*(썼|쓰|사용)|(?:not|never|haven't|didn't)\\s+(?:use|used|using|talk|talked)", RegexOption.IGNORE_CASE).containsMatchIn(text) -> Emotion.WARM
-        Regex("다른\\s*(ai|에이아이)|other\\s+ai|chatgpt|챗지피티|claude|클로드|gemini|제미나이", RegexOption.IGNORE_CASE).containsMatchIn(text) &&
-            Regex("사용했|사용해\\s*봤|사용하고|썼|써\\s*봤|쓰고|이야기했|이야기하고|얘기했|대화했|대화하고|대화\\s*중|물어봤|\\b(?:talked|chatted|chatting|using|used|asked|spoke|tried)\\b|\\bI\\s+(?:also\\s+)?use\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> Emotion.JEALOUS
+        mentionsPersonalUse(text) -> Emotion.JEALOUS
         else -> Emotion.WARM
     }
 }

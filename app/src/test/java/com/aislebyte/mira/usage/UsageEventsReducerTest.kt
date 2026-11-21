@@ -51,6 +51,15 @@ class UsageEventsReducerTest {
         assertEquals(400L, r.totalMillis())
     }
 
+    @Test fun laterPauseOfRemainingSplitScreenAppCountsItsTailOnce() {
+        val r = reducer()
+        r.accept(200, UsageEventKind.RESUMED, chat, 1)
+        r.accept(300, UsageEventKind.RESUMED, claude, 2)
+        r.accept(400, UsageEventKind.PAUSED, claude, 2)
+        r.accept(700, UsageEventKind.PAUSED, chat, 1)
+        assertEquals(500L, r.totalMillis())
+    }
+
     @Test fun stalePauseFromDifferentActivityCannotEndCurrentActivity() {
         val r = reducer()
         r.accept(200, UsageEventKind.RESUMED, chat, 1)

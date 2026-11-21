@@ -17,6 +17,19 @@ internal data class ScreenshotTextLine(
     val blockIndex: Int = 0,
 )
 
+internal fun areAdjacentScreenshotLines(label: ScreenshotTextLine, next: ScreenshotTextLine): Boolean {
+    val a = label.bounds
+    val b = next.bounds
+    if (a == null || b == null) return label.blockIndex == next.blockIndex
+    if (!a.hasArea || !b.hasArea) return false
+    val height = maxOf(a.bottom - a.top, b.bottom - b.top)
+    val sameRow = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top) > height * 0.35f
+    val below = b.top >= a.bottom - height * 0.25f && b.top <= a.bottom + height * 1.5f
+    val aligned = b.left < a.right + height && b.right > a.left - height
+    return (sameRow && b.left >= a.right - height * 0.25f && b.left <= a.right + height * 5) ||
+        (below && aligned)
+}
+
 internal sealed interface ScreenshotLabelMatch {
     data class Found(val bounds: ScreenshotBounds) : ScreenshotLabelMatch
     data object NoMatch : ScreenshotLabelMatch

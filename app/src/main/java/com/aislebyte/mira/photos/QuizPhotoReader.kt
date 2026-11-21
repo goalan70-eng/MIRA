@@ -144,6 +144,17 @@ private fun ContentResolver.mediaDay(uri: Uri): LocalDate? = readAvailable {
     }
 }
 
+/** Reads only the selected image's capture day. The caller has validated the local URI. */
+internal suspend fun readSelectedCaptureDay(context: Context, uri: Uri): LocalDate? {
+    val resolver = context.contentResolver
+    val mime = readAvailable { resolver.getType(uri) } ?: return null
+    if (!mime.startsWith("image/")) return null
+    resolver.readHeader(uri, mime)?.exif?.cameraDay()?.let { return it }
+    val mediaUri = if (uri.isMediaStoreImageItem()) uri else
+        resolvePersonPhotoMedia(context, listOf(uri)).singleOrNull()?.trashUri
+    return mediaUri?.let { resolver.mediaDay(it) }
+}
+
 /** Read only the local image selected for this quiz. The caller supplies the session's GPS opt-in. */
 internal suspend fun readQuizPhoto(context: Context, uri: Uri, includeLocation: Boolean): QuizPhoto? =
     withContext(Dispatchers.IO) {

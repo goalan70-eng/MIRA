@@ -446,11 +446,17 @@ class ChatSession(
             if (!current(story)) return@withLock
             val s = mutable.value
             if (!HorrorEventValidator().validate(event, s.copy(busy = false), consumedEvents, lastEventAt, now())) return@withLock
-            val message = reaction.toMessage(s.data.nextTurn, context)
+            val candidate = reaction.toMessage(s.data.nextTurn, context)
+            val previous = s.data.messages.lastOrNull { it.role == Role.MIRA }
+            // Only a chat-triggered scene has an ordinary reply in this same interaction.
+            val repeated = !story.requiresUsage && previous != null &&
+                comparableReply(previous.text) == comparableReply(candidate.text)
+            val message = if (repeated) requireNotNull(previous) else candidate
             // Bind the display-only echo to this accepted private reaction, never a prior reply.
-            val memoryEchoReplyId = message.id.takeIf { !story.requiresUsage && message.memorySourceIds.isNotEmpty() }
+            val memoryEchoReplyId = message.id.takeIf { !repeated && !story.requiresUsage && message.memorySourceIds.isNotEmpty() }
             try {
-                val next = s.copy(data = s.data.copy(messages = s.data.messages + message, nextTurn = s.data.nextTurn + 1, nextEventSequence = s.data.nextEventSequence + 1),
+                val records = if (repeated) s.data else s.data.copy(messages = s.data.messages + message, nextTurn = s.data.nextTurn + 1)
+                val next = s.copy(data = records.copy(nextEventSequence = records.nextEventSequence + 1),
                     busy = false, activeRequestId = null, interactionPhase = InteractionPhase.IDLE, emotion = Emotion.JEALOUS,
                     effect = ActiveEffect(event, message.id, memoryEchoReplyId))
                 if (story.requiresUsage) {
@@ -470,6 +476,9 @@ class ChatSession(
         // when final validation rejects it; keep the already accepted normal reply intact.
         finishStoryWithoutEffect(story)
     }
+    private fun comparableReply(text: String) = text.trim().trimEnd('.', '!', '?', '…', '。', '！', '？')
+        .trimEnd().lowercase().replace(Regex("""\s+"""), " ")
+
     private suspend fun finishCancelled(id: String) = lock.withLock {
         val current = mutable.value
         if (current.activeRequestId != id) return@withLock

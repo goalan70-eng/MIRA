@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import java.time.LocalDate
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -98,6 +99,7 @@ internal fun CaptureLibraryPanel(
     question: String?,
     t: MiraCopy,
     suggestTerms: suspend (String) -> List<String> = { emptyList() },
+    suggestRedactions: suspend (List<String>) -> Set<Int>? = { null },
     onClose: () -> Unit,
 ) {
     val entries by library.entries.collectAsState()
@@ -151,21 +153,22 @@ internal fun CaptureLibraryPanel(
     }
     val searching = query.isNotBlank()
     val visible = remember(entries, removingId) { entries.filter { it.id != removingId } }
-    var result by remember(query, visible) { mutableStateOf<List<CaptureHit>?>(null) }
-    LaunchedEffect(query, visible) {
-        if (searching) result = withContext(Dispatchers.Default) { findCaptureHits(query, visible) }
+    val today = LocalDate.now()
+    var result by remember(query, visible, today) { mutableStateOf<List<CaptureHit>?>(null) }
+    LaunchedEffect(query, visible, today) {
+        if (searching) result = withContext(Dispatchers.Default) { findCaptureHits(query, visible, today) }
     }
-    var relatedRequested by remember(library, query, visible) { mutableStateOf(false) }
-    var receivedTerms by remember(library, query, visible) { mutableStateOf(false) }
-    var relatedHits by remember(library, query, visible) { mutableStateOf<List<CaptureHit>?>(null) }
-    LaunchedEffect(library, query, visible, relatedRequested) {
+    var relatedRequested by remember(library, query, visible, today) { mutableStateOf(false) }
+    var receivedTerms by remember(library, query, visible, today) { mutableStateOf(false) }
+    var relatedHits by remember(library, query, visible, today) { mutableStateOf<List<CaptureHit>?>(null) }
+    LaunchedEffect(library, query, visible, today, relatedRequested) {
         if (relatedRequested) {
             relatedHits = try {
                 val terms = withTimeoutOrNull(20_000) { suggestTerms(query) }.orEmpty()
                     .asSequence().map(String::trim).filter { it.length in 1..120 }.distinct().take(8).toList()
                 receivedTerms = terms.isNotEmpty()
                 withContext(Dispatchers.Default) {
-                    terms.flatMap { term -> findCaptureHits(term, visible) }.distinct()
+                    findRelatedCaptureHits(query, terms, visible, today)
                 }
             } catch (_: CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -190,7 +193,7 @@ internal fun CaptureLibraryPanel(
             color = MiraPalette.Panel, contentColor = MiraPalette.Text, shape = RoundedCornerShape(24.dp),
         ) {
             Column {
-                PanelHeader(t("내 캡처", "My screenshots"), "capture_close", t, onClose)
+                PanelHeader(t("사진·노트 보관함", "Saved photos and notes"), "capture_close", t, onClose)
                 LazyColumn(
                     modifier = Modifier.weight(1f, fill = false).testTag("capture_body"),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
@@ -201,7 +204,7 @@ internal fun CaptureLibraryPanel(
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
-                            label = { Text(t("캡처에서 찾을 문구", "Search your screenshots")) },
+                            label = { Text(t("찾을 문구 또는 촬영 시기", "Search by text or capture date")) },
                             trailingIcon = if (query.isEmpty()) null else ({
                                 TextButton(onClick = { query = "" }) { Text(t("지우기", "Clear")) }
                             }),
@@ -211,8 +214,8 @@ internal fun CaptureLibraryPanel(
                         )
                     }
                     if (!searching) item {
-                        Text(t("검색할 캡처만 골라 추가하세요. 이미지와 인식한 글자는 이 기기에 암호화해 보관해요. 채팅에서도 ‘캡처에서 예약번호 찾아줘’처럼 물어볼 수 있어요.",
-                            "Choose the screenshots you want to search. Images and recognized text are encrypted on this device. In chat, try “Find my booking number in my screenshots.”"),
+                        Text(t("사진, 스크린샷, 촬영한 노트 중 검색할 이미지를 골라 주세요. 이미지와 인식한 글자는 이 기기에 암호화해 보관해요. ‘지난주 촬영한 실험 공식 사진 찾아줘’처럼 검색할 수 있어요.",
+                            "Choose photos, screenshots or images of notes. Images and recognized text are encrypted on this device. Try “Find my photos with an experiment formula from last week.”"),
                             style = MaterialTheme.typography.bodyMedium)
                     }
                     item {
@@ -231,7 +234,7 @@ internal fun CaptureLibraryPanel(
                             },
                             modifier = Modifier.fillMaxWidth().testTag("capture_add"),
                         ) {
-                            Text(if (importing) t("캡처를 읽고 있어요…", "Reading screenshots…") else t("캡처 추가", "Add screenshots"))
+                            Text(if (importing) t("이미지를 읽고 있어요…", "Reading images…") else t("사진·노트 이미지 추가", "Add photos or note images"))
                         }
                     }
                     notice?.let { message -> item {
@@ -242,22 +245,22 @@ internal fun CaptureLibraryPanel(
                             style = MaterialTheme.typography.titleSmall)
                     }
                     if (ready && hitsByCapture.size > 1 && activeId == null) item {
-                        Text(t("여러 캡처에서 찾았어요. 확인할 문구를 선택하세요.",
-                            "Several screenshots match. Choose a passage to see it in the original."))
+                        Text(t("여러 이미지에서 찾았어요. 확인할 결과를 선택하세요.",
+                            "Several images match. Choose a result to see the source."))
                     }
                     when {
                         loadFailed -> item {
-                            Text(t("저장한 캡처를 열 수 없어요.", "Couldn't open your saved screenshots."))
+                            Text(t("저장한 이미지를 열 수 없어요.", "Couldn't open your saved images."))
                             TextButton(onClick = { loadAttempt++ }) { Text(t("다시 시도", "Try again")) }
                         }
-                        !ready -> item { Text(t("저장한 캡처를 여는 중…", "Opening saved screenshots…")) }
-                        searching && result == null -> item { Text(t("캡처에서 찾는 중…", "Searching screenshots…")) }
+                        !ready -> item { Text(t("저장한 이미지를 여는 중…", "Opening saved images…")) }
+                        searching && result == null -> item { Text(t("이미지에서 찾는 중…", "Searching saved images…")) }
                         relatedRequested && relatedHits == null -> item {
                             Text(t("관련 문구를 찾는 중…", "Looking for related passages…"))
                         }
                         captures.isEmpty() && !importing && removingId == null -> item {
-                            Text(if (searching) t("추가한 캡처에서 일치하는 문구를 찾지 못했어요.", "No matching text in your saved screenshots.")
-                                else t("아직 추가한 캡처가 없어요.", "No saved screenshots yet."),
+                            Text(if (searching) t("선택한 이미지에 일치하는 결과가 없어요.", "No matches in your saved images.")
+                                else t("아직 추가한 이미지가 없어요.", "No saved images yet."),
                                 Modifier.testTag("capture_empty"))
                             if (searching && visible.isNotEmpty()) {
                                 if (relatedRequested) {
@@ -296,7 +299,7 @@ internal fun CaptureLibraryPanel(
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (_: Exception) {
-                                                    notice = t("캡처를 삭제하지 못했어요. 다시 시도해 주세요.", "Couldn't remove the screenshot. Try again.")
+                                                    notice = t("이미지를 삭제하지 못했어요. 다시 시도해 주세요.", "Couldn't remove the saved image. Try again.")
                                                 } finally {
                                                     removingId = null
                                                 }
@@ -305,6 +308,9 @@ internal fun CaptureLibraryPanel(
                                         modifier = Modifier.testTag("capture_remove_${capture.id}"),
                                     ) { Text(t("보관함에서 삭제", "Remove from library")) }
                                 }
+                                val date = capture.capturedOn
+                                Text(if (date == null) t("촬영일 미상", "Capture date unknown") else t("촬영일 $date", "Captured $date"),
+                                    style = MaterialTheme.typography.bodySmall)
                                 if (searching) {
                                     matches.forEachIndexed { index, hit ->
                                         val tag = if (index == 0) "capture_hit_${capture.id}" else "capture_hit_${capture.id}_$index"
@@ -315,7 +321,8 @@ internal fun CaptureLibraryPanel(
                                                 keyboard?.hide()
                                             },
                                             modifier = Modifier.fillMaxWidth().testTag(tag),
-                                        ) { Text(hit.line.text) }
+                                        ) { Text(if (hit.passage.isEmpty()) t("촬영일로 찾은 이미지 보기", "View image matching the date")
+                                            else hit.passage.joinToString("\n") { it.text }) }
                                     }
                                 } else {
                                     OutlinedButton(onClick = { selectedId = if (opened) null else capture.id }) {
@@ -327,8 +334,8 @@ internal fun CaptureLibraryPanel(
                                     )
                                 }
                                 if (opened) key(library, capture.id) {
-                                    val line = matches.firstOrNull { it.line == selectedLine }?.line ?: matches.firstOrNull()?.line
-                                    CapturePreview(library, capture, line?.bounds, t)
+                                    val hit = matches.firstOrNull { it.line == selectedLine } ?: matches.firstOrNull()
+                                    CapturePreview(library, capture, hit?.bounds, t, suggestRedactions)
                                 }
                                 HorizontalDivider(color = MiraPalette.Line)
                             }
@@ -341,7 +348,10 @@ internal fun CaptureLibraryPanel(
 }
 
 @Composable
-private fun CapturePreview(library: CaptureLibrary, capture: SavedCapture, bounds: ScreenshotBounds?, t: MiraCopy) {
+private fun CapturePreview(
+    library: CaptureLibrary, capture: SavedCapture, bounds: ScreenshotBounds?, t: MiraCopy,
+    suggestRedactions: suspend (List<String>) -> Set<Int>?,
+) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(library, capture.id) {
@@ -369,7 +379,7 @@ private fun CapturePreview(library: CaptureLibrary, capture: SavedCapture, bound
     Box(
         Modifier.fillMaxWidth().height(340.dp).onSizeChanged { viewSize = it }.clipToBounds().background(MiraPalette.Ink),
     ) {
-        Image(image, t("캡처 원본 · ${capture.name}", "Original screenshot · ${capture.name}"),
+        Image(image, t("보관한 이미지 · ${capture.name}", "Saved image · ${capture.name}"),
             Modifier.matchParentSize(), alignment = Alignment.Center, contentScale = ContentScale.Fit)
         if (bounds != null && projected != null) {
             Canvas(Modifier.matchParentSize().testTag("capture_highlight").semantics {
@@ -383,6 +393,7 @@ private fun CapturePreview(library: CaptureLibrary, capture: SavedCapture, bound
             }
         }
     }
+    SavedImageRedactionAction(current, capture.lines, t, suggestRedactions)
 }
 
 @Composable
@@ -399,7 +410,7 @@ private fun CaptureExcerpt(image: ImageBitmap, bounds: ScreenshotBounds, t: Mira
             )
         }
     } ?: return
-    Text(t("일치한 줄 확대", "Matching line, enlarged"), style = MaterialTheme.typography.labelMedium)
+    Text(t("일치한 구간 확대", "Matching passage, enlarged"), style = MaterialTheme.typography.labelMedium)
     Canvas(Modifier.fillMaxWidth().height(96.dp).background(MiraPalette.Ink).testTag("capture_excerpt").semantics {
         this[CaptureExcerptSourceBounds] = ScreenshotBounds(
             rect.left.toFloat(), rect.top.toFloat(), rect.right.toFloat(), rect.bottom.toFloat(),

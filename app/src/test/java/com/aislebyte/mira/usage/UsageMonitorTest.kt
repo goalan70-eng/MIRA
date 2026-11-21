@@ -49,6 +49,40 @@ class UsageMonitorTest {
         val reader = Reader(); val store = Store(UsageCheckpoint(100_000, 150_000)); val monitor = UsageMonitor(reader, store, { 99_000 })
         assertNull(monitor.poll(true, true, true)); assertEquals(0, reader.calls); assertEquals(150_000L, store.value.lastSignalAt)
     }
+    @Test fun unavailableReadRearmsBeforeCountingAgain() = runBlocking {
+        var time = 150_000L
+        val store = Store(UsageCheckpoint(10_000, 0))
+        val reader = Reader().apply { duration = null }
+        val monitor = UsageMonitor(reader, store, { time })
+        assertTrue(runCatching { monitor.poll(true, true, true) }.isFailure)
+        reader.duration = 120_000L
+        time += 180_000
+        assertNull(monitor.poll(true, true, true))
+        assertEquals(1, reader.calls)
+        time += 120_000
+        assertNotNull(monitor.poll(true, true, true))
+        assertEquals(time - 120_000, reader.from)
+    }
+
+    @Test fun eligibilityLostWhileSavingSignalRequiresFreshStart() = runBlocking {
+        var allowed = true
+        var time = 150_000L
+        val backing = Store(UsageCheckpoint(10_000, 0))
+        val store = object : UsageCheckpointStore by backing {
+            override suspend fun save(checkpoint: UsageCheckpoint) {
+                backing.save(checkpoint)
+                if (checkpoint.lastSignalAt == 150_000L) allowed = false
+            }
+        }
+        val reader = Reader()
+        val monitor = UsageMonitor(reader, store, { time }, { allowed })
+        assertNull(monitor.poll(true, true, true))
+        time += UsageMonitor.COOLDOWN_MS + 1
+        allowed = true
+        assertNull(monitor.poll(true, true, true))
+        assertEquals(1, reader.calls)
+    }
+
     @Test fun checkpointFailureCannotReturnASignal() = runBlocking {
         val store = Store(UsageCheckpoint(10_000, 0)).apply { fail = true }; val monitor = UsageMonitor(Reader(), store, { 130_000 })
         assertTrue(runCatching { monitor.poll(true, true, true) }.isFailure)

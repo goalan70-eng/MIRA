@@ -130,16 +130,33 @@ internal fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.pickFr
     fun document() = root()?.firstMatch {
         it.text?.toString() == name || it.contentDescription?.toString()?.startsWith("$name,") == true
     }
-    fun roots() = root()?.firstMatch {
-        it.isClickable && it.contentDescription?.toString()?.lowercase() in
-            setOf("show roots", "open navigation drawer", "탐색 메뉴 열기", "루트 표시")
+    fun roots() = root()?.firstMatch { node ->
+        node.isVisibleToUser && node.isClickable && (
+            node.contentDescription?.toString()?.lowercase() in
+                setOf("show roots", "open navigation drawer", "탐색 메뉴 열기", "루트 표시") ||
+            (node.className == "android.widget.ImageButton" &&
+                node.parent?.viewIdResourceName?.substringAfterLast('/') == "toolbar" &&
+                node.viewIdResourceName == null)
+        )
     }
     // Select the actual local Downloads root even when the fixture is visible in Recents.
     val downloadLabels = setOf("Downloads", "Download", "다운로드")
     fun downloadsLabel() = root()?.firstMatch { it.isVisibleToUser && it.text?.toString() in downloadLabels }
-    // The system often reopens directly at Downloads after an earlier test.
-    waitUntil(15_000) { roots() != null }
-    if (downloadsLabel() == null) {
+    fun downloadsRoot() = downloadsLabel()?.let { label ->
+        val parents = generateSequence(label) { it.parent }
+        if (parents.none { it.viewIdResourceName?.substringAfterLast('/') in setOf("roots_list", "container_roots") }) null
+        else generateSequence(label) { it.parent }.firstOrNull { it.isClickable }
+    }
+    // A restored Downloads folder or an already-open drawer does not require a navigation button.
+    try {
+        waitUntil(15_000) { downloadsLabel() != null || roots() != null }
+    } catch (timeout: ComposeTimeoutException) {
+        val window = automation.rootInActiveWindow
+        throw AssertionError("Downloads picker unavailable (window package=" + window?.packageName + ", class=" + window?.className + ")", timeout)
+    }
+    if (downloadsRoot() != null) {
+        check(downloadsRoot()?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+    } else if (downloadsLabel() == null) {
         var drawerClick = 0L
         waitUntil(15_000) {
             if (downloadsLabel() != null) true else {

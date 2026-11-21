@@ -24,8 +24,8 @@ internal fun SharedMediaOfferDialog(
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text(t("공유한 파일 열기", "Open shared file")) },
         text = {
-            Text(if (offer.invalidText) t("텍스트 한 문단을 선택해 다시 공유해 주세요. 최대 2,000자, UTF-8 기준 2,600바이트입니다.",
-                "Share a short plain-text passage, up to 2,000 characters and 2,600 UTF-8 bytes.") else when (file?.kind) {
+            Text(if (offer.invalidText) t("일반 텍스트나 로그를 나누어 다시 공유해 주세요. 한 번에 최대 32,000자, UTF-8 기준 96,000바이트이며 줄바꿈·탭 외 제어문자는 지원하지 않아요.",
+                "Share plain text or logs in sections of up to 32,000 characters and 96,000 UTF-8 bytes. Only line breaks and tabs are supported among control characters.") else when (file?.kind) {
                 SharedKind.PHOTO -> t("이 이미지의 개인정보 가리기 편집기를 열까요?",
                     "Open the redaction editor for this image?")
                 SharedKind.DOCUMENT -> t("이 파일을 기기 안에서 검토할까요?", "Review this file on this device?")

@@ -331,7 +331,8 @@ internal fun MiraScreen(
             openSecureDocument(document?.uri)
             return
         }
-        if ((image != null && text.isBlank()) || isChatRedactionRequest(text, imageAttached = image != null)) {
+        if ((image != null && text.isBlank()) ||
+            ((image != null || tool != ChatToolRequest.SHARE_FILTER) && isChatRedactionRequest(text, imageAttached = image != null))) {
             keyboard?.hide()
             focus.clearFocus()
             input = ""
@@ -359,6 +360,8 @@ internal fun MiraScreen(
         val appSettings = when (tool) {
             ChatToolRequest.APP_SETTINGS -> SettingsPage.HOME
             ChatToolRequest.PRIVACY -> SettingsPage.PRIVACY
+            ChatToolRequest.BRIEFING -> SettingsPage.BRIEFING
+            ChatToolRequest.SHARE_FILTER -> SettingsPage.SHARE_FILTER
             ChatToolRequest.MEMORIES -> SettingsPage.MEMORIES
             ChatToolRequest.VOICE -> SettingsPage.VOICE
             ChatToolRequest.DIAGNOSTICS -> SettingsPage.DIAGNOSTICS
@@ -649,7 +652,7 @@ internal fun MiraScreen(
         }
         if (photoQuizOpen) PhotoQuizPanel(t) { photoQuizOpen = false }
         captureQuestion?.let { query ->
-            CaptureLibraryPanel(vm.captureLibrary, query.takeIf { it.isNotEmpty() }, t, vm::suggestCaptureTerms) { captureQuestion = null }
+            CaptureLibraryPanel(vm.captureLibrary, query.takeIf { it.isNotEmpty() }, t, vm::suggestCaptureTerms, suggestRedactions = vm::suggestScreenshotRedactions) { captureQuestion = null }
         }
         duplicatePhotos?.let { editor ->
             DuplicatePhotoPanel(t, editor, vm.viewModelScope) {
@@ -967,7 +970,7 @@ internal fun ChatComposer(
                         modifier = Modifier.testTag("chat_open_game"),
                     )
                     if (onCaptureLibrary != null) DropdownMenuItem(
-                        text = { Text(t("캡처 보관함", "Saved screenshots")) },
+                        text = { Text(t("사진·캡처 보관함", "Saved photos & screenshots")) },
                         leadingIcon = { Icon(MiraIcons.Image, null, Modifier.size(18.dp)) },
                         onClick = { expanded = false; onCaptureLibrary() },
                         modifier = Modifier.testTag("chat_open_captures"),

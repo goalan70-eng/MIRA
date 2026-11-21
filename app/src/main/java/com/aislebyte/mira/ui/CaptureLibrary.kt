@@ -13,12 +13,14 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.aislebyte.mira.data.KeystoreCipher
 import com.aislebyte.mira.photos.isMediaStoreImageItem
+import com.aislebyte.mira.photos.readSelectedCaptureDay
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -30,7 +32,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal data class SavedCapture(val id: String, val name: String, val lines: List<ScreenshotTextLine>)
+internal data class SavedCapture(
+    val id: String,
+    val name: String,
+    val lines: List<ScreenshotTextLine>,
+    val capturedOn: LocalDate? = null,
+)
 
 internal class CaptureLibrary(context: Context) {
     private val app = context.applicationContext
@@ -57,7 +64,7 @@ internal class CaptureLibrary(context: Context) {
                 val bitmap = decodeSettingsScreenshot(resolver, uri)
                 val id = UUID.randomUUID().toString()
                 val values = try {
-                    val item = SavedCapture(id, displayName(resolver, uri), readScreenshotLines(bitmap))
+                    val item = SavedCapture(id, displayName(resolver, uri), readScreenshotLines(bitmap), readSelectedCaptureDay(app, uri))
                     val meta = encodeMetadata(item)
                     val image = LimitedBuffer(budget.toInt())
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, image))
@@ -109,7 +116,8 @@ internal class CaptureLibrary(context: Context) {
     }
 
     private fun isLocalImage(uri: Uri): Boolean {
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.encodedAuthority != uri.authority) return false
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.encodedAuthority != uri.authority ||
+            uri.query != null || uri.fragment != null) return false
         val authority = uri.authority ?: return false
         if (!uri.isMediaStoreImageItem()) {
             if (authority !in localDocumentProviders ||
@@ -123,7 +131,7 @@ internal class CaptureLibrary(context: Context) {
         val raw = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         }
-        return raw.orEmpty().take(160).filterNot(Char::isISOControl).trim().ifBlank { "스크린샷" }
+        return raw.orEmpty().take(160).filterNot(Char::isISOControl).trim().ifBlank { "Image" }
     }
 
     private fun open(): SQLiteDatabase {
@@ -164,23 +172,23 @@ internal class CaptureLibrary(context: Context) {
         }
     }
 
-    private companion object {
-        val lock = Mutex()
-        val captures = MutableStateFlow<List<SavedCapture>>(emptyList())
-        val localDocumentProviders = setOf(
+    companion object {
+        private val lock = Mutex()
+        private val captures = MutableStateFlow<List<SavedCapture>>(emptyList())
+        private val localDocumentProviders = setOf(
             "com.android.externalstorage.documents",
             "com.android.providers.downloads.documents",
             "com.android.providers.media.documents",
         )
-        const val MAX_CAPTURES = 32
-        const val MAX_SOURCE_BYTES = 32L * 1024 * 1024
-        const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
-        const val MAX_LIBRARY_BYTES = 96L * 1024 * 1024
-        const val MAX_META_BYTES = 128 * 1024
-        const val MAX_LINES = 1000
-        const val MAX_WORDS_PER_LINE = 512
+        private const val MAX_CAPTURES = 32
+        private const val MAX_SOURCE_BYTES = 32L * 1024 * 1024
+        private const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
+        private const val MAX_LIBRARY_BYTES = 96L * 1024 * 1024
+        private const val MAX_META_BYTES = 128 * 1024
+        private const val MAX_LINES = 1000
+        private const val MAX_WORDS_PER_LINE = 512
 
-        fun encodeMetadata(item: SavedCapture): ByteArray {
+        private fun encodeMetadata(item: SavedCapture): ByteArray {
             val buffer = LimitedBuffer(MAX_META_BYTES)
             DataOutputStream(buffer).use { out ->
                 out.writeUTF(item.name)
@@ -197,11 +205,12 @@ internal class CaptureLibrary(context: Context) {
                         out.writeBounds(word.bounds)
                     }
                 }
+                item.capturedOn?.let { out.writeLong(it.toEpochDay()) }
             }
             return buffer.toByteArray()
         }
 
-        fun decodeMetadata(id: String, bytes: ByteArray): SavedCapture = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+        internal fun decodeMetadata(id: String, bytes: ByteArray): SavedCapture = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             val name = input.readUTF()
             val lines = List(input.readInt().also { require(it in 0..MAX_LINES) }) {
                 val text = input.readUTF()
@@ -212,11 +221,13 @@ internal class CaptureLibrary(context: Context) {
                 }
                 ScreenshotTextLine(text, bounds, words, block)
             }
+            // Older entries end immediately after the OCR lines and have no recorded capture day.
+            val capturedOn = if (input.available() == 0) null else LocalDate.ofEpochDay(input.readLong())
             check(input.read() == -1)
-            SavedCapture(id, name, lines)
+            SavedCapture(id, name, lines, capturedOn)
         }
 
-        fun DataOutputStream.writeBounds(bounds: ScreenshotBounds?) {
+        private fun DataOutputStream.writeBounds(bounds: ScreenshotBounds?) {
             writeBoolean(bounds != null)
             if (bounds != null) {
                 writeFloat(bounds.left)
@@ -226,7 +237,7 @@ internal class CaptureLibrary(context: Context) {
             }
         }
 
-        fun DataInputStream.readBounds(): ScreenshotBounds? =
+        private fun DataInputStream.readBounds(): ScreenshotBounds? =
             if (readBoolean()) ScreenshotBounds(readFloat(), readFloat(), readFloat(), readFloat()) else null
     }
 }

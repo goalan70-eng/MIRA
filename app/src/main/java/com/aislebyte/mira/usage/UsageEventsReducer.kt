@@ -13,13 +13,14 @@ internal enum class UsageEventKind {
 
 /** Receives only allowlisted targets; raw package and activity names never enter this reducer. */
 internal class UsageEventsReducer(private val fromMillis: Long, private val toMillis: Long) {
-    private data class Active(val target: AiApp, val instanceId: Int, val since: Long)
+    private data class Activity(val target: AiApp, val instanceId: Int)
 
     private var valid = fromMillis >= 0 && toMillis > fromMillis &&
         toMillis - fromMillis <= MAX_WINDOW_MILLIS
     private var lastAt = fromMillis
     private var eventCount = 0
-    private var active: Active? = null
+    private val active = mutableSetOf<Activity>()
+    private var since = fromMillis
     private var total = 0L
     private var shutdown = false
     private var screenOn = true
@@ -29,18 +30,18 @@ internal class UsageEventsReducer(private val fromMillis: Long, private val toMi
         if (!valid) return
         if (++eventCount > MAX_EVENTS || atMillis < fromMillis || atMillis > toMillis || atMillis < lastAt) {
             valid = false
-            active = null
+            active.clear()
             return
         }
         lastAt = atMillis
         if (kind == UsageEventKind.SHUTDOWN) {
             // The persisted shutdown timestamp is not the actual foreground ending time.
-            active = null
+            active.clear()
             shutdown = true
             return
         }
         if (kind == UsageEventKind.STARTUP) {
-            active = null
+            active.clear()
             shutdown = false
             screenOn = true
             keyguardHidden = true
@@ -51,14 +52,24 @@ internal class UsageEventsReducer(private val fromMillis: Long, private val toMi
         when (kind) {
             UsageEventKind.RESUMED -> {
                 if (!screenOn || !keyguardHidden) return
-                val current = active
-                if (current?.target == target && current?.instanceId == instanceId) return
-                close(atMillis)
-                active = target?.let { Active(it, instanceId, atMillis) }
+                if (target == null) {
+                    close(atMillis)
+                } else {
+                    val activity = Activity(target, instanceId)
+                    if (activity !in active) {
+                        accountThrough(atMillis)
+                        active.add(activity)
+                    }
+                }
             }
             UsageEventKind.PAUSED, UsageEventKind.STOPPED -> {
-                val current = active
-                if (current != null && current.target == target && current.instanceId == instanceId) close(atMillis)
+                if (target != null) {
+                    val activity = Activity(target, instanceId)
+                    if (activity in active) {
+                        accountThrough(atMillis)
+                        active.remove(activity)
+                    }
+                }
             }
             UsageEventKind.SCREEN_OFF -> { close(atMillis); screenOn = false }
             UsageEventKind.KEYGUARD_SHOWN -> { close(atMillis); keyguardHidden = false }
@@ -69,8 +80,13 @@ internal class UsageEventsReducer(private val fromMillis: Long, private val toMi
     }
 
     private fun close(atMillis: Long) {
-        active?.let { total += atMillis - it.since }
-        active = null
+        accountThrough(atMillis)
+        active.clear()
+    }
+
+    private fun accountThrough(atMillis: Long) {
+        if (active.isNotEmpty()) total += atMillis - since
+        since = atMillis
     }
 
     /** Never extrapolate an unclosed interval to the end of the query window. */

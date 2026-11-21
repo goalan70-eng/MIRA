@@ -162,6 +162,42 @@ class IntegratedExperienceTest {
         assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "다른 AI를 사용하지 않았어"))
         assertEquals(Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, "챗지피티랑 대화했어"))
     }
+    @Test fun personalUseStaysBoundToItsSubjectAndAction() {
+        val used = listOf("오늘은 다른 AI랑도 발표 연습을 해봤어.", "클로드한테 내 원고를 보여줬어.",
+            "달력은 안 쓰지만 다른 AI는 사용했어.", "I asked another AI about my slides.",
+            "친구가 추천했지만 나는 클로드를 사용했어.")
+        val unrelated = listOf("친구가 다른 AI를 사용했대.", "다른 AI에 대한 기사를 읽고, 나는 종이에 감상문을 썼어.",
+            "I asked my friend about ChatGPT.", "My friend talked to Claude.", "클로드한테 원고를 보여줬어?",
+            "민수가 클로드를 사용했어.", "If I used ChatGPT, would that help?",
+            "I didn't use ChatGPT.", "다른 AI를 써 봤지만 마음에 들지 않았다는 친구의 이야기야.")
+        for (text in used) assertEquals(text, Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, text))
+        for (text in unrelated) assertEquals(text, Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, text))
+    }
+
+    @Test fun koreanTimeAdverbsDoNotReplaceTheSpeaker() {
+        for (text in listOf("친구가 오늘은 클로드를 사용했어.", "민수가 요즘은 다른 AI를 썼어.")) {
+            assertEquals(text, Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, text))
+        }
+        for (text in listOf("나는 오늘은 클로드를 써봤는데 괜찮더라.", "어제 다른 AI한테 물어봤거든.")) {
+            assertEquals(text, Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, text))
+        }
+    }
+
+    @Test fun repeatedReactionKeepsOneCanonicalReplyAndOneValidatedScene() = runTest {
+        val engine = Engine().apply {
+            reactionGate = CompletableDeferred(DialogueResult.Generated(" 보통의  합성 답변! ", Provider.ON_DEVICE))
+        }
+        val session = ChatSession(Store(data()), engine, Planner(), true)
+        session.initialize()
+        session.send("다른 AI랑 이야기했어", "repeat")
+        val state = session.state.value
+        assertEquals(listOf(Role.USER, Role.MIRA), state.data.messages.map { it.role })
+        assertEquals("보통의 합성 답변", state.data.messages.last().text)
+        assertEquals(state.data.messages.last().id, state.effect?.targetMessageId)
+        assertEquals(2L, state.data.nextTurn)
+        assertFalse(state.busy)
+    }
+
     @Test fun plannerTimeoutKeepsNormalReplyAndReleasesConversation() = runTest {
         val planner = Planner().apply { gate = CompletableDeferred() }; val engine = Engine()
         val session = ChatSession(Store(data()), engine, planner, true); session.initialize()

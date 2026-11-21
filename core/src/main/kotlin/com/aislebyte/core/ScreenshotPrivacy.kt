@@ -24,15 +24,33 @@ object ScreenshotPrivacy {
     private val decimalId = Regex("0|[1-9][0-9]*")
     private val jsonSpace = charArrayOf(' ', '\r', '\n', '\t')
 
-    fun ruleMatches(lines: List<String>): Set<Int> = buildSet {
-        for ((id, line) in lines.take(MAX_OCR_LINES).withIndex()) {
-            val text = Normalizer.normalize(line.take(MAX_RULE_LINE_CHARS), Normalizer.Form.NFKC)
+    fun ruleMatches(
+        lines: List<String>,
+        adjacent: (Int, Int) -> Boolean = { _, _ -> true },
+    ): Set<Int> = buildSet {
+        var pendingCredentialLabel = false
+        for ((id, line) in lines.withIndex()) {
+            if (id >= MAX_OCR_LINES || line.length > MAX_RULE_LINE_CHARS) {
+                pendingCredentialLabel = false
+                if (line.isNotBlank()) add(id) // Cover unread text until the user reviews it.
+                continue
+            }
+            val text = Normalizer.normalize(line, Normalizer.Form.NFKC)
                 .replace(alternativeHyphens, "-")
-            if (email.containsMatchIn(text) || phone.containsMatchIn(text) || residentNumber.containsMatchIn(text)) {
+            if (pendingCredentialLabel && text.isNotBlank() && adjacent(id - 1, id)) add(id)
+            pendingCredentialLabel = SharePrivacyPatterns.isCredentialLabel(text)
+            if (email.containsMatchIn(text) || phone.containsMatchIn(text) || residentNumber.containsMatchIn(text) ||
+                SharePrivacyPatterns.matches(text).isNotEmpty()) {
                 add(id)
             }
         }
     }
+
+    fun hasUnscannedLines(lines: List<String>) = lines.withIndex().any { (id, line) ->
+        (id >= MAX_OCR_LINES || line.length > MAX_RULE_LINE_CHARS) && line.isNotBlank()
+    }
+
+    fun modelLineCount(lines: List<String>) = modelInput(lines).size
 
     fun prompt(lines: List<String>): String {
         val data = modelInput(lines).joinToString(",", "[", "]") { it.json }

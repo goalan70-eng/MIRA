@@ -48,6 +48,10 @@ class ChatToolRequestTest {
             "Where are MIRA settings?" to ChatToolRequest.APP_SETTINGS,
             "How do I turn off chat history?" to ChatToolRequest.PRIVACY,
             "Open voice diagnostics" to ChatToolRequest.DIAGNOSTICS,
+            "집중 알림 브리핑 열어줘" to ChatToolRequest.BRIEFING,
+            "Show notification briefing" to ChatToolRequest.BRIEFING,
+            "로그에서 비밀키를 가려줘" to ChatToolRequest.SHARE_FILTER,
+            "Redact my logs" to ChatToolRequest.SHARE_FILTER,
         ).forEach { (text, tool) ->
             assertEquals(text, tool, matchChatToolRequest(text, documentAttached = false))
             assertNull(text, matchChatToolRequest(text, documentAttached = true))

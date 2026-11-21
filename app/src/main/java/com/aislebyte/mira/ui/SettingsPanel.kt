@@ -51,9 +51,9 @@ import com.aislebyte.mira.diagnostics.DeviceDiagnosticsContent
 import com.aislebyte.mira.documents.SecureDocumentPanel
 
 internal enum class SettingsPage(val hasOwnScroll: Boolean = false) {
-    HOME, LANGUAGE, CONVERSATION, PRIVACY, DATA, ABOUT, DIAGNOSTICS,
+    HOME, LANGUAGE, CONVERSATION, PRIVACY, DATA, ABOUT, DIAGNOSTICS, SHARE_FILTER,
     APPEARANCE(hasOwnScroll = true), AVATAR(hasOwnScroll = true), VOICE(hasOwnScroll = true),
-    MEMORIES(hasOwnScroll = true), USAGE(hasOwnScroll = true),
+    MEMORIES(hasOwnScroll = true), USAGE(hasOwnScroll = true), BRIEFING(hasOwnScroll = true),
 }
 
 @Composable
@@ -105,7 +105,7 @@ internal fun SettingsPanel(
     Dialog(onDismissRequest = { leavePage(back) }, properties = DialogProperties(
         usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false,
-        securePolicy = if (page == SettingsPage.MEMORIES) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
+        securePolicy = if (page == SettingsPage.MEMORIES || page == SettingsPage.BRIEFING || page == SettingsPage.SHARE_FILTER) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
     )) {
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
@@ -142,6 +142,8 @@ internal fun SettingsPanel(
                             SettingsPage.AVATAR -> t("MIRA 아바타", "MIRA avatar")
                             SettingsPage.VOICE -> t("음성 대화", "Voice chat")
                             SettingsPage.MEMORIES -> t("기억 관리", "Manage memories")
+                            SettingsPage.SHARE_FILTER -> t("텍스트·로그 가리기", "Redact text & logs")
+                            SettingsPage.BRIEFING -> t("집중 알림 브리핑", "Focus briefing")
                             SettingsPage.USAGE -> t("다른 AI 앱 사용정보", "Other AI app usage")
                         }, Modifier.weight(1f).padding(horizontal = 8.dp).testTag("settings_title").semantics { heading() },
                             style = MaterialTheme.typography.titleLarge)
@@ -157,6 +159,8 @@ internal fun SettingsPanel(
                                     draft, { text -> navigateAway { useVoiceDraft(text) } }, inSettings = true) { navigateAway(back) }
                                 SettingsPage.MEMORIES -> MemorySettingsContent(state, vm, focusedMemoryId)
                                 SettingsPage.USAGE -> UsageSettingsContent(vm, state)
+                                SettingsPage.BRIEFING -> FocusBriefingPanel(t)
+                                SettingsPage.SHARE_FILTER -> PrivateLogInput(t, vm::suggestPrivateTerms)
                                 SettingsPage.DIAGNOSTICS -> DeviceDiagnosticsContent(t.ko, vm.diagnosticsEngine)
                                 SettingsPage.HOME -> {
                                     SettingsGroup(t("일반", "General")) {
@@ -195,6 +199,10 @@ internal fun SettingsPanel(
                                         SettingsRow(MiraIcons.Bookmark, t("내 데이터 활용", "Data access"),
                                             t("기억·마이크·사용정보 권한", "Memory, microphone and usage access"),
                                             "settings_data", { navigate(SettingsPage.DATA) })
+                                        SettingsRule()
+                                        SettingsRow(MiraIcons.Chat, t("집중 알림 브리핑", "Focus briefing"),
+                                            t("선택한 앱의 알림 정리", "Review alerts from selected apps"),
+                                            "open_briefing", { navigate(SettingsPage.BRIEFING) })
                                         SettingsRule()
                                         SettingsRow(MiraIcons.Chat, t("다른 AI 앱 사용정보", "Other AI app usage"), when {
                                             !state.data.consent.appUsage -> t("사용 안 함", "Off")
@@ -309,6 +317,10 @@ internal fun SettingsPanel(
                                     }
                                     Text(t("기억 저장만 꺼도 저장된 기억은 삭제되지만 대화 원문은 유지돼요. 회상만 끄면 기억은 유지돼요. 기억 저장에는 원문 출처 보존을 위한 대화 저장이 필요해요. 선택 권한 없이도 모든 성격 단계를 이용할 수 있어요.", "Turning memory saving off deletes saved memories but keeps chat. Turning only recall off keeps memories. Saving memories needs their original chat source. All personality stages remain available without optional permissions."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                                     SettingsGroup(t("기기 내 보안 문서", "Secure local documents")) {
+                                        SettingsRow(MiraIcons.Shield, t("텍스트·로그 가리기", "Redact text & logs"),
+                                            t("가린 사본 확인 후 복사", "Preview and copy a masked version"),
+                                            "privacy_log_filter", { navigate(SettingsPage.SHARE_FILTER) })
+                                        SettingsRule()
                                         SettingsRow(MiraIcons.Shield, t("보안 문서 검토", "Review a secure document"),
                                             t("PDF·텍스트를 기기에서 검토해요", "Review PDF and text files locally"),
                                             "open_secure_document", { documentsOpen = true })

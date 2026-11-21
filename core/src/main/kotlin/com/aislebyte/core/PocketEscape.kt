@@ -2,17 +2,26 @@ package com.aislebyte.core
 
 import kotlin.random.Random
 
-private val koGame = Regex("""(?:방\s*탈출|미니\s*게임|게임)(?:\s*(?:게임|을|를|좀|하나|한\s*개))*\s*(?:만들어|제작해|시작해)(?:\s*(?:줘요?|주세요|줄래요?|볼래요?|줄\s*수\s*있(?:어|나요|을까)(?:요)?))?(?=[\s.!?~]|$)""")
+private val koGame = Regex("""(?:방\s*탈출|미니\s*게임|게임)(?:\s*(?:게임|으로|로|을|를|좀|하나|한\s*개))*\s*(?:만들어|제작해|시작해)(?:\s*(?:줘요?|주세요|줄래요?|볼래요?|줄\s*수\s*있(?:어|나요|을까)(?:요)?))?(?=[\s.!?~]|$)""")
 private val enGame = Regex("""\b(?:make|create|start|build|generate)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:[\w-]+\s+){0,6}(?:game|escape room)\b""", RegexOption.IGNORE_CASE)
-private val avoidGame = Regex("""(?:하지\s*마|지\s*마|말아|말고|싶지\s*않|만들어야|[“”‘’"'«»]|어떻게\s*(?:만들|제작)|\b(?:don't|do not|how (?:do|to)|did|does)\b)""", RegexOption.IGNORE_CASE)
+// Ignore a quoted example when detecting intent, but retain the original text for generation.
+private val quotedText = Regex("""“[^”]*”|‘[^’]*’|"[^"]*"|(?<![\p{L}\p{N}])'[^']*'(?![\p{L}\p{N}])|«[^»]*»""")
+private val reportedRequest = Regex("""(?:만들어|제작해|시작해)\s*(?:줘요?|주세요)\s*(?:하(?:면|는|라고)|라고|라는|했(?:는데|을))""")
+private val koGenreShorthand = Regex("""레이싱|카드\s*배틀|덱\s*빌[딩더]|로그라이[크트]|타워\s*디펜스|슈팅""")
+private val enGenreShorthand = Regex("""\b(?:racing|card battle|deck[ -]?builder|rogue(?:like|lite)|tower defen[cs]e|shooter)(?=\s*(?:[.!?]|$)|\s+(?:game|with|where|about|set in)\b)""", RegexOption.IGNORE_CASE)
+private val avoidGame = Regex("""(?:하지\s*마|지\s*마|말아|말고|싶지\s*않|만들어야|어떻게\s*(?:만들|제작)|\b(?:don't|do not|how (?:do|to)|did|does)\b)""", RegexOption.IGNORE_CASE)
 
 fun isPocketGameRequest(text: String): Boolean {
     val value = text.trim()
-    if (value.length !in 2..240 || avoidGame.containsMatchIn(value)) return false
-    val nouns = normalizeGenreNames(value)
+    if (value.length !in 2..240) return false
+    val unquoted = quotedText.replace(value, " ")
+    if (avoidGame.containsMatchIn(unquoted) || reportedRequest.containsMatchIn(unquoted)) return false
+    val nouns = normalizeGenreNames(unquoted)
+        .replace(koGenreShorthand, "게임")
+        .replace(enGenreShorthand, "game")
         .replace(Regex("""게임\s*모드(?:로)?"""), "게임")
         .replace(Regex("""\bgame\s+mode\b""", RegexOption.IGNORE_CASE), "game")
-    return koGame.containsMatchIn(nouns) || enGame.containsMatchIn(nouns) || enGame.containsMatchIn(value)
+    return koGame.containsMatchIn(nouns) || enGame.containsMatchIn(nouns) || enGame.containsMatchIn(unquoted)
 }
 
 data class EscapeClue(val objectName: String, val discovery: String)

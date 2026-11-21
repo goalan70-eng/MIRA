@@ -3,6 +3,8 @@ package com.aislebyte.mira.ai
 
 import com.aislebyte.core.*
 import com.aislebyte.mira.sharing.PrivateRewrite
+import com.aislebyte.mira.briefing.BriefingModelProtocol
+import com.aislebyte.mira.briefing.BriefingPriority
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.InferenceMode
@@ -86,7 +88,7 @@ class FirebasePrivateDialogueEngine(private val configured: () -> Boolean) : Pri
     }
 
     internal suspend fun suggestPrivateTerms(source: String): List<com.aislebyte.mira.sharing.Term>? = inference.withLock {
-        if (!PrivateRewrite.accepts(source) || status() != Availability.AVAILABLE) return@withLock null
+        if (!PrivateRewrite.acceptsModelInput(source) || status() != Availability.AVAILABLE) return@withLock null
         try {
             model.generateContent(PrivateRewrite.prompt(source)).text?.let { PrivateRewrite.modelTerms(source, it) }
         } catch (cancelled: CancellationException) {
@@ -95,6 +97,19 @@ class FirebasePrivateDialogueEngine(private val configured: () -> Boolean) : Pri
             null
         }
     }
+
+    internal suspend fun classifyFocusNotifications(items: List<Pair<String, String>>): List<BriefingPriority>? =
+        inference.withLock {
+            if (!BriefingModelProtocol.accepts(items) || status() != Availability.AVAILABLE) return@withLock null
+            try {
+                val output = model.generateContent(BriefingModelProtocol.prompt(items)).text ?: return@withLock null
+                BriefingModelProtocol.parse(output, items.size)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
 
     internal suspend fun suggestScreenshotRedactions(lines: List<String>): Set<Int>? = inference.withLock {
         if (lines.isEmpty() || status() != Availability.AVAILABLE) return@withLock null

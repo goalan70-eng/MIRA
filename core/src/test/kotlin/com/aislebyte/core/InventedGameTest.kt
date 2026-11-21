@@ -35,6 +35,29 @@ Cool|*|-1 1"""
         }
     }
 
+    @Test fun customGenreRequestsReachFreeCreationWithThePlayersOriginalBrief() = runBlocking {
+        val requests = listOf("레이싱 만들어줘", "카드 배틀 만들어줘", "종이비행기 우체국 게임으로 만들어줘",
+            "‘달 우체국’ 게임 만들어줘", "리듬 게임 만들어줘", "Build me a deckbuilder")
+        for (request in requests) {
+            assertTrue(request, isPocketGameRequest(request))
+            val selected = requestedPocketControlMode(request)
+            assertNull(selected)
+            val result = createPocketGame(request, true, selected) { prompt ->
+                assertTrue(request, request in prompt)
+                rescue
+            }
+            assertTrue(request, result is PocketCreation.Rules)
+        }
+    }
+
+    @Test fun discussingGamesOrRequestingAnotherArtifactStaysInChat() {
+        for (text in listOf("레이싱 포스터 만들어줘", "카드 배틀이 뭐야?", "레이싱 만들어주지 마",
+            "‘게임 만들어줘’라고 말하면 어떻게 돼?", "게임 만들어줘 하면 되는 거야?",
+            "카드 배틀 만드는 법 알려줘", "Build me a deckbuilder guide")) {
+            assertFalse(text, isPocketGameRequest(text))
+        }
+    }
+
     @Test fun generatedRulesControlMovesGatesWorldEventsAndTerminalStates() {
         val g = requireNotNull(parseInventedGame(rescue))
         val one = g.play(g.start, 0)

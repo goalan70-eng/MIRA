@@ -66,9 +66,23 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.aislebyte.core.ScreenshotPrivacy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
+
+@Composable
+internal fun SavedImageRedactionAction(bitmap: Bitmap, lines: List<ScreenshotTextLine>, t: MiraCopy,
+    suggestRedactions: suspend (List<String>) -> Set<Int>?) {
+    var editor by remember(bitmap) { mutableStateOf<ScreenshotRedactionState?>(null) }
+    OutlinedButton(onClick = {
+        editor = ScreenshotRedactionState(savedImage = SavedRedactionImage(bitmap, lines))
+    }, modifier = Modifier.testTag("capture_redact")) {
+        Text(t("개인정보 가리고 공유", "Redact and share"))
+    }
+    editor?.let { ScreenshotRedactionPanel(t.ko, suggestRedactions, it) { editor = null } }
+}
 
 internal class ScreenshotForRedaction(val uri: Uri)
 
@@ -78,12 +92,16 @@ internal data class RedactionResult(
     val candidates: List<ScreenshotTextSegment>,
     val ocrCompleted: Boolean,
     val modelCompleted: Boolean,
+    val partialReview: Boolean = false,
+    val modelLineCount: Int = 0,
+    val ocrLineCount: Int = 0,
 )
 
-internal class ScreenshotRedactionState(initialScreenshot: Uri? = null) {
+internal class SavedRedactionImage(val bitmap: Bitmap, val lines: List<ScreenshotTextLine>)
+internal class ScreenshotRedactionState(initialScreenshot: Uri? = null, val savedImage: SavedRedactionImage? = null) {
     val input = mutableStateOf(initialScreenshot?.let(::ScreenshotForRedaction))
     val result = mutableStateOf<RedactionResult?>(null)
-    val scanning = mutableStateOf(initialScreenshot != null)
+    val scanning = mutableStateOf(initialScreenshot != null || savedImage != null)
     val sharing = mutableStateOf(false)
     val issue = mutableStateOf<String?>(null)
     val selectedPieces = mutableStateOf(setOf<Int>())
@@ -127,12 +145,14 @@ internal fun ScreenshotRedactionPanel(
     }
 
     LaunchedEffect(input) {
-        val selection = input ?: return@LaunchedEffect
+        val selection = input
+        val saved = editor.savedImage.takeIf { selection == null }
+        if (saved == null && selection == null) return@LaunchedEffect
         if (result != null || issue != null) return@LaunchedEffect
         scanning = true
         try {
             val bitmap = try {
-                decodeSettingsScreenshot(context.contentResolver, selection.uri)
+                saved?.bitmap ?: decodeSettingsScreenshot(context.contentResolver, requireNotNull(selection).uri)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -140,19 +160,27 @@ internal fun ScreenshotRedactionPanel(
                 return@LaunchedEffect
             }
             val lines = try {
-                withTimeoutOrNull(15_000) { readScreenshotLines(bitmap) }
+                saved?.lines ?: withTimeoutOrNull(15_000) { readScreenshotLines(bitmap) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 null
             }
-            val segments = buildScreenshotTextSegments(lines.orEmpty(), ko)
-            val text = lines.orEmpty().map(ScreenshotTextLine::text)
-            val model = if (text.isEmpty()) null else withTimeoutOrNull(10_000) { suggest(text) }
-            val ids = ScreenshotPrivacy.ruleMatches(text) + model.orEmpty()
+            val ocrLines = lines.orEmpty()
+            val segments = buildScreenshotTextSegments(ocrLines, ko)
+            val text = ocrLines.map(ScreenshotTextLine::text)
+            val modelLineCount = ScreenshotPrivacy.modelLineCount(text)
+            val model = if (modelLineCount > 0) withTimeoutOrNull(10_000) { suggest(text) } else null
+            val ids = withContext(Dispatchers.Default) {
+                ScreenshotPrivacy.ruleMatches(text) { label, value ->
+                    areAdjacentScreenshotLines(ocrLines[label], ocrLines[value])
+                }
+            } + model.orEmpty()
             val candidates = segments.lines.filterIndexed { index, line -> index in ids && line.pieceIds.isNotEmpty() }
             selectedPieces = candidates.flatMapTo(mutableSetOf()) { it.pieceIds }
-            result = RedactionResult(bitmap, segments, candidates, lines != null, model != null)
+            result = RedactionResult(bitmap, segments, candidates, lines != null, model != null,
+                ScreenshotPrivacy.hasUnscannedLines(text) || segments.lines.any { it.text.isNotBlank() && it.pieceIds.isEmpty() },
+                modelLineCount, text.count(String::isNotBlank))
         } finally {
             scanning = false
         }
@@ -225,6 +253,11 @@ internal fun ScreenshotRedactionPanel(
                         !current.ocrCompleted -> t("글자를 읽지 못했어요. 이미지에서 직접 가릴 수 있어요.", "Couldn't read the text. You can mark areas manually.")
                         current.text.pieces.isEmpty() -> t("읽을 수 있는 글자가 없어요. 가릴 곳을 직접 표시할 수 있어요.",
                             "No readable text was found. You can mark areas manually.")
+                        current.partialReview -> t("자동 검토 범위를 넘긴 줄은 가능한 곳에 덮개를 표시했어요. 사진 전체를 확인하고 빠진 부분은 직접 가려 주세요.",
+                            "Lines beyond the scan limit were covered where possible. Review the entire image and mark any missed areas.")
+                        current.modelCompleted && current.modelLineCount < current.ocrLineCount -> t(
+                            "기본 패턴을 검사하고 기기 모델이 ${current.ocrLineCount}줄 중 ${current.modelLineCount}줄을 확인했어요.",
+                            "Pattern scan complete. The on-device model checked ${current.modelLineCount} of ${current.ocrLineCount} lines.")
                         !current.modelCompleted -> t("글자 인식과 기본 개인정보 탐지를 마쳤어요.", "Text recognition and basic privacy scan complete.")
                         else -> t("글자 인식과 기기 모델 분석을 마쳤어요.", "Text recognition and on-device model scan complete.")
                     }

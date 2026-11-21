@@ -74,13 +74,14 @@ class PocketEscapeEntryTest {
         assertNull(app.getSystemService(ConnectivityManager::class.java).activeNetwork)
         assumeTrue(runBlocking { app.localEngine.status() } != Availability.AVAILABLE)
         val messages = vm.state.value.data.messages
-        ui.onNodeWithTag("chat_input").performTextReplacement("유령 뱀서라이크 만들어줘")
-        ui.onNodeWithTag("chat_input").performImeAction()
-        ui.waitUntil(30_000) { ui.onAllNodesWithTag("game_notice").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("genre_FREE").assertIsSelected()
-        ui.onNodeWithTag("genre_SURVIVOR").assertIsNotSelected()
-        ui.onNodeWithTag("genre_ESCAPE").assertIsNotSelected()
-        ui.onNodeWithTag("game_close").performClick()
+        for (request in listOf("유령 뱀서라이크 만들어줘", "레이싱 만들어줘", "반딧불이 우편 배달 게임 만들어줘")) {
+            ui.onNodeWithTag("chat_input").performTextReplacement(request)
+            ui.onNodeWithTag("chat_input").performImeAction()
+            ui.waitUntil(30_000) { ui.onAllNodesWithTag("game_notice").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("genre_FREE").assertIsSelected()
+            ui.onNodeWithTag("game_theme").assertTextContains(request)
+            ui.onNodeWithTag("game_close").performClick()
+        }
         assertEquals(messages, vm.state.value.data.messages)
     }
 

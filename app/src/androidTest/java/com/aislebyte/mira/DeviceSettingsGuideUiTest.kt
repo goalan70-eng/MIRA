@@ -127,6 +127,23 @@ class DeviceSettingsGuideUiTest {
     }
 
     @Test
+    fun splitCredentialValueIsSelectedAndCanBeReviewedBeforeSharing() = withTestScreenshot("API key:\nOrchidExample") {
+        compose.waitUntil(10_000) { compose.onNodeWithTag("settings_button").isDisplayed() }
+        compose.onNodeWithTag("settings_button").performClick()
+        compose.onNodeWithTag("settings_privacy").performScrollTo().performClick()
+        compose.onNodeWithTag("settings_redact_screenshot").performScrollTo().performClick()
+        pickTestScreenshot("redaction_pick")
+        waitForRedactionCandidate()
+        val value = hasTestTag("redaction_candidate") and hasText("OrchidExample")
+        compose.onNodeWithTag("redaction_body").performScrollToNode(value)
+        compose.onNodeWithTag("redaction_share").assertIsEnabled()
+        compose.onNode(value).performClick()
+        compose.onNodeWithTag("redaction_share").assertIsNotEnabled()
+        compose.onNode(value).performClick()
+        compose.onNodeWithTag("redaction_share").assertIsEnabled()
+    }
+
+    @Test
     fun chatAttachmentOpensRedactionAndKeepsTheEditThroughRecreation() = withTestScreenshot("alice@example.com") {
         val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
         compose.waitUntil(10_000) { vm.state.value.loaded && compose.onNodeWithTag("chat_tools").isDisplayed() }
@@ -282,10 +299,13 @@ class DeviceSettingsGuideUiTest {
             try {
                 val canvas = Canvas(image)
                 canvas.drawColor(Color.WHITE)
-                canvas.drawText(label, 65f, 170f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
                     textSize = 72f
-                })
+                }
+                label.lines().forEachIndexed { index, line ->
+                    canvas.drawText(line, 65f, 170f + index * 84f, paint)
+                }
                 checkNotNull(resolver.openOutputStream(uri)).use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally {
                 image.recycle()

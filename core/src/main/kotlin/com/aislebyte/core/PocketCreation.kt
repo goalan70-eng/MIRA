@@ -17,13 +17,16 @@ suspend fun createPocketGame(
 ): PocketCreation? {
     if (theme.isBlank() || theme.length > 240) return null
     val motion = if (selected == null) actionMotionHint(theme) else null
-    val prompt = when (selected) {
+    val formatPrompt = when (selected) {
         null -> if (motion != null) fieldDesignPrompt(theme, ko, motion) else
             "Choose ONE format for this request: FIELD for movement, RULES for decisions.\n" +
                 fieldDesignPrompt(theme, ko, null) + "\nAlternatively for a turn-based game:\n" + inventedGamePrompt(theme, ko)
         PocketGenre.ESCAPE -> escapeDesignPrompt(theme, ko)
         else -> arcadeDesignPrompt(selected, theme, ko)
     }
+    val prompt = if (selected == null)
+        "Make a small playable version of the requested game. Express its main player action and goal through the rules below.\n" + formatPrompt
+    else formatPrompt
     repeat(2) { attempt ->
         val correction = if (attempt == 0) "" else "\nThe last design failed validation. Rebuild it. Check fields, bounds and achievable victory."
         val raw = generate(prompt + correction)

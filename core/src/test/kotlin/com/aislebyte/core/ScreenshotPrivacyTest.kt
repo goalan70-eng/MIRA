@@ -59,4 +59,32 @@ class ScreenshotPrivacyTest {
         assertEquals(null, ScreenshotPrivacy.parseSuggestions("[80]", lines))
         assertEquals(setOf(0), ScreenshotPrivacy.parseSuggestions("[0]", lines))
     }
+
+    @Test fun masksTheValueWhenOcrSplitsACredentialIntoTwoLines() {
+        val lines = listOf("API key:", "synthetic_orchid_42", "Request complete", "비밀번호：", "합성예시암호",
+            "Authorization: Bearer", "sample_token", "Password reset instructions", "Ordinary footer",
+            "API key: already_on_this_line", "Public text")
+        val chosen = ScreenshotPrivacy.ruleMatches(lines)
+        assertTrue(chosen.containsAll(setOf(1, 4, 6, 9)))
+        assertTrue(chosen.intersect(setOf(2, 7, 8, 10)).isEmpty())
+        val unrelated = ScreenshotPrivacy.ruleMatches(lines) { _, _ -> false }
+        assertTrue(unrelated.intersect(setOf(1, 4, 6)).isEmpty())
+        assertTrue(9 in unrelated)
+    }
+
+    @Test fun suggestsAddressAuthenticationKeyAndPersonalPathLinesWithoutAModel() {
+        val lines = listOf("HTTP 403: invalid permission", "서울 강남구 테스트로 12", "42 Maple Street, Apt 2",
+            "Authorization: Basic Zml4dHVyZQ==", "X-Api-Key: synthetic-key", "trace /Users/demo/logs/build.log:9",
+            """C:\Users\Demo User\work\source.kt:42""", "app/src/main/General.kt:22")
+        assertEquals(setOf(1, 2, 3, 4, 5, 6), ScreenshotPrivacy.ruleMatches(lines))
+    }
+
+    @Test fun linesBeyondRuleLimitsAreCoveredAndPartialAnalysisIsExplicit() {
+        val lines = List(512) { if (it == 3) "x".repeat(1200) + " secret" else "ordinary entry" } +
+            listOf("tail", " ")
+        assertEquals(setOf(3, 512), ScreenshotPrivacy.ruleMatches(lines))
+        assertTrue(ScreenshotPrivacy.hasUnscannedLines(lines))
+        assertTrue(ScreenshotPrivacy.modelLineCount(lines) < 512)
+        assertFalse(ScreenshotPrivacy.hasUnscannedLines(listOf("short")))
+    }
 }

@@ -51,7 +51,7 @@ internal fun readSharedParagraph(intent: Intent): String? {
         if (item?.uri != null || item?.intent != null) return null
         val extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
         val text = extra ?: item?.text ?: return null
-        if (text.length > 2000) return "" // The caller displays the short-passage instructions.
+        if (text.length > PrivateRewrite.MAX_CHARS) return "" // Reject the whole input before copying it.
         if (extra != null && item?.text != null && !extra.contentEquals(item.text)) return null
         text.toString()
     } catch (_: BadParcelableException) {

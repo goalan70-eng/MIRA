@@ -21,6 +21,30 @@ import org.junit.runner.RunWith
 /** UI navigation and consent tests; no real or mocked model calls are needed. */
 @RunWith(AndroidJUnit4::class)
 class SettingsNavigationTest {
+    @Test fun chatLogRequestPreviewsMaskedTextWithoutWritingItToConversation() {
+        compose.waitUntil(10_000) { vm.state.value.loaded && compose.activity.hasWindowFocus() }
+        val before = vm.state.value.data.messages
+        compose.onNodeWithTag("chat_input").performTextReplacement("로그에서 개인정보를 가려줘")
+        compose.onNodeWithTag("chat_input").performImeAction()
+        compose.onNodeWithTag("log_input").performScrollTo().performTextInput("line 12 test@example.org")
+        compose.onNodeWithTag("log_review").performScrollTo().performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithTag("rewrite_preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("rewrite_preview").assertTextContains("line 12", substring = true)
+        compose.onNodeWithTag("rewrite_preview").assert(hasText("test@example.org", substring = true).not())
+        assertEquals(before, vm.state.value.data.messages)
+    }
+
+    @Test fun notificationBriefingOpensWithoutGrantingAccessOrReadingAlerts() {
+        open()
+        compose.onNodeWithTag("open_briefing").performScrollTo().performClick()
+        compose.onNodeWithTag("briefing_disclosure").assertExists()
+        compose.onNodeWithTag("briefing_enable").assertExists()
+        compose.onNodeWithTag("settings_back").performClick()
+        compose.onNodeWithTag("settings_home").assertExists()
+    }
+
     @Test fun nestedPrivacyReturnsToDataAndPreservesParentAcrossMemorySheet() {
         open()
         compose.onNodeWithTag("settings_data").performScrollTo().performClick()

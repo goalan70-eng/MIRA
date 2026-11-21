@@ -5,11 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.ExifInterface
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -27,6 +29,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 class CaptureLibraryOfflineTest {
@@ -35,11 +40,13 @@ class CaptureLibraryOfflineTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MiraApplication
     private val resolver get() = app.contentResolver
 
-    private fun fixture(name: String, line: String): Uri {
-        val uri = requireNotNull(resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
+    private fun fixture(name: String, line: String, photoDay: LocalDate? = null): Uri {
+        val collection = if (photoDay == null) MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download")
+            put(MediaStore.MediaColumns.MIME_TYPE, if (photoDay == null) "image/png" else "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, if (photoDay == null) "Download" else "Pictures")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }))
         val bitmap = Bitmap.createBitmap(1100, 620, Bitmap.Config.ARGB_8888)
@@ -47,9 +54,15 @@ class CaptureLibraryOfflineTest {
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 60f }
-            canvas.drawText("Arrival receipt", 60f, 110f, paint)
+            canvas.drawText(if (photoDay == null) "Arrival receipt" else "Plasma experiment", 60f, if (photoDay == null) 110f else 340f, paint)
             canvas.drawText(line, 60f, 420f, paint)
-            requireNotNull(resolver.openOutputStream(uri)).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val format = if (photoDay == null) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            requireNotNull(resolver.openOutputStream(uri)).use { check(bitmap.compress(format, 100, it)) }
+            if (photoDay != null) requireNotNull(resolver.openFileDescriptor(uri, "rw")).use {
+                val exif = ExifInterface(it.fileDescriptor)
+                exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, photoDay.format(DateTimeFormatter.ofPattern("uuuu:MM:dd")) + " 14:30:00")
+                exif.saveAttributes()
+            }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             return uri
         } finally { bitmap.recycle() }
@@ -58,6 +71,19 @@ class CaptureLibraryOfflineTest {
     private fun openLibrary() {
         compose.onNodeWithTag("chat_tools").performClick()
         compose.onNodeWithTag("chat_open_captures").performClick()
+        compose.waitUntil(15000) { compose.onAllNodes(hasTestTag("capture_add") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun removeFromResults(id: String) {
+        val body = compose.onNodeWithTag("capture_body")
+        // Storage deletion completes before the asynchronous lookup publishes the new lazy-list keys.
+        compose.waitUntil(15_000) {
+            body.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id) >= 0
+        }
+        body.performScrollToKey(id)
+        val button = hasTestTag("capture_remove_$id") and isEnabled()
+        compose.waitUntil(10_000) { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(button).performScrollTo().performClick()
     }
 
     private fun send(question: String) {
@@ -116,6 +142,57 @@ class CaptureLibraryOfflineTest {
         }
     }
 
+    @Test fun selectedNotePhotoUsesOriginalCaptureWeekAndHighlightsThePassageOffline() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("verifyOfflineCaptures") == "true")
+        assertNull(app.getSystemService(ConnectivityManager::class.java).activeNetwork)
+        val library = app.captureLibrary
+        runBlocking { library.load() }
+        check(library.entries.value.isEmpty()) { "Requires an empty test library" }
+        val today = LocalDate.now()
+        val photoDay = today.with(DayOfWeek.MONDAY).minusDays(2)
+        val name = "LabNote-" + UUID.randomUUID().toString().take(8) + ".jpg"
+        val uri = fixture(name, "Formula: E = hf", photoDay)
+        val question = "지난주 촬영한 플라즈마 실험 공식이 있는 사진 찾아줘"
+        try {
+            // The other picker tests exercise DocumentsUI. Use this fixture's single owned Images row for EXIF/OCR.
+            runBlocking { library.add(uri) }
+            val item = library.entries.value.single()
+            assertEquals(photoDay, item.capturedOn)
+            val hit = runBlocking {
+                val restored = CaptureLibrary(app)
+                restored.load()
+                findCaptureHits(question, restored.entries.value, today).single()
+            }
+            assertEquals(2, hit.passage.size)
+            val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
+            compose.waitUntil(15000) { vm.state.value.loaded }
+            send(question)
+            compose.waitUntil(15000) { compose.onAllNodesWithTag("capture_highlight", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("capture_hit_" + item.id).assertTextContains("Plasma", substring = true)
+            compose.onNodeWithTag("capture_hit_" + item.id).assertTextContains("Formula", substring = true)
+            val box = compose.onNodeWithTag("capture_highlight", useUnmergedTree = true).fetchSemanticsNode().config[CaptureHighlightSourceBounds]
+            assertEquals(hit.bounds, box)
+            val crop = compose.onNodeWithTag("capture_excerpt", useUnmergedTree = true).fetchSemanticsNode().config[CaptureExcerptSourceBounds]
+            assertTrue(crop.top <= box.top && crop.bottom >= box.bottom && crop.left <= box.left && crop.right >= box.right)
+            compose.onNodeWithTag("capture_redact").performScrollTo().performClick()
+            compose.waitUntil(20000) { compose.onNodeWithTag("redaction_ready").isDisplayed() }
+            compose.onNodeWithTag("redaction_close").performClick()
+            compose.onNodeWithTag("capture_library").assertIsDisplayed()
+            removeFromResults(item.id)
+            compose.waitUntil(10000) { library.entries.value.isEmpty() }
+            runBlocking {
+                val restored = CaptureLibrary(app)
+                restored.load()
+                assertTrue(findCaptureHits(question, restored.entries.value, today).isEmpty())
+                assertNull(restored.image(item.id))
+            }
+            assertNull(app.getSystemService(ConnectivityManager::class.java).activeNetwork)
+        } finally {
+            runBlocking { library.entries.value.filter { it.name == name }.forEach { library.remove(it.id) } }
+            resolver.delete(uri, null, null)
+        }
+    }
+
     @Test fun explicitlySelectedScreenshotIsSearchableAndRemovableWithNoNetwork() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("verifyOfflineCaptures") == "true")
         assertEquals(1, Settings.Global.getInt(resolver, Settings.Global.AIRPLANE_MODE_ON))
@@ -152,7 +229,7 @@ class CaptureLibraryOfflineTest {
             runBlocking {
                 restored.load()
                 val result = findCaptureHits(question, restored.entries.value).single()
-                assertTrue(result.line.text.contains("C-17"))
+                assertTrue(result.passage.single().text.contains("C-17"))
                 val original = requireNotNull(restored.image(result.capture.id))
                 try { assertEquals(1100, original.width); assertEquals(620, original.height) } finally { original.recycle() }
             }
@@ -169,10 +246,10 @@ class CaptureLibraryOfflineTest {
             compose.onNodeWithTag("capture_highlight", useUnmergedTree = true).assertDoesNotExist()
             compose.onNode(alternateHit).performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithTag("capture_highlight", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("capture_remove_" + alternative.id).performScrollTo().performClick()
+            removeFromResults(alternative.id)
             compose.waitUntil(10000) { library.entries.value.singleOrNull()?.id == item.id }
             compose.onNodeWithTag("capture_hit_" + alternative.id).assertDoesNotExist()
-            compose.onNodeWithTag("capture_remove_" + item.id).performScrollTo().performClick()
+            removeFromResults(item.id)
             compose.waitUntil(10000) { library.entries.value.isEmpty() }
             compose.onNodeWithTag("capture_close").performClick()
             send(question)

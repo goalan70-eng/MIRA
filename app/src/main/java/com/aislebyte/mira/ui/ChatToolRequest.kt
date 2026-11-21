@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 internal enum class ChatToolRequest {
-    DUPLICATE_PHOTOS, DOCUMENT, APP_SETTINGS, PRIVACY, MEMORIES, VOICE, DIAGNOSTICS, APPEARANCE, LANGUAGE,
+    DUPLICATE_PHOTOS, DOCUMENT, APP_SETTINGS, BRIEFING, SHARE_FILTER, PRIVACY, MEMORIES, VOICE, DIAGNOSTICS, APPEARANCE, LANGUAGE,
 }
 
 private val indirect = Regex(
@@ -47,6 +47,7 @@ private val settingsAction = Regex(
 private val genericSettings = Regex("""설정(?:을)?(?:\s*(?:열어|보여)\s*(?:줘|주세요))?|(?:open|show)(?: the)? settings""")
 private val settingsTopics = listOf(
     ChatToolRequest.DIAGNOSTICS to Regex("""(?:기기\s*ai|음성|ai)(?:\s*[·&]\s*음성)?\s*진단|\b(?:voice|speech|ai|on-device(?: ai)?) diagnostics\b"""),
+    ChatToolRequest.BRIEFING to Regex("""(?:집중\s*)?알림\s*브리핑|\b(?:focus|notification) briefing\b"""),
     ChatToolRequest.PRIVACY to Regex("""대화\s*(?:저장|기록)|채팅\s*저장|기억\s*(?:저장|회상)|데이터\s*제어|개인정보\s*설정|\b(?:chat (?:saving|history)|memory (?:saving|recall)|data controls|privacy settings)\b"""),
     ChatToolRequest.MEMORIES to Regex("""기억\s*(?:관리|목록)|\b(?:manage (?:my )?memories|memory (?:management|settings)|saved memories)\b"""),
     ChatToolRequest.VOICE to Regex("""음성\s*대화|\bvoice chat\b"""),
@@ -74,6 +75,8 @@ internal fun matchChatToolRequest(text: String, documentAttached: Boolean): Chat
 
     if (koreanDuplicatePhotos.matches(request) || englishDuplicatePhotos.matches(request))
         return ChatToolRequest.DUPLICATE_PHOTOS
+    if (Regex("""(?:텍스트|로그)(?:의|에서|에|를|을)?\s*(?:개인정보|민감정보|비밀키)?(?:를|을)?\s*(?:가려|익명화해|마스킹해)\s*(?:줘|주세요)?|(?:redact|mask|anonymize) (?:my |this )?(?:log|logs|text)""").matches(request))
+        return ChatToolRequest.SHARE_FILTER
     if (genericSettings.matches(request)) return ChatToolRequest.APP_SETTINGS
     if (!settingsAction.containsMatchIn(request)) return null
     return settingsTopics.firstOrNull { (_, topic) -> topic.containsMatchIn(request) }?.first
