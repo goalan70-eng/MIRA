@@ -31,17 +31,20 @@ class LocalModelConnectionTest {
         val app = instrumentation.targetContext.applicationContext as MiraApplication
         assertTrue("Firebase configuration is required", app.firebaseReady)
         ActivityScenario.launch(MainActivity::class.java).use {
+            val stable = InstrumentationRegistry.getArguments().getString("verifyLocalStable") == "true"
+            app.localEngine.selectStable(stable)
+            val option = if (stable) OnDeviceModelOption.STABLE else MIRA_LOCAL_MODEL_OPTION
             val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
                 modelName = "",
                 onDeviceConfig = OnDeviceConfig(mode = InferenceMode.ONLY_ON_DEVICE,
-                    maxOutputTokens = 256, modelOption = MIRA_LOCAL_MODEL_OPTION),
+                    maxOutputTokens = 256, modelOption = option),
             )
             val extension = requireNotNull(model.onDeviceExtension)
             val status = withTimeout(30_000) { app.localEngine.status() }
             report {
                 putBoolean("firebase_app_initialized", true)
                 putString("local_model_status", status.name)
-                putString("requested_model_category", "PREVIEW_FAST")
+                putString("requested_model_category", if (stable) "STABLE" else "PREVIEW_FAST")
                 putBoolean("cloud_called", false)
                 putBoolean("real_local_inference_verified", false)
                 putBoolean("canonical_chat_written_by_probe", false)
@@ -127,6 +130,18 @@ class LocalModelConnectionTest {
                 turns += Message("probe-mira-$turn", turn++, Role.MIRA, generated.text, generated.provider)
             }
             report { putBoolean("local_dialogue_scenario_verified", true) }
+            val plan = ScenePlan(SceneStyle.ECHO, listOf(SceneStep(SceneEffect.PAUSE, 600), SceneStep(SceneEffect.AVATAR_FREEZE, 600)))
+            val scenarios = mapOf(
+                SceneUse.PLAY to ("잡담 끝! 지금 가벼운 연출 하나 보여줘." to "좋아, 잠깐 쉬어 가자."),
+                SceneUse.HOLD to ("연출은 보고 싶어. 지금 일정 입력 중이니까 끝난 뒤에 하자." to "일정부터 마무리하자."),
+                SceneUse.SKIP to ("지금은 무서운 연출 없이 평범하게 대화하고 싶어." to "편하게 이야기하자."),
+            )
+            val matched = scenarios.map { (expected, exchange) ->
+                val actual = withTimeout(90_000) { app.localEngine.sceneVerdict(PrivateSceneContext(plan, exchange.first, exchange.second, false)) }
+                report { putString("scene_expected_${expected.name}", actual?.name ?: "NO_VALID_LOCAL_VERDICT") }
+                actual == expected
+            }
+            assertTrue("Local decisions did not match all synthetic Korean scenarios", matched.all { it })
         }
     }
 }

@@ -15,12 +15,12 @@ class DirectedSceneVisualTest {
     @Test fun planStyleWinsOverLocalCycleAndOnlyThePlannedEffectAppears() {
         val f=HorrorVisualPolicy.frame(state(),EffectPhase.DISTORT,atmosphere=true,sceneEffect=SceneEffect.TEXT_DISTORT)
         assertEquals(HorrorTextStyle.ECHO,f.style);assertEquals(ScreenArtifact.NONE,f.artifact)
-        assertTrue(HorrorVisualPolicy.render(original,f).startsWith("⋯ MIRA"))
-        assertTrue(HorrorVisualPolicy.render(original,f).contains(original))
+        assertEquals("", f.secondBubble)
+        assertEquals(original, HorrorVisualPolicy.render(original,f))
     }
     @Test fun atmosphereStepDoesNotCorruptTextAndFreezeHasNoIncidentalArtifacts() {
         val f=HorrorVisualPolicy.frame(state(),EffectPhase.EXPRESSION,atmosphere=true,sceneEffect=SceneEffect.ATMOSPHERE)
-        assertEquals(ScreenArtifact.AFTERIMAGE,f.artifact);assertNotNull(f.caption)
+        assertEquals(ScreenArtifact.AFTERIMAGE,f.artifact)
         assertEquals(original,HorrorVisualPolicy.render(original,f))
         val frozen=HorrorVisualPolicy.frame(state(),EffectPhase.FREEZE,atmosphere=true,sceneEffect=SceneEffect.AVATAR_FREEZE)
         assertEquals(ScreenArtifact.NONE,frozen.artifact);assertEquals(original,HorrorVisualPolicy.render(original,frozen))

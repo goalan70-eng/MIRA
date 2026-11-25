@@ -31,12 +31,10 @@ class IntegratedMotionTest {
         compose.onNodeWithTag("mode_button").performClick(); compose.onNodeWithTag("demo_switch").performClick()
         compose.onNodeWithTag("settings_button").performClick()
         compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        compose.onNodeWithTag("stage_COMPANION").performClick()
-        compose.waitUntil(5000) { compose.onNodeWithTag("stage_COMPANION").fetchSemanticsNode().config[SemanticsProperties.Selected] }
-        compose.onNodeWithTag("stage_OBSESSION").performClick()
+        val glitch = compose.onNodeWithTag("chat_mode_GLITCH")
+        glitch.performClick()
+        compose.waitUntil(5000) { glitch.fetchSemanticsNode().config[SemanticsProperties.Selected] }
         compose.onNodeWithTag("intensity_1").performScrollTo().performClick()
-        val horror = compose.onNodeWithTag("consent_horror").performScrollTo()
-        if (horror.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] != ToggleableState.On) horror.performClick()
         compose.waitUntil(5000) {
             val state = vm.state.value
             state.demo && state.data.stage == Stage.OBSESSION && state.data.intensity == 1 && state.data.consent.horror
@@ -70,7 +68,7 @@ class IntegratedMotionTest {
         prepareDemo()
         compose.onNodeWithTag("settings_button").performClick()
         compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        val stage = compose.onNodeWithTag("stage_COMPANION").assertIsDisplayed()
+        val stage = compose.onNodeWithTag("chat_mode_NORMAL").assertIsDisplayed()
         // Open the controls first so time spent navigating menus cannot consume the 2.4 s scene.
         compose.runOnUiThread { vm.send("다른 AI와 이야기했어") }
         compose.waitUntil(5000) { vm.state.value.effect != null }
@@ -79,7 +77,7 @@ class IntegratedMotionTest {
             assertNotNull("The scene must still be active when switching stage", vm.state.value.effect)
             assertTrue(click())
         }
-        compose.waitUntil(5000) { vm.state.value.data.stage == Stage.COMPANION && vm.state.value.effect == null }
+        compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.NORMAL && vm.state.value.effect == null }
         compose.onNodeWithTag("settings_close").performClick()
         assertEquals(original, vm.state.value.data.messages)
         compose.onNodeWithTag("chat_input").assertIsEnabled()

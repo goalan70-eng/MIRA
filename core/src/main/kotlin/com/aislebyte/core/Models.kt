@@ -1,6 +1,7 @@
 package com.aislebyte.core
 
 enum class Stage { ASSISTANT, COMPANION, OBSESSION }
+enum class ChatMode { NORMAL, GLITCH }
 enum class Emotion { CALM, WARM, JEALOUS, THINKING, LISTENING }
 enum class Language { KO, EN }
 enum class Role { USER, MIRA, MEMORY_SOURCE }
@@ -25,6 +26,9 @@ data class StoredData(
     val consent: Consent = Consent(), val revision: Revision = Revision(), val stage: Stage = Stage.ASSISTANT,
     val language: Language = Language.KO, val intensity: Int = 0, val nextTurn: Long = 1, val nextEventSequence: Long = 1,
 ) {
+    // Keep legacy stage values readable by the encrypted store and the director wire protocol.
+    val chatMode: ChatMode get() = if (stage == Stage.OBSESSION && consent.horror && intensity > 0) ChatMode.GLITCH else ChatMode.NORMAL
+
     internal val activeMemoryEvidence by lazy { MemoryRetrieval.activeEvidence(this) }
 
     /** Resolves references against the current consent, answer and active memory source records. */
@@ -58,6 +62,8 @@ data class DialogueContext(
     val demo: Boolean,
     val cue: DialogueCue = DialogueCue.NORMAL,
     val pendingUserCount: Int = 1,
+    val delivery: SceneDelivery? = null,
+    val spokenHorror: Boolean = false,
 )
 sealed interface DialogueResult {
     data class Generated(
@@ -65,7 +71,11 @@ sealed interface DialogueResult {
     ) : DialogueResult
     data class Unavailable(val reason: Availability) : DialogueResult
 }
-interface PrivateDialogueEngine { suspend fun status(): Availability; suspend fun reply(context: DialogueContext): DialogueResult }
+interface PrivateDialogueEngine {
+    suspend fun status(): Availability
+    suspend fun reply(context: DialogueContext): DialogueResult
+    suspend fun chooseScene(context: PrivateSceneContext): SceneUse = SceneUse.SKIP
+}
 enum class EventType { JEALOUS_GLITCH, DIRECTED_SCENE }
 data class AbstractStoryContext(
     val stage: Stage,
@@ -94,16 +104,24 @@ data class AbstractStoryContext(
             (director?.let { ",\"director\":${it.toWire()}" } ?: "") + "}"
 }
 data class StoryProposal(val type: EventType, val durationMs: Long, val intensity: Int, val scene: ScenePlan? = null)
-interface AbstractStoryPlanner { suspend fun propose(context: AbstractStoryContext): StoryProposal? }
+interface AbstractStoryPlanner {
+    suspend fun propose(context: AbstractStoryContext): StoryProposal?
+    suspend fun propose(context: AbstractStoryContext, stillCurrent: () -> Boolean): StoryProposal? =
+        if (stillCurrent()) propose(context) else null
+}
 enum class EventTrigger { CHAT, APP_USAGE }
 data class AiUsageSignal(val id: String) { init { require(id.matches(Regex("[A-Za-z0-9-]{1,64}"))) } }
 data class EventEnvelope(val id: String, val proposal: StoryProposal, val revision: Revision, val sequence: Long, val source: StorySource = StorySource.SCRIPTED_DEMO, val trigger: EventTrigger = EventTrigger.CHAT, val director: DirectorContext? = null)
 enum class EffectPhase { NORMAL, EXPRESSION, GLITCH, DISTORT, FREEZE, RECOVER }
 data class ActiveEffect(
     val envelope: EventEnvelope,
-    val targetMessageId: String,
+    val targetMessageId: String?,
     val memoryEchoReplyId: String? = null,
-)
+    val vocalDelivery: SceneDelivery? = null,
+) {
+    // Local, in-memory playback instructions. Copying an envelope rebuilds its timeline.
+    val timeline = envelope.proposal.run { scene?.let { SceneTimeline.prepare(it, durationMs, intensity) } }
+}
 enum class Notice { READY, LOCAL_UNAVAILABLE, NOT_CONFIGURED, DOWNLOADABLE, DOWNLOADING, FAILED, CANCELLED, STALE, BUSY, DUPLICATE, INVALID_INPUT, SAVED, MEMORY_REQUIRES_CONSENT, INVALID_SOURCE, CLOUD_DISABLED }
 data class ReplyRetryTarget(val userId: String, val previousReplyId: String?)
 

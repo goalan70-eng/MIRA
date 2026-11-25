@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +32,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -76,6 +87,7 @@ import com.aislebyte.mira.horror.HorrorVisualPolicy
 import com.aislebyte.mira.horror.localMemoryEcho
 import android.view.WindowManager
 import com.aislebyte.mira.horror.HorrorVisualFrame
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 
@@ -85,6 +97,7 @@ internal fun MiraScreen(
     rooms: ConversationRooms,
     navigation: RoomNavigationState,
     sharedMedia: SharedMediaInbox,
+    sceneClock: () -> Long = SystemClock::elapsedRealtime,
     exit: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -140,6 +153,7 @@ internal fun MiraScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var settingSuggestions by remember { mutableStateOf<List<DeviceSetting>?>(null) }
     var playback by remember { mutableStateOf<Pair<String?,SceneMoment>>(null to SceneMoment()) }
+    var signalLossOpacity by remember { mutableFloatStateOf(0f) }
     val moment = if (playback.first == state.effect?.envelope?.id) playback.second else SceneMoment()
     val systemAnimations = rememberSystemAnimationsEnabled()
     val reducedMotion = AvatarMotionPolicy.reduceMotion(appearance.reduceMotion, systemAnimations)
@@ -147,10 +161,20 @@ internal fun MiraScreen(
     val directedScene = state.effect?.envelope?.proposal?.scene != null
     val visiblePhase = if (state.effect != null && (!directedScene || horrorOptions.autoDirector)) moment.phase else EffectPhase.NORMAL
     val directedStep = if (directedScene && horrorOptions.autoDirector) moment.effect else null
-    val horrorFrame = HorrorVisualPolicy.frame(state, visiblePhase, horrorOptions.textStyle,
-        horrorOptions.unicode, horrorOptions.atmosphere, reducedMotion, directedStep)
+    val horrorFrame = remember(state, visiblePhase, horrorOptions, reducedMotion, directedStep, moment.faceOnly) {
+        HorrorVisualPolicy.frame(state, visiblePhase, horrorOptions.textStyle,
+            horrorOptions.unicode, horrorOptions.atmosphere, reducedMotion, directedStep, moment.faceOnly)
+    }
     val memoryEcho = remember(state, horrorFrame.textPhase) { localMemoryEcho(state, horrorFrame.textPhase) }
-    val avatar = AvatarMotionPolicy.present(state.interactionPhase, if (voice.phase == VoicePhase.LISTENING) Emotion.LISTENING else if (voice.phase == VoicePhase.RECOGNIZING) Emotion.THINKING else state.emotion, input.isNotBlank(), visiblePhase, reducedMotion)
+    val composed = state.effect?.envelope?.proposal?.scene?.delivery != null
+    val avatarPhase = if (composed && horrorFrame.face == null && visiblePhase != EffectPhase.RECOVER) EffectPhase.NORMAL else visiblePhase
+    val pauseFace = SceneFace.STARE.takeIf {
+        voice.performancePause && !reducedMotion && state.effect == null && state.data.stage == Stage.OBSESSION &&
+            state.data.consent.horror && state.data.intensity == 2
+    }
+    val avatar = AvatarMotionPolicy.present(state.interactionPhase, if (voice.phase == VoicePhase.LISTENING) Emotion.LISTENING else if (voice.phase == VoicePhase.RECOGNIZING) Emotion.THINKING else state.emotion, input.isNotBlank(),
+        if (pauseFace != null) EffectPhase.FREEZE else avatarPhase, reducedMotion, horrorFrame.face ?: pauseFace,
+        holdListening = horrorFrame.intrusion == SceneEffect.PORTRAIT_LAG)
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val hostActivity = androidx.activity.compose.LocalActivity.current
@@ -191,21 +215,32 @@ internal fun MiraScreen(
     }
     LaunchedEffect(state.effect?.envelope?.id) {
         val effect = state.effect
+        signalLossOpacity = 0f
         playback = effect?.envelope?.id to SceneMoment()
         if (effect != null) {
             val duration = effect.envelope.proposal.durationMs
-            val started = SystemClock.elapsedRealtime()
+            val proposal = effect.envelope.proposal
+            val timeline = effect.timeline
+            val started = sceneClock()
             var completed = false
             try {
                 var elapsed = 0L
                 while (elapsed < duration) {
-                    playback = effect.envelope.id to (effect.envelope.proposal.scene?.let { SceneTimeline.at(it,duration,elapsed) }
-                        ?: SceneMoment(phase=HorrorDirector.phase(elapsed,duration)))
-                    delay(minOf(40L, duration - elapsed))
-                    elapsed = SystemClock.elapsedRealtime() - started
+                    signalLossOpacity = HorrorVisualPolicy.signalLossOpacity(effect.envelope.proposal, elapsed)
+                    val next = if (proposal.scene == null) SceneMoment(phase = HorrorDirector.phase(elapsed, duration))
+                        else timeline?.at(elapsed) ?: SceneMoment()
+                    playback = effect.envelope.id to next
+                    // The monotonic scene clock owns beat boundaries. Yield between samples
+                    // even when that clock is paused, without scheduling an endless Compose frame.
+                    delay(minOf(16L, duration - elapsed))
+                    elapsed = sceneClock() - started
                 }
                 completed = true
-            } finally { playback = null to SceneMoment(); vm.stopEffect(effect.envelope.id,completed) }
+            } finally {
+                signalLossOpacity = 0f
+                playback = null to SceneMoment()
+                vm.stopEffect(effect.envelope.id, completed)
+            }
         }
     }
     val listState = rememberLazyListState()
@@ -229,17 +264,21 @@ internal fun MiraScreen(
             historyStartId = chatMessages[windowStart].id
             visibleCount = maxOf(pageSize, chatMessages.size - windowStart)
             jumpedMessageId = destination.messageId
-            listState.requestScrollToItem(index - windowStart)
         } else {
             attachmentFeedback = t("저장된 원문을 열 수 없어요.", "The saved message is no longer available.")
         }
         rooms.consumeSavedMessage(destination)
     }
-    LaunchedEffect(jumpedMessageId) {
-        if (jumpedMessageId != null) {
-            delay(2400)
-            jumpedMessageId = null
-        }
+    LaunchedEffect(jumpedMessageId, firstMessage) {
+        val target = jumpedMessageId ?: return@LaunchedEffect
+        val index = messages.indexOfFirst { it.id == target }
+        if (index < 0) return@LaunchedEffect
+        // A room switch can compose the old 30-row window before the expanded history is measured.
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= messages.size }
+        listState.scrollToItem(index)
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == target } }.first { it }
+        delay(2400)
+        jumpedMessageId = null
     }
     val historyScroll = remember(listState) {
         object : NestedScrollConnection {
@@ -397,13 +436,59 @@ internal fun MiraScreen(
         } else {
         CompositionLocalProvider(LocalAvatarImage provides portrait.active, LocalAvatarExpressions provides portrait.expressions, LocalSpeechOpening provides if (reducedMotion || avatar.frozen) 0f else voice.mouthOpen) {
         val accent = MiraPalette.accent(state.data.stage)
+        val menuState = remember { mutableStateOf(false) }
+        val available = settingsPages.isEmpty() && !roomsOpen && !voiceSheetOpen && !reducedMotion &&
+            !menuState.value && LocalWindowInfo.current.isWindowFocused
+        val ambientGlitch = key(room.id) { rememberAmbientGlitch(state, available, horrorOptions) }
+        val allowTypingScene = available && state.loaded && state.data.chatMode == ChatMode.GLITCH &&
+            state.data.intensity == 2 && horrorOptions.unicode && !state.directorPreferences.enabled && !state.busy &&
+            state.effect == null && !HorrorOptOut.requested(state.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())
+        var typedScare by remember(room.id, allowTypingScene) { mutableStateOf(false) }
+        var lastTypedScare by remember(room.id) { mutableLongStateOf(-1L) }
+        LaunchedEffect(typedScare) { if (typedScare) { delay(900); typedScare = false } }
+        val glitch = if (available) horrorFrame.intrusion ?: if (typedScare) SceneEffect.DRAFT_TAKEOVER else ambientGlitch else null
+        val illusion = glitch?.takeIf { it.enabled && it.illusion != null }
+        val duration = state.effect?.envelope?.proposal?.scene?.steps?.firstOrNull { it.effect == illusion }?.durationMs ?: 900L
+        val fraction = if (directedScene) moment.progress else illusionProgress(illusion, state.effect?.envelope?.id, 900L)
+        val lastReply = state.effect?.targetMessageId ?: state.data.messages.lastOrNull { it.role == Role.MIRA }?.id
+        val mirror = remember(illusion, state.data.messages) {
+            if (illusion == SceneEffect.STYLE_ECHO) punctuationEcho(state.data.messages.asReversed()
+                .asSequence().filter { it.role == Role.USER }.take(6).map { it.text }.toList()) else null
+        }
+        val older = remember(illusion, state.data.messages, lastReply) {
+            if (illusion == SceneEffect.HISTORY_REWRITE) state.data.messages.takeWhile { it.id != lastReply }.lastOrNull { it.role == Role.MIRA }?.id else null
+        }
+        val textGlitches = state.loaded && state.data.chatMode == ChatMode.GLITCH && state.data.intensity == 2 && !reducedMotion &&
+            !HorrorOptOut.requested(state.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())
+        val manualHistory = available && textGlitches && horrorOptions.unicode && state.data.consent.history &&
+            !state.directorPreferences.enabled && !state.busy && state.effect == null && historyStart != null &&
+            destination == null && jumpedMessageId == null
+        var scrollEcho by remember(room.id, manualHistory, state.data.revision) { mutableStateOf<String?>(null) }
+        var lastScrollEcho by remember(room.id) { mutableLongStateOf(-1L) }
+        LaunchedEffect(room.id, manualHistory, state.data.revision) {
+            if (manualHistory) {
+                val now = SystemClock.elapsedRealtime()
+                if (lastScrollEcho < 0 || now - lastScrollEcho >= 900_000) {
+                    val visibleIds = listState.layoutInfo.visibleItemsInfo.map { it.key }.toSet()
+                    val old = messages.firstOrNull { it.role == Role.MIRA && it.id != lastReply && it.id in visibleIds }
+                    if (old != null) {
+                        lastScrollEcho = now
+                        scrollEcho = old.id
+                        try { delay(850) } finally { scrollEcho = null }
+                    }
+                }
+            }
+        }
+        val returning = rememberReturnPulse(room.id, textGlitches && horrorOptions.atmosphere && lastReply != null &&
+            settingsPages.isEmpty() && !roomsOpen && !voiceSheetOpen && !state.busy && state.effect == null)
+        if (available && horrorOptions.sound && voice.phase == VoicePhase.IDLE) IllusionSound(illusion)
         Box(Modifier.fillMaxSize().background(MiraPalette.Ink), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize().safeDrawingPadding().imePadding()) {
-                ChatHeader(state, avatar, availability, t, accent, vm::setDemo, title,
+                ChatHeader(state, avatar, horrorFrame, availability, t, accent, vm::setDemo, title,
                     { keyboard?.hide(); focus.clearFocus(); roomsOpen = true },
                     {
                         keyboard?.hide(); focus.clearFocus(); settingsPages = listOf(SettingsPage.HOME)
-                    }, exit)
+                    }, exit, glitch, menuState, fraction)
                 HorizontalDivider(color = MiraPalette.Line.copy(alpha = .5f))
                 if(!portrait.loaded && portrait.notice==com.aislebyte.mira.avatar.AvatarNotice.STORAGE_FAILED) {
                     Row(Modifier.fillMaxWidth().background(MiraPalette.Panel).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -420,7 +505,7 @@ internal fun MiraScreen(
                         } else if (state.effect?.envelope?.source == StorySource.LOCAL_RULES) {
                             t("기기 내 규칙으로 선택한 장면", "Scene chosen by on-device rules")
                         } else {
-                            if (directedScene) t("클라우드 설계 장면 · 허구의 연출", "Cloud-directed scene · fictional effect") else t("클라우드 제안 이야기 · 허구의 연출", "Cloud-proposed story · fictional effect")
+                            if (directedScene) t("클라우드 설계 · Nano 재생 · 허구의 연출", "Cloud design, Nano playback · fictional effect") else t("클라우드 제안 이야기 · 허구의 연출", "Cloud-proposed story · fictional effect")
                         }, Modifier.weight(1f).padding(start = 8.dp).testTag("story_source_${state.effect?.envelope?.source?.name}"), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { vm.stopEffect() }, modifier = Modifier.testTag("stop_effect")) { Text(t("즉시 복구", "Recover now")) }
                     }
@@ -446,10 +531,11 @@ internal fun MiraScreen(
                         if (atEnd && jumpedMessageId == null) historyStartId = null
                     }
                 }
+                val showPreparing = state.busy && !(state.directorPreferences.enabled && state.interactionPhase == InteractionPhase.PLANNING)
                 // Respond to reply replacement as well as appended turns. Scroll outside the measure pass.
-                LaunchedEffect(messages.lastOrNull()?.id, keyboardVisible, state.busy, reducedMotion, historyStart == null) {
+                LaunchedEffect(messages.lastOrNull()?.id, keyboardVisible, showPreparing, reducedMotion, historyStart == null) {
                     if (messages.isNotEmpty() && historyStart == null && destination == null && jumpedMessageId == null) {
-                        val last = messages.lastIndex + if (state.busy) 1 else 0
+                        val last = messages.lastIndex + if (showPreparing) 1 else 0
                         if (reducedMotion) listState.scrollToItem(last) else listState.animateScrollToItem(last)
                     }
                 }
@@ -471,7 +557,8 @@ internal fun MiraScreen(
                             if (messages.isEmpty()) item("welcome") {
                                 val welcomeSize = if (!compact && roomy && !state.busy) Modifier.fillParentMaxHeight(.85f) else Modifier
                                 Box(welcomeSize.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    ChatWelcome(state, t, compact, reducedMotion, input.isBlank() && attachment == null) { input = it }
+                                    ChatWelcome(state, t, compact, reducedMotion, input.isBlank() && attachment == null,
+                                        openModes = { settingsPages = listOf(SettingsPage.HOME, SettingsPage.CONVERSATION) }) { input = it }
                                 }
                             }
                             items(messages, key = { it.id }) { message ->
@@ -486,13 +573,25 @@ internal fun MiraScreen(
                                         if (voice.speakingMessageId == message.id) vm.stopVoice()
                                         else if (voice.enabled && voice.ttsReady) vm.readMessage(message.id)
                                         else voiceSheetOpen = true
-                                    }, if (sources.isEmpty()) null else ({ sourceReplyId = message.id })) { vm.remember(message.id) }
+                                    }, if (sources.isEmpty()) null else ({ sourceReplyId = message.id }), { vm.remember(message.id) },
+                                    spatialCue = illusion.takeIf { message.id == lastReply }, sceneProgress = fraction,
+                                    projected = when {
+                                        (message.id == older || message.id == scrollEcho) -> t("여기에는 원래 아무 말도 없었어.", "There used to be nothing here.")
+                                        message.id == lastReply && mirror != null -> message.text.trimEnd() + " " + mirror
+                                        message.id == lastReply && (illusion == SceneEffect.RETRACTED_REPLY || illusion == SceneEffect.TEXT_DECAY || illusion == SceneEffect.ACROSTIC_REPLY) ->
+                                            projectedReply(message.text, illusion, fraction, t.ko,
+                                                state.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())
+                                        else -> null
+                                    })
                             }
-                            if (state.busy) item("preparing") { PreparingResponse(state.demo, state.interactionPhase, reducedMotion, t, accent) }
+                            if (showPreparing) item("preparing") { key(state.activeRequestId) { PreparingResponse(state.demo, state.interactionPhase, reducedMotion, t, accent,
+                                available && textGlitches && horrorOptions.unicode) } }
                         }
                     }
-                    HorrorAtmosphere(horrorFrame, t.ko, Modifier.matchParentSize())
-                    AvatarCloseUp(closeUp && showCloseUp, t.ko, Modifier.matchParentSize())
+                    HorrorAtmosphere(horrorFrame, Modifier.matchParentSize())
+                    if (illusion != SceneEffect.FALSE_DISMISS) IllusionOverlay(illusion, fraction,
+                        returning && available && state.effect == null, t, Modifier.matchParentSize(), duration)
+                    AvatarCloseUp(closeUp && showCloseUp && (!composed || horrorFrame.face != null), t.ko, Modifier.matchParentSize(), horrorFrame.face)
                     if (historyStart != null && listState.canScrollForward) {
                         OutlinedButton(
                             onClick = { historyStartId = null },
@@ -508,6 +607,7 @@ internal fun MiraScreen(
                         }
                     }
                 }
+                if (illusion == SceneEffect.FALSE_DISMISS) PhantomDismiss(fraction, t)
                 VoiceActivityBar(voice.phase, t.ko, vm::stopVoice, Modifier.padding(horizontal = 16.dp), "voice_chat_stop", "voice_chat_phase")
                 if (state.loaded && !state.demo && !state.busy && state.effect == null) {
                     ChatAiReadiness(availability, checkingAi, t, vm::downloadModel, vm::refreshAvailability) {
@@ -546,11 +646,19 @@ internal fun MiraScreen(
                     input = input,
                     onChange = {
                         if (it.length <= 1000) {
+                            val now = SystemClock.elapsedRealtime()
+                            if (allowTypingScene && input.length < 6 && it.length >= 6 && (lastTypedScare < 0 || now - lastTypedScare >= 900_000) &&
+                                state.data.messages.any { message -> message.role == Role.MIRA } && !HorrorOptOut.requested(it)) {
+                                lastTypedScare = now
+                                typedScare = true
+                            }
+                            if (it.isEmpty() || HorrorOptOut.requested(it)) typedScare = false
                             input = it
                             attachmentFeedback = null
                         }
                     },
-                    state = state, t = t, send = ::send, cancel = vm::cancel,
+                    state = state, t = t, send = ::send, cancel = vm::cancel, echo = glitch == SceneEffect.COMPOSER_ECHO,
+                    draftProjection = if (illusion == SceneEffect.DRAFT_TAKEOVER) ghostDraft(input, t("나가지 마", "Stay here"), fraction) else null,
                     voice = { voiceSheetOpen = true },
                     attachment = attachment,
                     attachmentFeedback = attachmentFeedback,
@@ -569,6 +677,7 @@ internal fun MiraScreen(
                     },
                 )
             }
+            SignalLossShade(horrorFrame, signalLossOpacity, Modifier.matchParentSize())
             CompositionLocalProvider(LocalOverscrollFactory provides null) {
             settingsPages.lastOrNull()?.let { page ->
                 SettingsPanel(
@@ -702,18 +811,96 @@ internal sealed interface ChatAttachment {
     data class Document(val uri: Uri) : ChatAttachment
 }
 
+private val ambientEffects = listOf(SceneEffect.HEADER_SHIFT, SceneEffect.TITLE_ROLL,
+    SceneEffect.DIVIDER_SLIP, SceneEffect.COMPOSER_ECHO)
+
 @Composable
-private fun ChatHeader(state: ChatState, avatar: AvatarPresentation, availability: Availability, t: MiraCopy, accent: Color, setDemo: (Boolean) -> Unit, title: String, rooms: () -> Unit, settings: () -> Unit, exit: () -> Unit) {
-    var modeMenu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
+internal fun rememberAmbientGlitch(state: ChatState, available: Boolean, options: com.aislebyte.mira.horror.HorrorOptions = com.aislebyte.mira.horror.HorrorOptions(),
+    random: kotlin.random.Random = kotlin.random.Random.Default): SceneEffect? {
+    val glitch = state.loaded && state.data.chatMode == ChatMode.GLITCH
+    val turn = state.data.nextTurn
+    var due by rememberSaveable(glitch) { mutableLongStateOf(turn) }
+    var previous by rememberSaveable(glitch) { mutableStateOf<SceneEffect?>(null) }
+    val lastUser = remember(state.data.messages) { state.data.messages.lastOrNull { it.role == Role.USER } }
+    val ready = glitch && available && !state.busy && state.effect == null &&
+        !HorrorOptOut.requested(lastUser?.text.orEmpty())
+    val palette = remember(state.data.intensity, state.directorPreferences.enabled, options) {
+        if (state.data.intensity < 2 || state.directorPreferences.enabled) ambientEffects
+        else ambientEffects + SceneEffect.enabledEffects.filter { cue ->
+            when (cue.illusion) {
+                IllusionChannel.TEXT -> options.unicode
+                IllusionChannel.SCREEN -> options.atmosphere
+                IllusionChannel.SOUND -> options.sound
+                null -> false
+            }
+        }
+    }
+    var active by remember(glitch, ready, turn, palette) { mutableStateOf<SceneEffect?>(null) }
+    LaunchedEffect(glitch, ready, turn, palette) {
+        if (!ready || turn < due) return@LaunchedEffect
+        delay(400)
+        val choices = if (previous == null) ambientEffects else palette
+        val selected = choices.filterNot { it == previous }.random(random)
+        due = turn + random.nextInt(3, 8)
+        previous = selected
+        active = selected
+        delay(900)
+        active = null
+    }
+    return active
+}
+
+@Composable
+internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: HorrorVisualFrame, availability: Availability, t: MiraCopy, accent: Color, setDemo: (Boolean) -> Unit, title: String, rooms: () -> Unit, settings: () -> Unit, exit: () -> Unit, glitch: SceneEffect? = frame.intrusion, menuState: MutableState<Boolean> = remember { mutableStateOf(false) }, sceneProgress: Float = 0f) {
+    var modeMenu by menuState
+    val headerShift = if (glitch != SceneEffect.HEADER_SHIFT) Modifier else Modifier.testTag("glitch_header_shift").drawWithContent {
+        drawContent()
+        clipRect(top = size.height * .38f, bottom = size.height * .58f) {
+            drawRect(accent.copy(alpha = .25f))
+            translate(left = 4.dp.toPx()) { this@drawWithContent.drawContent() }
+        }
+    }
+    val seam = if (glitch != SceneEffect.DIVIDER_SLIP) Modifier else Modifier.testTag("glitch_divider_slip").drawBehind {
+        val base = size.height - 1.dp.toPx()
+        val raised = base - 4.dp.toPx()
+        val ink = accent.copy(alpha = .65f)
+        val start = size.width * .28f
+        val end = size.width * .67f
+        drawLine(ink, Offset(0f, base), Offset(start, base), 1.dp.toPx())
+        drawLine(ink, Offset(start, raised), Offset(end, raised), 1.dp.toPx())
+        drawLine(ink, Offset(end, base), Offset(size.width, base), 1.dp.toPx())
+    }
+    Row(Modifier.fillMaxWidth().then(seam).padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).then(headerShift)) {
             TextButton(onClick = { modeMenu = true }, enabled = state.loaded, modifier = Modifier.fillMaxWidth().testTag("mode_button"), contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)) {
-                MiraAvatar(state.data.stage, avatar.emotion, avatar.frozen, "MIRA", Modifier.size(33.dp).testTag("mira_avatar"),
-                    reducedMotion = !avatar.animate, stateLabel = avatar.state.label(t.ko),
-                    horrorActive = avatar.horrorActive && state.data.consent.horror)
+                Box(if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.testTag("portrait_creep") else Modifier) {
+                    if (frame.intrusion == SceneEffect.PORTRAIT_ABSENCE) {
+                        Box(Modifier.size(33.dp).border(1.dp, MiraPalette.Muted, CircleShape).testTag("director_empty_portrait"))
+                    } else MiraAvatar(state.data.stage, avatar.emotion, avatar.frozen, "MIRA", Modifier.size(33.dp).then(
+                        if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.clip(CircleShape).drawWithContent {
+                            val zoom = 1f + sceneProgress * (.10f + .017f * state.data.nextTurn.coerceIn(1L, 12L))
+                            scale(zoom) { this@drawWithContent.drawContent() }
+                            drawCircle(Color.Black.copy(alpha = .17f * sceneProgress))
+                        } else Modifier).testTag("mira_avatar"),
+                        reducedMotion = !avatar.animate, stateLabel = avatar.state.label(t.ko),
+                        horrorActive = state.data.consent.horror && (avatar.horrorActive ||
+                            glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f))
+                    if (frame.avatarMark != null) Text(frame.avatarMark, style = MaterialTheme.typography.labelMedium,
+                        color = MiraPalette.Text, modifier = Modifier.align(Alignment.BottomEnd)
+                            .background(MiraPalette.Panel, CircleShape).testTag("director_mark_avatar").clearAndSetSemantics {})
+                }
                 Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.Start) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        val roll = if (glitch != SceneEffect.TITLE_ROLL) Modifier else Modifier.testTag("glitch_title_roll").drawWithContent {
+                            val split = size.height * .42f
+                            clipRect(bottom = size.height - split) {
+                                translate(top = -split) { this@drawWithContent.drawContent() }
+                            }
+                            clipRect(top = size.height - split) {
+                                translate(top = size.height - split) { this@drawWithContent.drawContent() }
+                            }
+                        }
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(roll),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MiraPalette.Text)
                         Icon(MiraIcons.Chevron, null, Modifier.padding(start = 5.dp).size(13.dp), tint = MiraPalette.Muted)
                     }
@@ -725,7 +912,7 @@ private fun ChatHeader(state: ChatState, avatar: AvatarPresentation, availabilit
                             Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing on-device AI")
                             else -> t("기기 AI 준비 필요", "On-device AI not ready")
                         }
-                        t.stageTitle(state.data.stage) + " · " + status
+                        t.modeTitle(state.data.chatMode) + " · " + status
                     }
                     Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall, color = if (state.demo) accent else MiraPalette.Muted)
@@ -758,7 +945,7 @@ private fun ChatHeader(state: ChatState, avatar: AvatarPresentation, availabilit
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatWelcome(state: ChatState, t: MiraCopy, compact: Boolean, reducedMotion: Boolean,
-    showStarters: Boolean, fillDraft: (String) -> Unit) {
+    showStarters: Boolean, openModes: () -> Unit, fillDraft: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = if (compact) 12.dp else 22.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (!compact) {
@@ -768,6 +955,9 @@ private fun ChatWelcome(state: ChatState, t: MiraCopy, compact: Boolean, reduced
         }
         Text(t("무슨 이야기를 나눌까요?", "What's on your mind?"), textAlign = TextAlign.Center,
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, maxLines = 2)
+        if (showStarters) TextButton(onClick = openModes, modifier = Modifier.testTag("welcome_chat_modes")) {
+            Text(t("일반 · 글리치 모드 선택", "Choose Normal or Glitch mode"))
+        }
         if (!compact && showStarters) {
             FlowRow(Modifier.padding(top = 18.dp).fillMaxWidth(), maxItemsInEachRow = 2,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -800,17 +990,18 @@ private fun Starter(label: String, modifier: Modifier = Modifier, action: () -> 
 }
 
 @Composable
-private fun ChatMessage(
+internal fun ChatMessage(
     message: Message, state: ChatState, frame: HorrorVisualFrame, t: MiraCopy,
     memoryEcho: String?, saved: Boolean, speaking: Boolean, highlighted: Boolean, retry: (() -> Unit)?,
-    read: () -> Unit, showSources: (() -> Unit)?, remember: () -> Unit,
+    read: () -> Unit, showSources: (() -> Unit)?, remember: () -> Unit, projected: String? = null,
+    spatialCue: SceneEffect? = null, sceneProgress: Float = 0f,
 ) {
     val user = message.role == Role.USER
     val affected = state.effect?.targetMessageId == message.id
     val context = LocalContext.current
     var copied by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
-    val display = if (affected) HorrorVisualPolicy.render(message.text, frame) else message.text
+    val display = projected ?: if (affected) HorrorVisualPolicy.render(message.text, frame) else message.text
     Column(
         Modifier.fillMaxWidth().then(if (highlighted) {
             Modifier.background(MiraPalette.Sage.copy(alpha = .12f), RoundedCornerShape(12.dp))
@@ -835,9 +1026,55 @@ private fun ChatMessage(
                 Text(t("기기 AI", "On-device AI"), style = MaterialTheme.typography.labelSmall,
                     color = MiraPalette.Muted, modifier = Modifier.padding(bottom = 6.dp))
             }
-            Surface(color = if (affected) MiraPalette.Panel else Color.Transparent, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                SelectionContainer { Text(display, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.08f),
-                    modifier = Modifier.testTag("message_MIRA").clearAndSetSemantics { text = AnnotatedString(message.text) }) }
+            Surface(color = if (affected) MiraPalette.Panel else Color.Transparent, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()
+                .then(when (spatialCue) {
+                    SceneEffect.TYPE_LURCH -> Modifier.testTag("type_lurch")
+                    SceneEffect.STYLE_ECHO -> if (projected != null) Modifier.testTag("style_echo") else Modifier
+                    SceneEffect.ACROSTIC_REPLY -> Modifier.testTag("acrostic_reply")
+                    SceneEffect.BUBBLE_DRIFT -> Modifier.testTag("bubble_drift").padding(start = (80f * sceneProgress).dp)
+                    else -> Modifier
+                })) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    SelectionContainer(Modifier.weight(1f, fill = false)) {
+                        val label: @Composable () -> Unit = {
+                            val lurch = spatialCue == SceneEffect.TYPE_LURCH
+                            val scale = if (!lurch) 1f else if (sceneProgress < .70f) 1f - sceneProgress * .45f else 1.55f
+                            Text(display, color = when {
+                                affected && frame.intrusion == SceneEffect.REPLY_VOID -> Color.Transparent
+                                lurch && sceneProgress < .70f -> MiraPalette.Muted
+                                else -> Color.Unspecified
+                            }, style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = MaterialTheme.typography.bodyLarge.fontSize * scale,
+                                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * (1.08f * scale)),
+                                modifier = Modifier.testTag("message_MIRA").clearAndSetSemantics { text = AnnotatedString(message.text) })
+                        }
+                        if (projected != null || (affected && frame.intrusion == SceneEffect.IME_UNSETTLED)) DisableSelection { label() } else label()
+                    }
+                    if (affected && frame.replyMark != null) Text(frame.replyMark, style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.testTag("director_mark_reply").clearAndSetSemantics {})
+                }
+            }
+            if (affected && (frame.intrusion == SceneEffect.STRAY_TYPING || frame.intrusion == SceneEffect.DOT_ARRIVAL)) {
+                Surface(Modifier.align(Alignment.End).padding(top = 5.dp).testTag("director_stray_typing").clearAndSetSemantics {},
+                    color = MiraPalette.UserBubble, shape = RoundedCornerShape(14.dp)) {
+                    Text(if (frame.intrusion == SceneEffect.DOT_ARRIVAL) "··" else "···", Modifier.padding(horizontal = 14.dp, vertical = 4.dp), color = MiraPalette.Text)
+                }
+            }
+            if (affected && frame.secondBubble != null) {
+                Surface(
+                    modifier = Modifier.padding(top = 5.dp, start = 12.dp)
+                        .testTag(when {
+                            state.effect?.envelope?.proposal?.scene?.glyphPath != null -> "director_mark_bubble"
+                            frame.secondBubble.isEmpty() -> "horror_empty_bubble"
+                            frame.secondBubble == "···" -> "horror_second_typing"
+                            else -> "horror_second_greeting"
+                        }).clearAndSetSemantics {},
+                    color = MiraPalette.Panel, shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (frame.secondBubble.isEmpty()) Spacer(Modifier.size(width = 44.dp, height = 26.dp))
+                    else Text(frame.secondBubble, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MiraPalette.Muted)
+                }
             }
             if (memoryEcho != null) {
                 Text(t("기억의 메아리", "Memory echo"),
@@ -877,7 +1114,9 @@ private fun ReplyRetryButton(t: MiraCopy, retry: () -> Unit) {
 }
 
 @Composable
-private fun PreparingResponse(demo: Boolean, interaction: InteractionPhase, reducedMotion: Boolean, t: MiraCopy, accent: Color) {
+private fun PreparingResponse(demo: Boolean, interaction: InteractionPhase, reducedMotion: Boolean, t: MiraCopy, accent: Color, strange: Boolean) {
+    var delayed by remember(strange) { mutableStateOf(false) }
+    LaunchedEffect(strange) { if (strange) { delay(10_000); delayed = true } }
     val progress = if (reducedMotion) 0f else {
         val transition = rememberInfiniteTransition(label = "response preparation")
         val value by transition.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "preparation dots")
@@ -885,7 +1124,7 @@ private fun PreparingResponse(demo: Boolean, interaction: InteractionPhase, redu
     }
     Row(Modifier.testTag("response_preparing").semantics { contentDescription = t("응답 준비 중", "Preparing a response") }, verticalAlignment = Alignment.CenterVertically) {
         Icon(MiraIcons.Spark, null, Modifier.size(17.dp), tint = accent); Spacer(Modifier.width(10.dp))
-        Text(when (interaction) {
+        Text(if (delayed) t("누군가 아직 입력 중…", "Someone is still typing…") else when (interaction) {
             InteractionPhase.PLANNING -> if (demo) t("스크립트 데모 이야기 준비 중", "Preparing scripted demo story") else t("이야기 흐름을 준비 중", "Preparing a story beat")
             InteractionPhase.REACTING -> t("MIRA의 반응을 준비 중", "Preparing MIRA's reaction")
             else -> if (demo) t("데모 응답 준비 중", "Preparing demo response") else t("답변을 준비하고 있어요", "Preparing a response")
@@ -914,6 +1153,8 @@ internal fun ChatComposer(
     onCaptureLibrary: (() -> Unit)? = null,
     onPhotoQuiz: (() -> Unit)? = null,
     onPocketGame: (() -> Unit)? = null,
+    echo: Boolean = false,
+    draftProjection: String? = null,
 ) {
     val largeText = LocalDensity.current.fontScale * LocalAppearanceSettings.current.fontSizePercent / 100f >= 1.3f
     val redactingPhoto = input.isBlank() && attachment is ChatAttachment.Photo
@@ -932,6 +1173,10 @@ internal fun ChatComposer(
                     if (input.isEmpty()) Text(t("메시지 입력", "Message MIRA"),
                         style = MaterialTheme.typography.bodyLarge, color = MiraPalette.Muted)
                     field()
+                    if (draftProjection != null) Box(Modifier.matchParentSize().background(MiraPalette.Panel)
+                        .testTag("phantom_draft").clearAndSetSemantics {}, contentAlignment = Alignment.CenterStart) {
+                        Text(draftProjection, color = MiraPalette.Text, maxLines = 2)
+                    }
                 }
             },
         )
@@ -1021,7 +1266,12 @@ internal fun ChatComposer(
             color = if (input.length == 1000) MiraPalette.Rose else MiraPalette.Muted)
     }
     Column(Modifier.fillMaxWidth().background(MiraPalette.Ink).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
-        Surface(color = MiraPalette.Elevated, border = BorderStroke(.5.dp,
+        val echoTint = MiraPalette.Sage.copy(alpha = .55f)
+        val echoBorder = if (!echo) Modifier else Modifier.testTag("glitch_composer_echo").drawBehind {
+            drawRoundRect(echoTint, topLeft = Offset(3.dp.toPx(), (-3).dp.toPx()),
+                cornerRadius = CornerRadius(26.dp.toPx()), size = size, style = Stroke(1.dp.toPx()))
+        }
+        Surface(modifier = echoBorder, color = MiraPalette.Elevated, border = BorderStroke(.5.dp,
             if (input.isBlank()) MiraPalette.Line else MiraPalette.Sage.copy(alpha = .45f)), shape = RoundedCornerShape(26.dp)) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
                 if (attachment != null) {

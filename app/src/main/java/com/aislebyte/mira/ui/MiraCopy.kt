@@ -5,10 +5,9 @@ import com.aislebyte.core.*
 internal class MiraCopy(val ko: Boolean) {
     operator fun invoke(korean: String, english: String) = if (ko) korean else english
     fun memoryCount(count: Int) = invoke("저장된 기억 ${count}개", if (count == 1) "1 saved memory" else "$count saved memories")
-    fun stageTitle(stage: Stage) = when (stage) {
-        Stage.ASSISTANT -> invoke("첫 만남", "First hello")
-        Stage.COMPANION -> invoke("가까워지는 사이", "A little closer")
-        Stage.OBSESSION -> invoke("늘 곁에 있는", "Always beside you")
+    fun modeTitle(mode: ChatMode) = when (mode) {
+        ChatMode.NORMAL -> invoke("일반 모드", "Normal mode")
+        ChatMode.GLITCH -> invoke("글리치 모드", "Glitch mode")
     }
 }
 internal val Language.nativeName: String
@@ -22,12 +21,12 @@ internal fun availabilityLabel(status: Availability, t: MiraCopy): String = when
     Availability.NOT_CONFIGURED -> t("기기 AI 연결이 필요해요", "Set up on-device AI to begin")
     Availability.DOWNLOADABLE -> t("기기 AI를 다운로드해 주세요", "Download your on-device model")
     Availability.DOWNLOADING -> t("기기 AI를 준비하고 있어요", "Preparing on-device AI")
-    Availability.UNAVAILABLE -> t("이 기기에서는 체험 모드를 이용해 주세요", "Try demo mode on this device")
+    Availability.UNAVAILABLE -> t("선택한 모델을 사용할 수 없어요", "The selected model is unavailable")
     Availability.FAILED -> t("기기 AI 상태를 확인하지 못했어요", "Couldn't check on-device AI")
 }
 internal fun noticeLabel(notice: Notice, t: MiraCopy): String = when (notice) {
     Notice.READY -> ""
-    Notice.LOCAL_UNAVAILABLE -> t("이 기기는 로컬 추론을 지원하지 않아요. 대화는 클라우드로 전송하지 않았어요.", "Local inference isn't supported here. Your dialogue wasn't sent to cloud.")
+    Notice.LOCAL_UNAVAILABLE -> t("선택한 모델을 사용할 수 없어요. 기기 AI 진단에서 다른 로컬 모델을 선택할 수 있어요.", "This model is unavailable. You can select another local model in diagnostics.")
     Notice.NOT_CONFIGURED -> t("기기 AI 연결을 설정하거나 스크립트 데모를 켜 주세요.", "Set up on-device AI or explicitly enable the scripted demo.")
     Notice.DOWNLOADABLE -> t("모델을 다운로드한 뒤 다시 이야기해 주세요.", "Download the model, then send a new message.")
     Notice.DOWNLOADING -> t("모델 다운로드가 끝나면 이야기할 수 있어요.", "You can chat when the model finishes downloading.")

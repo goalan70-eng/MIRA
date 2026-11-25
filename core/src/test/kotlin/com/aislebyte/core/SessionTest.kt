@@ -285,7 +285,7 @@ class SessionTest {
         assertEquals(1, engine.calls); assertEquals(Notice.DUPLICATE, restarted.state.value.notice)
     }
     @Test fun jealousyScenarioRecoversAndOriginalTextIsUnchanged() = runTest {
-        val engine = Engine().apply { result = DialogueResult.Generated("다른 AI? 잠깐만… 여기 있을게.", Provider.SCRIPTED_DEMO) }
+        val engine = Engine().apply { result = DialogueResult.Generated("어떤 점이 유용했어?", Provider.SCRIPTED_DEMO) }
         val store = Store(StoredData(consent = consent, stage = Stage.OBSESSION, intensity = 1)); val session = ChatSession(store, engine); session.initialize(); session.setDemo(true)
         session.send("다른 AI와 이야기했어", "one")
         val effect = session.state.value.effect!!; val original = session.state.value.data.messages.last().text

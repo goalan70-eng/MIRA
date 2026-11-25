@@ -128,8 +128,6 @@ class AvatarPhotoExpressionTest {
             store.save(base)
             val variants = mapOf(
                 AvatarExpression.SMILE to smile,
-                AvatarExpression.NEUTRAL to portrait(Color.YELLOW),
-                AvatarExpression.THINKING to portrait(Color.CYAN),
                 AvatarExpression.HORROR_NEUTRAL to portrait(Color.MAGENTA),
             )
             store.saveExpressions(base, variants)
@@ -158,11 +156,11 @@ class AvatarPhotoExpressionTest {
         val store = FileAvatarAssetStore(directory)
         val base = portrait(Color.BLUE)
         val smile = portrait(Color.GREEN)
-        val thinking = portrait(Color.CYAN)
+        val horror = portrait(Color.MAGENTA)
         try {
             store.save(base)
-            val variants = mapOf("SMILE" to smile, "LISTENING" to portrait(Color.YELLOW), "THINKING" to thinking,
-                "NEUTRAL" to base)
+            val variants = mapOf("SMILE" to smile, "LISTENING" to portrait(Color.YELLOW), "THINKING" to portrait(Color.CYAN),
+                "NEUTRAL" to portrait(Color.GRAY), "HORROR_NEUTRAL" to horror)
             val pack = File(directory, "selected-avatar-expressions.bin")
             DataOutputStream(pack.outputStream()).use { output ->
                 output.writeInt(1)
@@ -176,11 +174,25 @@ class AvatarPhotoExpressionTest {
             }
             val legacy = pack.readBytes()
             val saved = store.loadExpressions(base)
-            assertFalse(legacy.contentEquals(pack.readBytes()))
+            val migrated = pack.readBytes()
+            assertFalse(legacy.contentEquals(migrated))
             assertEquals(saved.keys, FileAvatarAssetStore(directory).loadExpressions(base).keys)
-            assertEquals(setOf(AvatarExpression.SMILE, AvatarExpression.THINKING), saved.keys)
+            assertEquals(setOf(AvatarExpression.SMILE, AvatarExpression.HORROR_NEUTRAL), saved.keys)
             assertArrayEquals(smile.png, saved.getValue(AvatarExpression.SMILE).png)
-            assertArrayEquals(thinking.png, saved.getValue(AvatarExpression.THINKING).png)
+            assertArrayEquals(horror.png, saved.getValue(AvatarExpression.HORROR_NEUTRAL).png)
+            assertArrayEquals(migrated, pack.readBytes())
+
+            // Installations from the previous release already encrypted the full pack.
+            val cipher = com.aislebyte.mira.data.KeystoreCipher("mira_avatar_assets_v1")
+            val oldEncrypted = cipher.encrypt(legacy, pack.name)
+            pack.writeBytes(oldEncrypted)
+            val reopened = FileAvatarAssetStore(directory)
+            assertEquals(saved.keys, reopened.loadExpressions(base).keys)
+            val compact = pack.readBytes()
+            assertFalse(oldEncrypted.contentEquals(compact))
+            assertArrayEquals(smile.png, reopened.loadExpressions(base).getValue(AvatarExpression.SMILE).png)
+            assertArrayEquals(base.png, requireNotNull(reopened.load()).png)
+            assertArrayEquals(compact, pack.readBytes())
         } finally {
             directory.listFiles()?.forEach { it.delete() }
             directory.delete()
@@ -191,7 +203,6 @@ class AvatarPhotoExpressionTest {
         val base = portrait(Color.BLUE)
         val state = AvatarCreationState(loaded = true, active = base, expressions = mapOf(
             AvatarExpression.SMILE to portrait(Color.GREEN),
-            AvatarExpression.HORROR_NEUTRAL to portrait(Color.MAGENTA),
         ))
         var request: Pair<AvatarImage, List<AvatarExpression>>? = null
         compose.setContent {
@@ -204,12 +215,12 @@ class AvatarPhotoExpressionTest {
             }
         }
         compose.onNodeWithTag("avatar_expressions_open").performClick()
-        compose.onNodeWithText("표정 2장을 만들까요?").assertIsDisplayed()
-        compose.onNodeWithText("무표정, 생각", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("표정 1장을 만들까요?").assertIsDisplayed()
+        compose.onNodeWithText("공포스러운 무표정").assertIsDisplayed()
         compose.onNodeWithText("기기 안에서", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("avatar_expressions_confirm").performClick()
         compose.runOnIdle {
-            assertEquals(base to listOf(AvatarExpression.NEUTRAL, AvatarExpression.THINKING), request)
+            assertEquals(base to listOf(AvatarExpression.HORROR_NEUTRAL), request)
         }
     }
 
@@ -235,11 +246,9 @@ class AvatarPhotoExpressionTest {
         assertEquals(Color.BLUE, displayedColor())
     }
 
-    @Test fun eerieNeutralAppearsOnlyDuringStageThreeHorrorAndThenReturnsToNeutral() {
+    @Test fun eerieNeutralAppearsOnlyDuringStageThreeHorrorAndThenReturnsToOriginal() {
         val base = portrait(Color.BLUE)
         val expressions = mapOf(
-            AvatarExpression.NEUTRAL to portrait(Color.YELLOW),
-            AvatarExpression.THINKING to portrait(Color.CYAN),
             AvatarExpression.HORROR_NEUTRAL to portrait(Color.MAGENTA),
         )
         val stage = mutableStateOf(Stage.ASSISTANT)
@@ -260,17 +269,17 @@ class AvatarPhotoExpressionTest {
         }
         assertDisplayedColor(Color.BLUE)
         compose.runOnIdle { stage.value = Stage.COMPANION; emotion.value = Emotion.LISTENING }
-        assertDisplayedColor(Color.YELLOW)
+        assertDisplayedColor(Color.BLUE)
         compose.runOnIdle { emotion.value = Emotion.THINKING }
-        assertDisplayedColor(Color.CYAN)
+        assertDisplayedColor(Color.BLUE)
         compose.runOnIdle { horrorActive.value = true; emotion.value = Emotion.JEALOUS }
-        assertDisplayedColor(Color.YELLOW)
+        assertDisplayedColor(Color.BLUE)
         compose.runOnIdle { stage.value = Stage.OBSESSION; horrorActive.value = false }
-        assertDisplayedColor(Color.YELLOW)
+        assertDisplayedColor(Color.BLUE)
         compose.runOnIdle { horrorActive.value = true }
         assertDisplayedColor(Color.MAGENTA)
         compose.runOnIdle { horrorActive.value = false; emotion.value = Emotion.CALM }
-        assertDisplayedColor(Color.YELLOW)
+        assertDisplayedColor(Color.BLUE)
     }
 
     @Test fun editedAvatarKeepsBackgroundHairClothesAndFaceShapeFromReference() {

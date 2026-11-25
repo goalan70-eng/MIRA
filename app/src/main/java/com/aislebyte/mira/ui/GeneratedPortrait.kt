@@ -23,6 +23,13 @@ import com.aislebyte.mira.avatar.AvatarExpression
 internal val LocalAvatarImage = staticCompositionLocalOf<AvatarImage?> { null }
 internal val LocalAvatarExpressions = staticCompositionLocalOf<Map<AvatarExpression, AvatarImage>> { emptyMap() }
 
+internal fun portraitExpression(stage: Stage, emotion: Emotion, horrorActive: Boolean): AvatarExpression? = when {
+    stage == Stage.ASSISTANT -> null
+    stage == Stage.OBSESSION && horrorActive -> AvatarExpression.HORROR_NEUTRAL
+    emotion == Emotion.WARM -> AvatarExpression.SMILE
+    else -> null
+}
+
 @Composable
 internal fun GeneratedPortrait(
     image: AvatarImage,
@@ -35,13 +42,7 @@ internal fun GeneratedPortrait(
     horrorActive: Boolean,
 ) {
     val expressions = LocalAvatarExpressions.current
-    val expression = when {
-        stage == Stage.ASSISTANT -> null
-        stage == Stage.OBSESSION && horrorActive -> AvatarExpression.HORROR_NEUTRAL
-        emotion == Emotion.WARM -> AvatarExpression.SMILE
-        emotion == Emotion.THINKING -> AvatarExpression.THINKING
-        else -> AvatarExpression.NEUTRAL
-    }
+    val expression = portraitExpression(stage, emotion, horrorActive)
     val displayImage = expressions[expression] ?: image
     val decoded = remember(image, expressions) { mutableMapOf<AvatarImage, androidx.compose.ui.graphics.ImageBitmap>() }
     val bitmap = decoded.getOrPut(displayImage) {

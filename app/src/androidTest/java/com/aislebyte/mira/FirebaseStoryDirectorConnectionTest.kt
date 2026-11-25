@@ -15,7 +15,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Exactly one opt-in cloud request with synthetic enum-only state. Never reads personal stores. */
+/** One opt-in director session (one draft, then up to one review) with synthetic enum-only state. Never reads personal stores. */
 @RunWith(AndroidJUnit4::class)
 class FirebaseStoryDirectorConnectionTest {
     @Test fun explicitlyAuthorizedCloudPlanPassesLocalValidation() = runBlocking {
@@ -31,16 +31,23 @@ class FirebaseStoryDirectorConnectionTest {
         assertTrue("An explicitly selected project ID is required", !expectedProject.isNullOrBlank())
         assertEquals("The selected Firebase project does not match", expectedProject,
             FirebaseApp.getInstance().options.projectId)
+        val scenario = args.getString("directorScenario") ?: "full"
+        require(scenario in setOf("full", "text_only", "after_recovery"))
+        val interrupted = scenario == "after_recovery"
         val preferences = DirectorPreferences(enabled = true, unicode = true,
-            atmosphere = true, closeUp = true, reducedMotion = false)
-        val state = ChatState(loaded = true, directorPreferences = preferences,
+            atmosphere = scenario != "text_only", closeUp = scenario != "text_only", reducedMotion = false)
+        val history = if (interrupted) DirectorHistory(SceneStyle.ECHO, setOf(SceneEffect.TEXT_GLITCH), interrupted = true)
+            else DirectorHistory()
+        val state = ChatState(loaded = true, directorPreferences = preferences, directorHistory = history,
             data = StoredData(stage = Stage.OBSESSION, intensity = 2,
                 consent = Consent(horror = true, cloudStory = true)))
-        val director = requireNotNull(SceneRules.context(preferences, 2, EventTrigger.CHAT))
-        val context = AbstractStoryContext(Stage.OBSESSION, Emotion.JEALOUS, 2,
+        val director = requireNotNull(SceneRules.context(preferences, 2, EventTrigger.CHAT, history))
+        val context = AbstractStoryContext(Stage.OBSESSION, Emotion.JEALOUS, director.intensityLimit,
             state.data.nextEventSequence, director)
         val planner = FirebaseAbstractStoryPlanner({ app.firebaseReady && BuildConfig.CLOUD_ENABLED }, BuildConfig.CLOUD_MODEL)
         instrumentation.sendStatus(0, Bundle().apply {
+            putString("director_scenario", scenario)
+            putInt("intensity_limit", director.intensityLimit)
             putBoolean("cloud_director_request_attempted", true)
             putBoolean("private_dialogue_called", false)
             putBoolean("image_model_called", false)
@@ -48,7 +55,7 @@ class FirebaseStoryDirectorConnectionTest {
         })
         val started = System.nanoTime()
         val proposal = try {
-            withTimeout(15_000) { planner.propose(context) }
+            withTimeout(25_000) { planner.propose(context) }
         } catch (e: Exception) {
             val message = e.message.orEmpty().lowercase()
             val category = when {

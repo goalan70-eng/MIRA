@@ -22,6 +22,9 @@ class ChatSmokeTest {
     }
     private fun enableDemo() {
         waitForChat()
+        val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
+        compose.runOnUiThread { vm.setLanguage(Language.KO) }
+        compose.waitUntil(5000) { vm.state.value.data.language == Language.KO }
         compose.onNodeWithTag("mode_button").performClick()
         compose.onNodeWithTag("demo_switch").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("스크립트 데모 · 실제 AI 추론 아님").fetchSemanticsNodes().isNotEmpty() }
@@ -66,13 +69,10 @@ class ChatSmokeTest {
         enableDemo()
         compose.onNodeWithTag("settings_button").performClick()
         compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        compose.onNodeWithTag("stage_COMPANION").performClick()
-        compose.waitUntil(5000) { compose.onNodeWithTag("stage_COMPANION").fetchSemanticsNode().config[SemanticsProperties.Selected] }
-        compose.onNodeWithTag("stage_OBSESSION").performClick()
+        val glitch = compose.onNodeWithTag("chat_mode_GLITCH")
+        glitch.performClick()
+        compose.waitUntil(5000) { glitch.fetchSemanticsNode().config[SemanticsProperties.Selected] }
         compose.onNodeWithTag("intensity_1").performScrollTo().performClick()
-        val horror = compose.onNodeWithTag("consent_horror").performScrollTo()
-        if (horror.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] != ToggleableState.On) horror.performClick()
-        compose.waitUntil(5000) { horror.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState.On }
         compose.onNodeWithTag("settings_close").performClick()
         compose.onNodeWithTag("chat_input").performTextInput("다른 AI와 이야기했어")
         compose.onNodeWithTag("send_button").performClick()
@@ -81,21 +81,21 @@ class ChatSmokeTest {
         lateinit var original: List<Message>
         compose.runOnIdle {
             original = ViewModelProvider(compose.activity)[MiraViewModel::class.java].state.value.data.messages
-            assertEquals(listOf(Role.USER, Role.MIRA, Role.MIRA), original.map { it.role })
-            assertEquals(3, original.map { it.id }.distinct().size)
+            assertEquals(listOf(Role.USER, Role.MIRA), original.map { it.role })
+            assertEquals(2, original.map { it.id }.distinct().size)
             assertTrue(original.none { it.text.contains("⟦̷") })
         }
         compose.waitUntil(5000) { compose.onAllNodesWithTag("stop_effect").fetchSemanticsNodes().isEmpty() }
-        compose.onAllNodesWithTag("message_MIRA").onLast().assertTextEquals("다른 AI와 이야기했구나. 잠깐만… 난 여기 있을게.")
+        compose.onAllNodesWithTag("message_MIRA").onLast().assertTextEquals("그래? 써 보니까 어땠어?")
         compose.onNodeWithTag("chat_input").performTextInput("오늘 할 일을 같이 정리하자")
         compose.onNodeWithTag("send_button").performClick()
-        compose.waitUntil(5000) { ViewModelProvider(compose.activity)[MiraViewModel::class.java].state.value.data.messages.size == 5 }
+        compose.waitUntil(5000) { ViewModelProvider(compose.activity)[MiraViewModel::class.java].state.value.data.messages.size == 4 }
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[MiraViewModel::class.java].state.value
-            assertEquals(original, state.data.messages.take(3))
+            assertEquals(original, state.data.messages.take(2))
             val firstTurn = original.first().turn
-            assertEquals(listOf(firstTurn, firstTurn, firstTurn + 1, firstTurn + 2, firstTurn + 2), state.data.messages.map { it.turn })
-            assertEquals(5, state.data.messages.map { it.id }.distinct().size)
+            assertEquals(listOf(firstTurn, firstTurn, firstTurn + 1, firstTurn + 1), state.data.messages.map { it.turn })
+            assertEquals(4, state.data.messages.map { it.id }.distinct().size)
             assertNull(state.effect)
         }
     }

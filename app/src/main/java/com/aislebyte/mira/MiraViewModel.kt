@@ -28,9 +28,9 @@ class MiraViewModel @JvmOverloads constructor(
     application: Application,
     room: String = DEFAULT_ROOM,
     sharedAvatar: AvatarController? = null,
+    private val session: ChatSession = (application as MiraApplication).newSession(room),
 ) : AndroidViewModel(application) {
     private val app = application as MiraApplication
-    private val session = app.newSession(room)
     val state = session.state
     internal val diagnosticsEngine get() = app.localEngine
     internal val chatDraft = mutableStateOf("")
@@ -48,7 +48,10 @@ class MiraViewModel @JvmOverloads constructor(
     internal val breakupPhotoOffer = mutableStateOf(false)
     private var foreground = false
     private var parked = false
+    private var monitoringOutside = false
     private val horrorOptionsState = MutableStateFlow(HorrorOptions())
+    internal val cloudSceneInterval = app.cloudSpacing.minutes
+    internal fun setCloudSceneInterval(minutes: Int) = app.cloudSpacing.setMinutes(minutes)
     val horrorOptions = horrorOptionsState.asStateFlow()
     private val noticePermissionState = MutableStateFlow(app.horrorNotices.canPost())
     val noticePermission = noticePermissionState.asStateFlow()
@@ -60,6 +63,9 @@ class MiraViewModel @JvmOverloads constructor(
     private fun syncHorrorNotices() {
         val s = state.value
         val permitted = app.horrorNotices.canPost()
+        if (horrorOptionsState.value.outsideFace && !app.horrorNotices.canOverlay()) {
+            horrorOptionsState.value = horrorOptionsState.value.copy(outsideFace = false)
+        }
         noticePermissionState.value = permitted
         val usageAllowed = !usageNoticeOptOut && s.data.consent.appUsage && app.usageReader.hasAccess()
         if (!usageAllowed && lastNoticeSituation == NoticeSituation.USAGE_ECHO) {
@@ -68,27 +74,35 @@ class MiraViewModel @JvmOverloads constructor(
         }
         app.horrorNotices.sync(NoticeGate(s.loaded, s.data.stage, s.data.consent.horror, s.data.intensity,
             horrorOptionsState.value.outsideNotifications, permitted, s.data.messages.any { it.role == Role.MIRA },
-            s.data.revision, s.data.language, appUsage = usageAllowed))
+            s.data.revision, s.data.language, appUsage = usageAllowed,
+            overlayAllowed = horrorOptionsState.value.outsideFace && !directorReducedMotion))
     }
     private var directorReducedMotion = true // Fail closed until the screen reports user and OS settings.
     private fun syncDirectorPreferences() { viewModelScope.launch {
         val o = horrorOptionsState.value
         session.configureDirector(DirectorPreferences(o.autoDirector,o.unicode,o.atmosphere,o.closeUp,directorReducedMotion,
-            if (o.textStyle == HorrorTextStyle.VARIED) null else SceneStyle.valueOf(o.textStyle.name)))
+            if (o.textStyle == HorrorTextStyle.VARIED) null else SceneStyle.valueOf(o.textStyle.name), sound = o.sound))
     } }
-    fun updateDirectorMotion(reduced: Boolean) { directorReducedMotion=reduced;syncDirectorPreferences();app.shortcutScope.launch { syncHomeShortcutGate() } }
+    fun updateDirectorMotion(reduced: Boolean) { directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
     fun setAutoDirector(enabled: Boolean) { horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences() }
     fun setHorrorCloseUp(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = enabled);syncDirectorPreferences() }
     fun setHorrorUnicode(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(unicode = enabled);syncDirectorPreferences() }
     fun setHorrorTextStyle(style: HorrorTextStyle) { horrorOptionsState.value = horrorOptionsState.value.copy(textStyle = style);syncDirectorPreferences() }
+    fun setHorrorSound(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(sound = enabled); syncDirectorPreferences() }
     fun setHorrorAtmosphere(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(atmosphere = enabled);syncDirectorPreferences() }
     fun setHorrorNotifications(enabled: Boolean) {
         horrorOptionsState.value = horrorOptionsState.value.copy(outsideNotifications = enabled && app.horrorNotices.canPost())
         syncHorrorNotices()
     }
+    fun setOutsideFace(enabled: Boolean) {
+        val data = state.value.data
+        horrorOptionsState.value = horrorOptionsState.value.copy(outsideFace = enabled && state.value.loaded &&
+            data.stage == Stage.OBSESSION && data.consent.horror && data.intensity > 0 && app.horrorNotices.canOverlay())
+        syncHorrorNotices()
+    }
     private fun stopExtraHorror() {
         app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
-        horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, atmosphere = false, autoDirector = false)
+        horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false)
         syncDirectorPreferences()
         syncHorrorNotices() // Revoke immediately, before any pending storage transaction.
     }
@@ -105,13 +119,18 @@ class MiraViewModel @JvmOverloads constructor(
     private var voiceSendSerial = 0L
     private data class DeferredReplyRead(val messageId: String, val effectId: String, val serial: Long, val revision: Revision)
     private var deferredReplyRead: DeferredReplyRead? = null
-
     private fun invalidateAutoRead() {
         voiceSendSerial++
         deferredReplyRead = null
     }
     fun setVoiceEnabled(enabled: Boolean) { if (!enabled) invalidateAutoRead(); voice.sync(voiceEnvironment()); voice.setEnabled(enabled) }
-    fun setVoiceAutoRead(enabled: Boolean) { if (!enabled) invalidateAutoRead(); voice.setAutoRead(enabled) }
+    fun setVoiceAutoRead(enabled: Boolean) {
+        if (!enabled) {
+            invalidateAutoRead()
+            if (voiceState.value.autoRead && voiceState.value.speakingMessageId != null) voice.stop()
+        }
+        voice.setAutoRead(enabled)
+    }
     fun refreshVoice() { voice.sync(voiceEnvironment()); voice.refresh() }
     fun ensureVoiceReadiness() { voice.ensureReadiness() }
     fun listen() { voice.sync(voiceEnvironment()); voice.listen() }
@@ -119,7 +138,8 @@ class MiraViewModel @JvmOverloads constructor(
     fun takeVoiceTranscript(draft: String): String? { voice.sync(voiceEnvironment()); return voice.takeTranscript(draft) }
     fun readMessage(id: String) {
         voice.sync(voiceEnvironment())
-        state.value.data.messages.firstOrNull { it.id == id && it.role == Role.MIRA }?.let { voice.speak(it.id, it.text) }
+        val data = state.value.data
+        data.messages.firstOrNull { it.id == id && it.role == Role.MIRA }?.let { voice.speak(it.id, it.text) }
     }
     private val usageRefresh = UsageRefreshQueue(viewModelScope) { performUsageCheck() }
     private val usageMonitor = app.newUsageMonitor(room) { foreground && canInspectUsage() && app.usageReader.hasAccess() }
@@ -131,6 +151,7 @@ class MiraViewModel @JvmOverloads constructor(
             !s.busy && s.effect == null && (s.demo || availability.value == Availability.AVAILABLE)
     }
     fun onForeground() {
+        monitoringOutside = false
         parked = false
         foreground = true
         app.shortcutScope.launch { syncHomeShortcutGate(); app.homeShortcut.refresh() }
@@ -142,6 +163,7 @@ class MiraViewModel @JvmOverloads constructor(
         checkAiUsage()
     }
     internal suspend fun parkRoom() {
+        monitoringOutside = false
         parked = true
         foreground = false
         stopVoice()
@@ -169,11 +191,16 @@ class MiraViewModel @JvmOverloads constructor(
         foreground = false; cancelWork(preserveCompletedAvatar = true)
     } }
     fun onStopped(allowReminder: Boolean) {
+        monitoringOutside = allowReminder && !parked
         onBackground(); syncHorrorNotices()
-        if (!allowReminder) { app.horrorNotices.enter(); return }
+        if (!monitoringOutside) { app.horrorNotices.enter(); return }
         val now = SystemClock.elapsedRealtime()
         val situation = if (lastSceneAt >= 0 && now >= lastSceneAt && now - lastSceneAt <= 300_000) lastNoticeSituation else NoticeSituation.CHECK_IN
-        app.horrorNotices.leave(situation)
+        val portrait = avatarState.value
+        val later = java.time.LocalTime.now().plusHours(2)
+        val notice = if (situation == NoticeSituation.CHECK_IN && horrorOptionsState.value.outsideNotifications &&
+            !horrorOptionsState.value.outsideFace && later.hour in 0..4) NoticeSituation.LATE_CHECK_IN else situation
+        app.horrorNotices.leave(notice, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL])
     }
     fun usageSettingsFailed() { usageError.value = true }
     fun checkAiUsage() {
@@ -283,7 +310,10 @@ class MiraViewModel @JvmOverloads constructor(
     private var download: Job? = null
     init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { state.collect { s ->
         voice.sync(voiceEnvironment())
-        if (!foreground) return@collect
+        if (!foreground) {
+            if (monitoringOutside) syncHorrorNotices()
+            return@collect
+        }
         syncHomeShortcutGate()
         s.effect?.envelope?.takeIf { it.id==state.value.effect?.envelope?.id }?.let { app.homeShortcut.scene(it) }
         s.effect?.envelope?.let { event -> if (event.id != lastSceneId) {
@@ -324,7 +354,9 @@ class MiraViewModel @JvmOverloads constructor(
                 val reply = s.data.messages.lastOrNull { it.role == Role.MIRA && it.turn == user.turn } ?: return@launch
                 val effect = s.effect
                 if (effect == null) readMessage(reply.id)
-                else deferredReplyRead = DeferredReplyRead(reply.id, effect.envelope.id, serial, s.data.revision)
+                else {
+                    deferredReplyRead = DeferredReplyRead(reply.id, effect.envelope.id, serial, s.data.revision)
+                }
             } finally {
                 pendingDrafts.remove(text, requestId)
             }
@@ -356,6 +388,11 @@ class MiraViewModel @JvmOverloads constructor(
             viewModelScope.launch { avatarController.cancel(preserveCompleted=true);previousAvatarJob?.cancel() }
         } else cancelAvatar()
         viewModelScope.launch { session.cancel() }
+    }
+    fun setChatMode(mode: ChatMode) {
+        stopVoice()
+        if (mode == ChatMode.NORMAL) stopExtraHorror()
+        viewModelScope.launch { session.setChatMode(mode) }
     }
     fun setStage(stage: Stage) { stopVoice(); if (stage != Stage.OBSESSION) stopExtraHorror(); viewModelScope.launch { session.setStage(stage) } }
     fun setConsent(scope: ConsentScope, allowed: Boolean) {
@@ -407,7 +444,8 @@ class MiraViewModel @JvmOverloads constructor(
             invalidateAutoRead()
         }
         viewModelScope.launch {
-            val currentEffectId = state.value.effect?.envelope?.id
+            val currentEffect = state.value.effect
+            val currentEffectId = currentEffect?.envelope?.id
             if (currentEffectId != null && (id == null || id == currentEffectId)) {
                 val pending = deferredReplyRead?.takeIf { it.effectId == currentEffectId }
                 if (pending != null) deferredReplyRead = null
@@ -436,6 +474,15 @@ class MiraViewModel @JvmOverloads constructor(
 
     internal suspend fun suggestScreenshotRedactions(lines: List<String>): Set<Int>? =
         if (foreground) app.localEngine.suggestScreenshotRedactions(lines) else null
+
+    val stableLocalModel get() = app.localEngine.stableSelected
+    fun selectStableLocalModel(stable: Boolean) {
+        if (state.value.busy || state.value.effect != null || download?.isActive == true || availabilityChecking.value) return
+        viewModelScope.launch {
+            app.localEngine.selectStable(stable)
+            aiAvailability.refresh()
+        }
+    }
 
     fun downloadModel() {
         if (download?.isActive == true) return

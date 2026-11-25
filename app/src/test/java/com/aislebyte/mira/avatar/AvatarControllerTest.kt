@@ -127,7 +127,7 @@ class AvatarControllerTest {
         val assets = Store(old)
         val edits = mutableListOf<Pair<AvatarImage, AvatarExpression>>()
         var saved = emptyMap<AvatarExpression, AvatarImage>()
-        var thinkingFails = true
+        var horrorFails = true
         val expressions = object : AvatarExpressionStore {
             override suspend fun loadExpressions(reference: AvatarImage) = saved
             override suspend fun saveExpressions(reference: AvatarImage, images: Map<AvatarExpression, AvatarImage>) {
@@ -140,7 +140,7 @@ class AvatarControllerTest {
             assets, { false },
             expressionGenerator = AvatarExpressionGenerator { reference, expression ->
                 edits += reference to expression
-                if (thinkingFails && expression == AvatarExpression.THINKING) error("Synthetic blocked variant")
+                if (horrorFails && expression == AvatarExpression.HORROR_NEUTRAL) error("Synthetic blocked variant")
                 old
             },
             expressionStore = expressions,
@@ -163,27 +163,27 @@ class AvatarControllerTest {
         assertTrue(edits.isEmpty())
         val initialTargets = controller.state.value.expressionTargets
         controller.generateExpressions(generated, initialTargets)
-        assertEquals(listOf("SMILE", "NEUTRAL", "THINKING", "HORROR_NEUTRAL"), edits.map { it.second.name })
+        assertEquals(listOf("SMILE", "HORROR_NEUTRAL"), edits.map { it.second.name })
         assertTrue(edits.all { it.first === generated })
-        assertEquals(setOf("SMILE", "NEUTRAL", "HORROR_NEUTRAL"), saved.keys.map { it.name }.toSet())
+        assertEquals(setOf("SMILE"), saved.keys.map { it.name }.toSet())
         assertEquals(saved, controller.state.value.expressions)
         assertSame(generated, assets.image)
         assertFalse(controller.state.value.busy)
 
         assertEquals(AvatarNotice.GENERATION_FAILED, controller.state.value.expressionNotice)
         edits.clear()
-        thinkingFails = false
+        horrorFails = false
         controller.generateExpressions(generated, initialTargets)
         assertTrue(edits.isEmpty()) // The earlier confirmation no longer matches the missing expressions.
 
         controller.generateExpressions(generated, controller.state.value.expressionTargets)
-        assertEquals(listOf(AvatarExpression.THINKING), edits.map { it.second })
-        assertEquals(4, controller.state.value.expressions.size)
+        assertEquals(listOf(AvatarExpression.HORROR_NEUTRAL), edits.map { it.second })
+        assertEquals(2, controller.state.value.expressions.size)
         assertEquals(AvatarNotice.NONE, controller.state.value.expressionNotice)
 
         edits.clear()
         controller.generateExpressions(generated)
-        assertEquals(listOf("SMILE", "NEUTRAL", "THINKING", "HORROR_NEUTRAL"), edits.map { it.second.name })
+        assertEquals(listOf("SMILE", "HORROR_NEUTRAL"), edits.map { it.second.name })
     }
 
     @Test(timeout = 3000) fun interruptedExpressionBatchKeepsSavedVariantsAfterReopen() = runBlocking {
@@ -266,7 +266,7 @@ class AvatarControllerTest {
         val expressions = object : AvatarExpressionStore {
             override suspend fun loadExpressions(reference: AvatarImage) = saved
             override suspend fun saveExpressions(reference: AvatarImage, images: Map<AvatarExpression, AvatarImage>) {
-                if (AvatarExpression.NEUTRAL in images) error("Synthetic storage failure")
+                if (AvatarExpression.HORROR_NEUTRAL in images) error("Synthetic storage failure")
                 saved = images
             }
         }
@@ -280,7 +280,7 @@ class AvatarControllerTest {
         controller.initialize()
         controller.generateExpressions(old)
 
-        assertEquals(listOf(AvatarExpression.SMILE, AvatarExpression.NEUTRAL), calls)
+        assertEquals(listOf(AvatarExpression.SMILE, AvatarExpression.HORROR_NEUTRAL), calls)
         assertEquals(mapOf(AvatarExpression.SMILE to generated), saved)
         assertEquals(saved, controller.state.value.expressions)
         assertEquals(AvatarNotice.STORAGE_FAILED, controller.state.value.expressionNotice)

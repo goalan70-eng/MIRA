@@ -44,6 +44,21 @@ class AvatarFirstLaunchTest {
         }
     }
 
+    @Test fun firstChatLinksToModeChoiceWithoutEnablingGlitchesOrCloud() {
+        compose.waitUntil(15000) { vm.state.value.loaded && compose.activity.hasWindowFocus() }
+        compose.runOnUiThread { vm.setChatMode(com.aislebyte.core.ChatMode.NORMAL) }
+        val cloudBefore = vm.state.value.data.consent.cloudStory
+        if (BuildConfig.AVATAR_CLOUD_ENABLED) compose.onNodeWithTag("onboarding_skip").performClick()
+        else compose.onNodeWithTag("onboarding_start_chat").performClick()
+        compose.onNodeWithTag("welcome_chat_modes").performScrollTo().performClick()
+        compose.onNodeWithTag("chat_mode_NORMAL").assertIsSelected()
+        compose.onNodeWithTag("chat_mode_GLITCH").performClick().assertIsSelected()
+        org.junit.Assert.assertEquals(cloudBefore, vm.state.value.data.consent.cloudStory)
+        compose.onNodeWithTag("chat_mode_NORMAL").performClick()
+        compose.onNodeWithTag("settings_close").performClick()
+        compose.onNodeWithTag("chat_input").assertIsDisplayed()
+    }
+
     @Test fun settingsQuestionnaireResumesItsPageAndAnswersAfterRecreation() {
         compose.waitUntil(15_000) { vm.state.value.loaded && compose.activity.hasWindowFocus() && compose.onAllNodesWithTag("avatar_onboarding").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("onboarding_skip").performClick()

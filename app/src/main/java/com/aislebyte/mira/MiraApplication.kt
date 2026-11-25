@@ -63,6 +63,7 @@ class MiraApplication : Application() {
     val homeShortcut by lazy { HomeShortcutController(
         AndroidHomeShortcutPort(this, avatar = { avatarStore.load() }, sourceRevision = { avatarStore.revision }), shortcutScope, SystemClock::elapsedRealtime) }
     val usageReader by lazy { AndroidAiUsageReader(this) }
+    internal val cloudSpacing by lazy { com.aislebyte.mira.horror.cloudSceneSpacing(this) }
     val horrorNotices by lazy { AndroidHorrorNotices(this) }
     private val usageCheckpoints by lazy { PreferencesUsageCheckpointStore(this) }
     fun newUsageMonitor(room: String = DEFAULT_ROOM, authorized: () -> Boolean): UsageMonitor {
@@ -114,6 +115,7 @@ class MiraApplication : Application() {
             FirebaseAbstractStoryPlanner({ firebaseReady && BuildConfig.CLOUD_ENABLED && hasCloudConnection() }, BuildConfig.CLOUD_MODEL),
             cloudBuildEnabled = BuildConfig.CLOUD_ENABLED,
             initialLanguage = initialLanguage,
+            cloudSpacing = cloudSpacing,
             usageAccessCheck = { usageReader.hasAccess() },
         )
     }

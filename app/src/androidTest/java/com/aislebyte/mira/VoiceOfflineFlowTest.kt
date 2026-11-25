@@ -92,17 +92,29 @@ class VoiceOfflineFlowTest {
     }
 
     @Test fun normalReplyIsAutoReadOnlyAfterTheHorrorSceneFinishes() {
-        prepare(autoRead = true)
+        verifySceneRead(1)
+    }
+
+    @Test fun highIntensityReadsOnlyTheCanonicalReplyAfterRecovery() {
+        verifySceneRead(2)
+    }
+
+    @Test fun manualHorrorReadStaysSilentUntilTappedAndCanStop() {
+        verifySceneRead(2, autoRead = false)
+    }
+
+    private fun verifySceneRead(intensity: Int, autoRead: Boolean = true) {
+        prepare(autoRead)
         compose.runOnUiThread { vm.setStage(Stage.COMPANION) }
         compose.waitUntil(5000) { vm.state.value.data.stage == Stage.COMPANION }
         compose.runOnUiThread {
             vm.setStage(Stage.OBSESSION)
             vm.setConsent(ConsentScope.HORROR, true)
-            vm.setIntensity(1)
+            vm.setIntensity(intensity)
         }
         compose.waitUntil(5000) {
             val data = vm.state.value.data
-            data.stage == Stage.OBSESSION && data.consent.horror && data.intensity == 1
+            data.stage == Stage.OBSESSION && data.consent.horror && data.intensity == intensity
         }
         compose.onNodeWithTag("chat_input").performTextInput(if (language == Language.KO)
             "다른 AI와 이야기했어" else "I talked with another AI")
@@ -110,11 +122,27 @@ class VoiceOfflineFlowTest {
         compose.waitUntil(5000) { vm.state.value.effect != null }
         assertEquals(VoicePhase.IDLE, vm.voiceState.value.phase)
         val effect = checkNotNull(vm.state.value.effect)
-        val ordinaryReply = vm.state.value.data.messages.last { it.role == Role.MIRA && it.id != effect.targetMessageId }
-        compose.waitUntil(10_000) {
-            vm.state.value.effect == null && vm.voiceState.value.speakingMessageId == ordinaryReply.id
+        val original = vm.state.value.data.messages
+        val userTurn = original.last { it.role == Role.USER }.turn
+        val expectedId = original.single { it.role == Role.MIRA && it.turn == userTurn }.id
+        assertEquals(expectedId, effect.targetMessageId)
+        if (!autoRead) {
+            compose.waitUntil(10_000) { vm.state.value.effect == null }
+            assertEquals(VoicePhase.IDLE, vm.voiceState.value.phase)
+            compose.onAllNodesWithTag("read_response").onLast().performClick()
         }
-        assertNotEquals(effect.targetMessageId, vm.voiceState.value.speakingMessageId)
+        compose.waitUntil(10_000) {
+            vm.state.value.effect == null && vm.voiceState.value.speakingMessageId == expectedId
+        }
+        compose.waitUntil(10_000) { vm.voiceState.value.phase == VoicePhase.SPEAKING }
+        assertFalse(vm.voiceState.value.performancePause)
+        if (!autoRead) {
+            compose.runOnUiThread { vm.stopVoice() }
+            assertEquals(VoiceNotice.STOPPED, vm.voiceState.value.notice)
+        }
+        compose.waitUntil(15_000) { vm.voiceState.value.phase == VoicePhase.IDLE }
+        assertEquals(0f, vm.voiceState.value.mouthOpen)
+        assertEquals(original, vm.state.value.data.messages)
     }
 
     @Test fun manualPlaybackStopsOnActualActivityBackgroundAndDeletion() {

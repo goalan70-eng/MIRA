@@ -75,13 +75,48 @@ class SettingsNavigationTest {
         compose.onNodeWithTag("settings_home").assertExists()
     }
 
+    @Test fun restoredCloudSceneClockBlocksPlaybackAfterReopening() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "test-cloud-spacing-" + java.util.UUID.randomUUID()
+        val isolated = object : android.content.ContextWrapper(base) {
+            override fun getSharedPreferences(ignored: String, mode: Int) = base.getSharedPreferences(name, mode)
+        }
+        try {
+            val first = com.aislebyte.mira.horror.cloudSceneSpacing(isolated)
+            assertEquals(5, first.minutes.value)
+            assertTrue(first.tryStart())
+            first.setMinutes(30)
+            val reopened = com.aislebyte.mira.horror.cloudSceneSpacing(isolated)
+            assertEquals(30, reopened.minutes.value)
+            assertFalse(reopened.tryStart())
+        } finally {
+            base.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test fun cloudSceneIntervalCanBeSelectedAndRestored() {
+        open()
+        val old = vm.cloudSceneInterval.value
+        val minutes = if (old == 15) 30 else 15
+        try {
+            compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
+            val option = compose.onNodeWithTag("cloud_scene_interval_$minutes")
+            option.performScrollTo().performClick()
+            option.assertIsSelected()
+            val restored = com.aislebyte.mira.horror.cloudSceneSpacing(compose.activity)
+            assertEquals(minutes, restored.minutes.value)
+        } finally {
+            compose.runOnUiThread { vm.setCloudSceneInterval(old) }
+        }
+    }
+
     @Test fun browsingAndSystemBackPreserveTheDraftAndConversation() {
         compose.waitUntil(10_000) { vm.state.value.loaded && compose.activity.hasWindowFocus() }
         compose.onNodeWithTag("chat_input").performTextInput("전송하지 않은 합성 초안")
         val before = vm.state.value.data
         open()
         compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        compose.onNodeWithTag("stage_${before.stage.name}").assertIsSelected()
+        compose.onNodeWithTag("chat_mode_${before.chatMode.name}").assertIsSelected()
         // Compose idleness does not imply that the native dialog has focus or the IME hide animation has finished.
         compose.waitUntil(10_000) {
             var ready=false
@@ -143,13 +178,63 @@ class SettingsNavigationTest {
         compose.onNodeWithTag("chat_input").assertIsDisplayed()
     }
 
-    @Test fun stageOrderAndPrivacyDependenciesStayUnderUserControl() {
+    @Test fun diagnosticsCanSelectAndRestoreTheLocalModelForThisSession() {
+        compose.waitUntil(15000) { vm.state.value.loaded && compose.activity.hasWindowFocus() && !vm.availabilityChecking.value }
+        open()
+        compose.onNodeWithTag("settings_diagnostics").performScrollTo().performClick()
+        compose.onNodeWithTag("model_preview").assertIsSelected()
+        compose.onNodeWithTag("model_stable").performClick()
+        compose.waitUntil(10000) { vm.stableLocalModel.value && !vm.availabilityChecking.value }
+        compose.onNodeWithTag("model_stable").assertIsSelected()
+        compose.onNodeWithTag("model_preview").performClick()
+        compose.waitUntil(10000) { !vm.stableLocalModel.value }
+        compose.onNodeWithTag("settings_close").performClick()
+    }
+
+    @Test fun glitchModeDistortsThenRestoresTheChatHeaderWithoutSendingAMessage() {
+        compose.waitUntil(10000) { vm.state.value.loaded && compose.activity.hasWindowFocus() }
+        compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL); vm.setReduceMotion(false) }
+        compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.NORMAL }
+        val original = vm.state.value.data.messages
+        open()
+        compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
+        compose.onNodeWithTag("chat_mode_GLITCH").performClick()
+        compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.GLITCH }
+        // Hold the Compose clock while the settings window gives focus back to the chat.
+        // A busy emulator may otherwise advance past the entire 900 ms effect in one idle wait.
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("settings_close").performClick()
+            val tags = listOf("glitch_header_shift", "glitch_title_roll", "glitch_divider_slip", "glitch_composer_echo")
+            fun visible() = tags.any { compose.onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5000) {
+                compose.mainClock.advanceTimeBy(32)
+                visible()
+            }
+            compose.mainClock.advanceTimeBy(1000)
+            compose.waitForIdle()
+            assertFalse(visible())
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        assertEquals(original, vm.state.value.data.messages)
+        compose.onNodeWithTag("chat_input").assertIsEnabled()
+        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL) }
+        compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.NORMAL }
+    }
+
+    @Test fun chatModeAndPrivacyDependenciesStayUnderUserControl() {
         compose.waitUntil(10_000) { vm.state.value.loaded && compose.activity.hasWindowFocus() }
         compose.runOnUiThread { vm.setStage(Stage.ASSISTANT); vm.setConsent(ConsentScope.HISTORY, false) }
         compose.waitUntil(5000) { vm.state.value.data.stage == Stage.ASSISTANT && !vm.state.value.data.consent.history }
         open()
         compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        compose.onNodeWithTag("stage_OBSESSION").assertIsNotEnabled()
+        compose.onNodeWithTag("chat_mode_NORMAL").assertIsSelected()
+        compose.onNodeWithTag("chat_mode_GLITCH").assertIsEnabled().performClick()
+        compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.GLITCH }
+        compose.onNodeWithTag("chat_mode_NORMAL").performClick()
+        compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.NORMAL }
         compose.onNodeWithTag("settings_back").performClick()
         compose.onNodeWithTag("settings_privacy").performScrollTo().performClick()
         compose.onNodeWithTag("consent_memory").performScrollTo().assertIsOff().assertIsNotEnabled()

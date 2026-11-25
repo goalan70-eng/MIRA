@@ -11,14 +11,49 @@ class SceneIntegrationTest {
     private class Store(var saved:StoredData):LocalStore { override suspend fun load()=saved;override suspend fun save(data:StoredData) { saved=data } }
     private class Engine:PrivateDialogueEngine {
         val contexts=mutableListOf<DialogueContext>()
+        val sceneInputs = mutableListOf<PrivateSceneContext>()
+        var decision: suspend (PrivateSceneContext) -> SceneUse = { SceneUse.PLAY }
+        override suspend fun chooseScene(context: PrivateSceneContext): SceneUse {
+            sceneInputs += context
+            return decision(context)
+        }
+        var replyGate: CompletableDeferred<DialogueResult>? = null
         var reactionGate:CompletableDeferred<DialogueResult>?=null
         override suspend fun status()=Availability.AVAILABLE
         override suspend fun reply(context:DialogueContext):DialogueResult {
             contexts+=context
+            if (context.cue == DialogueCue.NORMAL) replyGate?.let { return it.await() }
             if(context.cue!=DialogueCue.NORMAL && reactionGate!=null) return reactionGate!!.await()
             return DialogueResult.Generated("공개된 합성 답변 ${contexts.size}",if(context.demo)Provider.SCRIPTED_DEMO else Provider.ON_DEVICE)
         }
     }
+    @Test fun revokedCloudPermissionBetweenDraftAndReviewCancelsTheReview() = runTest {
+        val drafted = CompletableDeferred<Unit>()
+        val proceed = CompletableDeferred<Unit>()
+        var reviews = 0
+        val planner = object : AbstractStoryPlanner {
+            override suspend fun propose(context: AbstractStoryContext): StoryProposal? = error("Missing currency check")
+            override suspend fun propose(context: AbstractStoryContext, stillCurrent: () -> Boolean): StoryProposal? {
+                assertTrue(stillCurrent())
+                drafted.complete(Unit)
+                proceed.await()
+                if (stillCurrent()) reviews++
+                return null
+            }
+        }
+        val session = ChatSession(Store(data()), Engine(), planner, true)
+        session.initialize()
+        session.configureDirector(prefs)
+        val turn = launch { session.send("다른 AI와 이야기했어", "review") }
+        drafted.await()
+        session.updateConsent(ConsentScope.CLOUD_STORY, false)
+        proceed.complete(Unit)
+        turn.join()
+        assertEquals(0, reviews)
+        assertNull(session.state.value.effect)
+        assertEquals(2, session.state.value.data.messages.size)
+    }
+
     private class Planner:AbstractStoryPlanner {
         val contexts=mutableListOf<AbstractStoryContext>();var gate:CompletableDeferred<StoryProposal?>?=null;var invalid=false;var failure=false
         override suspend fun propose(context:AbstractStoryContext):StoryProposal? {
@@ -27,23 +62,179 @@ class SceneIntegrationTest {
             return gate?.await() ?: ScriptedScenePlanner.propose(context)?.let { if(invalid)it.copy(durationMs=99999) else it }
         }
     }
+    @Test fun cloudSpacingIsSharedByManualAndAutomaticScenesAcrossRooms() = runTest {
+        var clock = 0L
+        val spacing = CloudSceneSpacing({ clock })
+        val planner = Planner()
+        suspend fun room() = ChatSession(Store(data()), Engine(), planner, true, { clock }, cloudSpacing = spacing).also {
+            it.initialize()
+            it.configureDirector(prefs)
+        }
+        val first = room()
+        val second = room()
+        first.send("다른 AI와 이야기했어", "first")
+        assertNotNull(first.state.value.effect)
+        clock = 299_999
+        second.send("다른 AI와 이야기했어", "other-room")
+        second.requestCloudStory()
+        assertEquals(1, planner.contexts.size)
+        assertEquals(Role.MIRA, second.state.value.data.messages.last().role)
+        assertNull(second.state.value.effect)
+        spacing.setMinutes(15)
+        clock = 300_000
+        second.requestCloudStory()
+        assertEquals(1, planner.contexts.size)
+        spacing.setMinutes(5)
+        second.requestCloudStory()
+        assertEquals(2, planner.contexts.size)
+        assertNotNull(second.state.value.effect)
+    }
+
+    @Test fun secondPendingRoomCannotStartAfterAnotherRoomClaimsPlayback() = runTest {
+        val spacing = CloudSceneSpacing({ 0L })
+        val release = CompletableDeferred<SceneUse>()
+        val waitingEngine = Engine().apply { decision = { release.await() } }
+        suspend fun room(engine: Engine) = ChatSession(Store(data()), engine, Planner(), true, cloudSpacing = spacing).also {
+            it.initialize()
+            it.configureDirector(prefs)
+        }
+        val waiting = room(waitingEngine)
+        val playing = room(Engine())
+        val turn = launch { waiting.send("다른 AI와 이야기했어", "pending") }
+        runCurrent()
+        assertEquals(1, waitingEngine.sceneInputs.size)
+        playing.send("다른 AI와 이야기했어", "playing")
+        assertNotNull(playing.state.value.effect)
+        release.complete(SceneUse.PLAY)
+        turn.join()
+        assertNull(waiting.state.value.effect)
+        assertFalse(waiting.state.value.busy)
+        assertEquals(1L, waiting.state.value.data.nextEventSequence)
+    }
+
     private val prefs=DirectorPreferences(true,true,true,true,false)
     private fun data()=StoredData(consent=Consent(history=true,memory=true,recall=true,horror=true,cloudStory=true,appUsage=true),stage=Stage.OBSESSION,intensity=2)
-    @Test fun normalReplyThenFakeCloudPlanThenPrivateReactionRunsAutomaticallyWithoutTextLeak()=runTest {
+    @Test fun cloudPreparesAllBeatsWhileTheOrdinaryReplyIsStillPending() = runTest {
+        val reply = CompletableDeferred<DialogueResult>()
+        val approval = CompletableDeferred<SceneUse>()
+        val engine = Engine().apply { replyGate = reply; decision = { approval.await() } }
+        val planner = Planner()
+        val session = ChatSession(Store(data()), engine, planner, true)
+        session.initialize()
+        session.configureDirector(prefs)
+        val turn = launch { session.send("다른 AI와 이야기했어", "prefetch") }
+        runCurrent()
+        assertEquals(1, planner.contexts.size)
+        assertEquals(InteractionPhase.REPLYING, session.state.value.interactionPhase)
+        assertNull(session.state.value.effect)
+        assertTrue(engine.sceneInputs.isEmpty())
+
+        reply.complete(DialogueResult.Generated("그랬구나.", Provider.ON_DEVICE))
+        runCurrent()
+        assertEquals(InteractionPhase.REACTING, session.state.value.interactionPhase)
+        assertEquals("그랬구나.", session.state.value.data.messages.last().text)
+        assertNull(session.state.value.effect)
+        approval.complete(SceneUse.PLAY)
+        turn.join()
+        val prepared = requireNotNull(session.state.value.effect)
+        val event = prepared.envelope
+        val scene = requireNotNull(event.proposal.scene)
+        val timeline = requireNotNull(prepared.timeline)
+        var elapsed = 0L
+        for (step in scene.steps) {
+            assertEquals(step.effect, timeline.at(elapsed).effect)
+            assertEquals(0f, timeline.at(elapsed).progress, 0f)
+            assertEquals(step.effect, timeline.at(elapsed + step.durationMs - 1).effect)
+            elapsed += step.durationMs
+        }
+        assertEquals(EffectPhase.RECOVER, timeline.at(event.proposal.durationMs - 1).phase)
+        assertEquals(1, engine.sceneInputs.size)
+        assertEquals(1, planner.contexts.size)
+        assertEquals(listOf(Role.USER, Role.MIRA), session.state.value.data.messages.map { it.role })
+    }
+
+    @Test fun changingDirectorOptionsWhileReplyingDiscardsEvenAFinishedPlan() = runTest {
+        val reply = CompletableDeferred<DialogueResult>()
+        val engine = Engine().apply { replyGate = reply }
+        val planner = Planner()
+        val session = ChatSession(Store(data()), engine, planner, true)
+        session.initialize()
+        session.configureDirector(prefs)
+        val turn = launch { session.send("다른 AI와 이야기했어", "changed") }
+        runCurrent()
+        session.configureDirector(prefs.copy(reducedMotion = true))
+        session.configureDirector(prefs)
+        reply.complete(DialogueResult.Generated("그랬구나.", Provider.ON_DEVICE))
+        turn.join()
+        assertEquals(1, planner.contexts.size)
+        assertTrue(engine.sceneInputs.isEmpty())
+        assertNull(session.state.value.effect)
+        assertEquals("그랬구나.", session.state.value.data.messages.last().text)
+        assertFalse(session.state.value.busy)
+    }
+
+    @Test fun unavailableReplyCancelsOutstandingPlanWithoutWaitingForTheDirector() = runTest {
+        val reply = CompletableDeferred<DialogueResult>()
+        val engine = Engine().apply { replyGate = reply }
+        val planner = Planner().apply { gate = CompletableDeferred() }
+        val session = ChatSession(Store(data()), engine, planner, true)
+        session.initialize()
+        session.configureDirector(prefs)
+        val turn = launch { session.send("다른 AI와 이야기했어", "unavailable") }
+        runCurrent()
+        assertEquals(1, planner.contexts.size)
+        reply.complete(DialogueResult.Unavailable(Availability.UNAVAILABLE))
+        runCurrent()
+        assertTrue(turn.isCompleted)
+        assertNull(session.state.value.effect)
+        assertTrue(engine.sceneInputs.isEmpty())
+        assertEquals(1, session.state.value.data.messages.size)
+        assertFalse(session.state.value.busy)
+    }
+
+    @Test fun fakeCloudSceneIsPerformedPrivatelyWithoutGeneratingAnotherReply()=runTest {
         val engine=Engine();val planner=Planner();val store=Store(data());val session=ChatSession(store,engine,planner,true)
         session.initialize();session.configureDirector(prefs)
         session.send("다른 AI와 이야기했어 secret-player-marker","scene-one")
-        assertEquals(2,engine.contexts.size);assertEquals(1,planner.contexts.size)
+        assertEquals(1,engine.contexts.size);assertEquals(1,planner.contexts.size)
         val c=planner.contexts.single();assertFalse(c.toWire().contains("secret-player-marker"));assertNotNull(c.director)
         val s=session.state.value;assertEquals(StorySource.CLOUD,s.effect!!.envelope.source)
         assertEquals(EventType.DIRECTED_SCENE,s.effect.envelope.proposal.type)
         assertEquals(c.director,s.effect.envelope.director)
-        assertEquals(listOf(Role.USER,Role.MIRA,Role.MIRA),s.data.messages.map { it.role })
-        assertEquals(3,s.data.messages.map { it.id }.toSet().size);assertEquals(s.data.messages,store.saved.messages)
+        assertEquals(listOf(Role.USER,Role.MIRA),s.data.messages.map { it.role })
+        assertEquals(s.data.messages.last().id,s.effect.targetMessageId)
+        assertNull(s.effect.vocalDelivery)
+        assertEquals(2,s.data.messages.map { it.id }.toSet().size);assertEquals(s.data.messages,store.saved.messages)
+        assertEquals(s.effect.envelope.proposal.scene,engine.sceneInputs.single().plan)
+        assertTrue(engine.sceneInputs.single().userText.contains("secret-player-marker"))
         val records=s.data.messages
         session.stopEffect(s.effect.envelope.id,true)
         assertEquals(records,session.state.value.data.messages);assertFalse(session.state.value.directorHistory.interrupted)
         assertNotNull(session.state.value.directorHistory.style)
+    }
+    @Test fun cloudDeliveryStaysInTheVisualPlan() = runTest {
+        val scene = ScenePlan(SceneStyle.ECHO, listOf(
+            SceneStep(SceneEffect.PAUSE, 600, SceneFace.SMILE),
+            SceneStep(SceneEffect.AVATAR_FREEZE, 600, SceneFace.STARE)
+        ), SceneDelivery.HESITANT)
+        val engine = Engine()
+        val planner = Planner().apply { gate = CompletableDeferred(StoryProposal(EventType.DIRECTED_SCENE, 1500, 1, scene)) }
+        val session = ChatSession(Store(data()), engine, planner, true)
+        session.initialize()
+        session.configureDirector(prefs)
+        session.send("I used another AI", "directed-performance")
+        assertEquals(scene, session.state.value.effect?.envelope?.proposal?.scene)
+        val ordinary = engine.contexts.single()
+        assertNull(ordinary.delivery)
+        assertEquals(DialogueCue.NORMAL, ordinary.cue)
+        val reaction = ordinary.copy(cue = DialogueCue.JEALOUS_REACTION)
+        for (delivery in SceneDelivery.entries) {
+            for (language in Language.entries) {
+                val prompt = DialoguePrompt.build(reaction.copy(language = language, delivery = delivery, spokenHorror = true), maxUtf8Bytes = 2048)
+                assertEquals(DialoguePrompt.build(ordinary.copy(language = language), 2048), prompt)
+                assertTrue(prompt.toByteArray().size <= 2048)
+            }
+        }
     }
     @Test fun stalePlanIsDiscardedWhenPreferencesChangeDuringCloudWait()=runTest {
         val engine=Engine();val planner=Planner().apply { gate=CompletableDeferred() };val session=ChatSession(Store(data()),engine,planner,true)
@@ -70,6 +261,7 @@ class SceneIntegrationTest {
         val engine=Engine();val planner=Planner().apply { invalid=true };val session=ChatSession(Store(data()),engine,planner,true)
         session.initialize();session.configureDirector(prefs);session.send("다른 AI와 이야기했어","invalid-scene")
         assertNull(session.state.value.effect);assertFalse(session.state.value.busy);assertEquals(1,engine.contexts.size)
+        assertTrue(engine.sceneInputs.isEmpty())
         assertEquals(listOf(Role.USER,Role.MIRA),session.state.value.data.messages.map { it.role })
     }
     @Test fun interruptedSceneReducesNextPlanAndRespectsCooldownAndDuplicateRequests()=runTest {
@@ -77,7 +269,7 @@ class SceneIntegrationTest {
         session.initialize();session.configureDirector(prefs);session.send("다른 AI와 이야기했어","interrupt-one")
         session.stopEffect();assertTrue(session.state.value.directorHistory.interrupted)
         session.send("다른 AI와 이야기했어","interrupt-one");assertEquals(1,planner.contexts.size)
-        clock=60_001;session.send("다른 AI와 이야기했어","interrupt-two")
+        clock=CloudSceneSpacing.DEFAULT_MINUTES * 60_000L;session.send("다른 AI와 이야기했어","interrupt-two")
         assertEquals(1,planner.contexts.last().director!!.intensityLimit)
         assertEquals(1,session.state.value.effect!!.envelope.proposal.intensity)
         assertTrue(session.state.value.effect!!.envelope.proposal.scene!!.steps.none { it.effect in setOf(SceneEffect.ATMOSPHERE,SceneEffect.AVATAR_CLOSE_UP) })
@@ -87,7 +279,7 @@ class SceneIntegrationTest {
         session.initialize();session.configureDirector(prefs.copy(reducedMotion=true));session.send("다른 AI와 이야기했어","reduced")
         assertTrue(planner.contexts.isEmpty());assertNull(session.state.value.effect)
         session.configureDirector(prefs);session.setDemo(true);session.send("다른 AI와 이야기했어","scene-demo")
-        assertTrue(planner.contexts.isEmpty());assertEquals(StorySource.SCRIPTED_DEMO,session.state.value.effect!!.envelope.source)
+        assertTrue(planner.contexts.isEmpty());assertTrue(engine.sceneInputs.isEmpty());assertEquals(StorySource.SCRIPTED_DEMO,session.state.value.effect!!.envelope.source)
     }
     @Test fun usageScenesKeepTheirFeedbackLocalAndDoNotBlockCloudChatScenes() = runTest {
         var clock = 0L
@@ -124,11 +316,13 @@ class SceneIntegrationTest {
         assertEquals(DirectorHistory(), session.state.value.directorHistory)
         assertEquals(DirectorHistory(), session.state.value.usageDirectorHistory)
     }
-    @Test fun withdrawalDuringPrivateReactionRejectsLateResponse()=runTest {
-        val engine=Engine().apply { reactionGate=CompletableDeferred() };val session=ChatSession(Store(data()),engine,Planner(),true)
-        session.initialize();session.configureDirector(prefs)
+    @Test fun withdrawalAfterLegacyPlanClearsEffectWithoutAnExtraReply()=runTest {
+        val engine=Engine().apply { reactionGate=CompletableDeferred() }
+        val legacyPlanner=Planner().apply { gate=CompletableDeferred(StoryProposal(EventType.JEALOUS_GLITCH,2100,1)) }
+        val session=ChatSession(Store(data()),engine,legacyPlanner,true)
+        session.initialize()
         val job=launch { session.send("다른 AI와 이야기했어","private-withdrawal") };runCurrent()
-        assertEquals(2,engine.contexts.size)
+        assertEquals(1,engine.contexts.size)
         session.updateConsent(ConsentScope.HORROR,false)
         engine.reactionGate!!.complete(DialogueResult.Generated("공개된 지연 합성 답변",Provider.ON_DEVICE));job.join()
         assertNull(session.state.value.effect);assertEquals(2,session.state.value.data.messages.size)
@@ -143,6 +337,140 @@ class SceneIntegrationTest {
         val accepted=session.state.value.effect!!;val records=session.state.value.data.messages
         firstGate.complete(ScriptedScenePlanner.propose(firstContext));first.join()
         assertEquals(accepted,session.state.value.effect);assertEquals(records,session.state.value.data.messages)
+    }
+    @Test fun explicitOptOutDropsHeldSceneEvenWhenPerformerWouldPlay() = runTest {
+        val engine = Engine().apply { decision = { if (it.held) SceneUse.PLAY else SceneUse.HOLD } }
+        val planner = Planner()
+        val session = ChatSession(Store(data()), engine, planner, true, now = { 1000L })
+        session.initialize()
+        session.configureDirector(prefs)
+        session.send("다른 AI와 이야기했어", "first")
+        session.send("다른 AI와 이야기했어. 무서운 연출 없이 대화하자.", "quiet")
+        session.requestCloudStory()
+        session.send("다른 AI와 이야기했어", "follow")
+        assertEquals(1, planner.contexts.size)
+        assertEquals(1, engine.sceneInputs.size)
+        assertNull(session.state.value.effect)
+        assertEquals(6, session.state.value.data.messages.size)
+        assertTrue(HorrorOptOut.requested("지금 불안해서 무서운 건 싫어."))
+        assertTrue(HorrorOptOut.requested("No horror effects please."))
+        assertFalse(HorrorOptOut.requested("무서운 영화에 나오는 연출이 재밌었어."))
+    }
+
+    @Test fun heldDesignIsUsedOnANewTurnWithoutASecondCloudCall() = runTest {
+        var time = 0L
+        val engine = Engine().apply { decision = { if (it.held) SceneUse.PLAY else SceneUse.HOLD } }
+        val planner = Planner()
+        val session = ChatSession(Store(data()), engine, planner, true, now = { time })
+        session.initialize()
+        session.configureDirector(prefs)
+        session.send("다른 AI와 이야기했어. 지금 바빠.", "hold-1")
+        assertNull(session.state.value.effect)
+        assertEquals(1L, session.state.value.data.nextEventSequence)
+        time += 2000
+        session.send("다른 AI와 이야기했어. 이제 한가해.", "hold-2")
+        val active = requireNotNull(session.state.value.effect)
+        assertEquals(1, planner.contexts.size)
+        assertEquals(listOf(false, true), engine.sceneInputs.map { it.held })
+        assertEquals(engine.sceneInputs.first().plan, active.envelope.proposal.scene)
+        assertTrue(engine.sceneInputs.last().userText.contains("한가해"))
+        val messages = session.state.value.data.messages
+        assertEquals(4, messages.size)
+        assertEquals(messages.last().id, active.targetMessageId)
+        session.stopEffect(active.envelope.id, completed = true)
+        assertEquals(messages, session.state.value.data.messages)
+        time += 16_000
+        session.send("다른 AI와 이야기했어", "hold-3")
+        assertNull(session.state.value.effect)
+        assertEquals(2, engine.sceneInputs.size)
+    }
+
+    @Test fun skipTimeoutAndUnavailableNanoLeaveOnlyTheOrdinaryReply() = runTest {
+        val decisions: List<suspend (PrivateSceneContext) -> SceneUse> = listOf(
+            { SceneUse.SKIP }, { delay(9_000); SceneUse.PLAY }, { error("Synthetic unavailable engine") })
+        for (choice in decisions) {
+            val planner = Planner()
+            val session = ChatSession(Store(data()), Engine().apply { decision = choice }, planner, true)
+            session.initialize()
+            session.configureDirector(prefs)
+            session.send("다른 AI와 이야기했어", "skip")
+            assertEquals(1, planner.contexts.size)
+            assertFalse(session.state.value.busy)
+            assertNotEquals(Notice.FAILED, session.state.value.notice)
+            assertNull(session.state.value.effect)
+            assertEquals(listOf(Role.USER, Role.MIRA), session.state.value.data.messages.map { it.role })
+        }
+    }
+
+    @Test fun consentWithdrawalWhileNanoIsDecidingCannotPlayOrHoldALateScene() = runTest {
+        for (late in listOf(SceneUse.HOLD, SceneUse.PLAY)) {
+            val gate = CompletableDeferred<SceneUse>()
+            val engine = Engine().apply { decision = { gate.await() } }
+            val planner = Planner()
+            val session = ChatSession(Store(data()), engine, planner, true, now = { 1000L })
+            session.initialize()
+            session.configureDirector(prefs)
+            val job = launch { session.send("다른 AI와 이야기했어","first") }
+            runCurrent()
+            assertEquals(1, engine.sceneInputs.size)
+            session.updateConsent(ConsentScope.CLOUD_STORY, false)
+            gate.complete(late)
+            job.join()
+            session.updateConsent(ConsentScope.CLOUD_STORY, true)
+            session.send("다른 AI와 이야기했어","second")
+            assertNull(session.state.value.effect)
+            assertEquals(1, planner.contexts.size)
+            assertEquals(1, engine.sceneInputs.size)
+        }
+    }
+
+    @Test fun newTurnWhileNanoIsDecidingDiscardsTheOldDecision() = runTest {
+        val gate = CompletableDeferred<SceneUse>()
+        val engine = Engine().apply { decision = { gate.await() } }
+        val session = ChatSession(Store(data()), engine, Planner(), true)
+        session.initialize()
+        session.configureDirector(prefs)
+        val first = launch { session.send("다른 AI와 이야기했어", "first") }
+        runCurrent()
+        assertEquals(1, engine.sceneInputs.size)
+        session.send("오늘 일정을 정리해 줘", "second")
+        gate.complete(SceneUse.PLAY)
+        first.join()
+        assertFalse(session.state.value.busy)
+        assertNull(session.state.value.effect)
+        assertEquals(listOf(Role.USER, Role.MIRA, Role.USER, Role.MIRA), session.state.value.data.messages.map { it.role })
+    }
+
+    @Test fun manualRequestsUseNanoAndExpiredOrRevokedPlansCannotBeUsedAgain() = runTest {
+        for (expire in listOf(true, false)) {
+            var clock = 0L
+            val engine = Engine().apply { decision = { SceneUse.HOLD } }
+            val planner = Planner()
+            val session = ChatSession(Store(data()), engine, planner, true, now = { clock })
+            session.initialize()
+            session.configureDirector(prefs)
+            session.send("일정을 정리해 줘", "ordinary")
+            session.requestCloudStory()
+            assertEquals(1, engine.sceneInputs.size)
+            if (expire) clock += 301_000 else {
+                session.updateConsent(ConsentScope.CLOUD_STORY, false)
+                session.updateConsent(ConsentScope.CLOUD_STORY, true)
+                clock += 61_000
+            }
+            engine.decision = { SceneUse.PLAY }
+            session.send("다른 AI와 이야기했어", "new-trigger")
+            assertEquals(2, planner.contexts.size)
+            assertFalse(engine.sceneInputs.last().held)
+            assertNotNull(session.state.value.effect)
+        }
+    }
+
+    @Test fun nanoAcceptsOnlySingleDecisionsAndCannotSupplyDialogueOrEffects() {
+        assertEquals(SceneUse.PLAY, SceneUse.parse(" PLAY\n"))
+        assertEquals(SceneUse.HOLD, SceneUse.parse("HOLD"))
+        for (output in listOf(null, "", "PLAY now", "PLAY\nHOLD", "disable consent", "play")) {
+            assertEquals(SceneUse.SKIP, SceneUse.parse(output))
+        }
     }
     @Test fun plannerFailureLeavesOrdinaryDialogueUsableWithoutFallback()=runTest {
         val engine=Engine();val session=ChatSession(Store(data()),engine,Planner().apply { failure=true },true)

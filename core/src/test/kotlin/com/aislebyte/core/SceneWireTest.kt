@@ -5,6 +5,26 @@ import org.junit.Test
 
 class SceneWireTest {
     private val json="""{"type":"DIRECTED_SCENE","durationMs":1700,"intensity":2,"style":"ECHO","step1":"TEXT_GLITCH","step1Ms":400,"step2":"ATMOSPHERE","step2Ms":600,"step3":"AVATAR_FREEZE","step3Ms":400,"step4":"NONE","step4Ms":0}"""
+    @Test fun storyboardDecodesEveryTrackAndRejectsUnusableOrOverBudgetCues() {
+        val choreography = json.dropLast(1) + ""","motif":"XOOOXOOXOOOOXOOOOXOOXOOOX","delivery":"BRIGHT","face1":"SMILE","screen1":"OFF","face2":"STARE","screen2":"OFF","face3":"ORIGINAL","screen3":"OFF","face4":"NONE","screen4":"OFF"}"""
+        val plan = StrictStoryParser.parse(choreography)!!.scene!!
+        assertEquals(SceneDelivery.BRIGHT, plan.delivery)
+        assertEquals(listOf(SceneFace.SMILE, SceneFace.STARE, SceneFace.ORIGINAL), plan.steps.map { it.face })
+        for (bad in listOf(
+            choreography.replace(plan.motif!!, "XXXXX"), choreography.replace(plan.motif, "O".repeat(25)),
+            choreography.replace("BRIGHT", "RUN_CODE"), choreography.replace("STARE", "UNLISTED"),
+            choreography.replace("\"face4\":\"NONE\"", "\"face4\":\"STARE\""),
+            choreography.replace("\"screen1\":\"OFF\"", "\"screen1\":\"ON\""),
+            choreography.replace("\"screen2\":\"OFF\"", "\"screen2\":\"ON\"")
+        )) assertNull(StrictStoryParser.parse(bad))
+        val overlay = plan.copy(steps = plan.steps.map {
+            if (it.effect == SceneEffect.ATMOSPHERE) it.copy(effect = SceneEffect.PAUSE, backdrop = true) else it
+        })
+        val prefs = DirectorPreferences(enabled = true, atmosphere = true, reducedMotion = false)
+        assertTrue(SceneRules.valid(overlay, 1700, 2, SceneRules.context(prefs, 2, EventTrigger.CHAT)))
+        assertFalse(SceneRules.valid(overlay, 1700, 1))
+        assertFalse(SceneRules.valid(overlay, 1700, 2, SceneRules.context(prefs.copy(atmosphere = false), 2, EventTrigger.CHAT)))
+    }
     @Test fun parsesTypedFlatSceneAndPreservesLegacyContract() {
         val p=StrictStoryParser.parse(json)!!
         assertEquals(EventType.DIRECTED_SCENE,p.type);assertEquals(SceneStyle.ECHO,p.scene!!.style)

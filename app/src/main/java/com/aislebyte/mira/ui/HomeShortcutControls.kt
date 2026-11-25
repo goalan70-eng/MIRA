@@ -42,8 +42,8 @@ internal fun HomeShortcutControls(state:HomeShortcutState,hasAvatar:Boolean,ko:B
         Text(t("홈 화면 아이콘 공포 연출","Home icon horror effects"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
         Switch(state.allowed,null,enabled=canToggle)
     }
-    Text(t("이번 실행에서만 허용해요. 3단계·공포 허용·강도 1 이상에서 검증된 장면과 함께 변해요. 모션 감소 중에는 쉬어요. 원본 이미지는 유지됩니다.",
-        "Permission lasts for this session. Validated scenes may change the icon in stage 3 with horror allowed and intensity above Off. Reduced motion pauses effects. The original portrait is preserved."),
+    Text(t("이번 실행에서만 허용해요. 글리치 모드에서 검증된 장면과 함께 변해요. 모션 감소 중에는 쉬어요. 원본 이미지는 유지됩니다.",
+        "Permission lasts for this session. Validated scenes may change the icon in Glitch mode. Reduced motion pauses effects. The original portrait is preserved."),
         style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
     Text(t("약 30초 후 복구를 요청해요. 앱을 다시 열거나 연출을 끄면 복구해요. 홈 화면 반영 시점은 기기에 따라 달라요.",
         "Recovery is requested after about 30 seconds, on reopening MIRA, or when effects are turned off. Home-screen refresh timing varies by device."),

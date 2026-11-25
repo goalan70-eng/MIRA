@@ -42,14 +42,14 @@ class HorrorVarietyPresentationTest {
                         Spacer(Modifier.height(24.dp))
                         Text(HorrorVisualPolicy.render("네 이야기를 듣고 있어. 👩‍🚀",frame),color=MiraPalette.Text)
                     }
-                    HorrorAtmosphere(frame,true,Modifier.matchParentSize())
+                    HorrorAtmosphere(frame,Modifier.matchParentSize())
                 }
                 TextButton(onClick={frame=HorrorVisualFrame()},modifier=Modifier.testTag("fixture_recover")) { Text("즉시 복구 / Recover now") }
             }
         } }
         for ((style,artifact) in listOf(HorrorTextStyle.FRACTURE to ScreenArtifact.FRACTURE_BANDS,
             HorrorTextStyle.ECHO to ScreenArtifact.AFTERIMAGE,HorrorTextStyle.SIGNAL_LOSS to ScreenArtifact.SCANLINES)) {
-            compose.runOnIdle { frame=HorrorVisualFrame(style,EffectPhase.DISTORT,artifact,"아직 여기 있어.") }
+            compose.runOnIdle { frame=HorrorVisualFrame(style,EffectPhase.DISTORT,artifact) }
             compose.onNodeWithTag("horror_atmosphere").assertIsDisplayed()
             compose.waitForIdle()
             if (InstrumentationRegistry.getArguments().getString("captureHorrorStyles")=="true") {
@@ -64,7 +64,7 @@ class HorrorVarietyPresentationTest {
         assertEquals(3,exits)
     }
     @Test fun normalFrameHasNoOverlayOrFictionalCaption() {
-        compose.setContent { MiraTheme(AppearanceSettings()) { Box(Modifier.fillMaxSize()) { HorrorAtmosphere(HorrorVisualFrame(),true) } } }
+        compose.setContent { MiraTheme(AppearanceSettings()) { Box(Modifier.fillMaxSize()) { HorrorAtmosphere(HorrorVisualFrame()) } } }
         compose.onNodeWithTag("horror_atmosphere").assertDoesNotExist()
         compose.onNodeWithText("허구의 잔향").assertDoesNotExist()
     }

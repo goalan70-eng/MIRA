@@ -56,36 +56,38 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
                 val stored = readBounded(expressionsFile, MAX_PACK_BYTES + KeystoreCipher.OVERHEAD)
                 val legacy = stored.size >= 4 && stored[0] == 0.toByte()
                 val bytes = if (legacy) stored else cipher.decrypt(stored, expressionsFile.baseFile.name)
-                val images = readExpressions(bytes, reference)
-                if (legacy) writeProtected(expressionsFile, bytes)
-                images
+                DataInputStream(bytes.inputStream()).use { input ->
+                    require(input.readInt() == 1)
+                    val digest = ByteArray(32).also(input::readFully)
+                    if (!digest.contentEquals(digestOf(reference))) return@use emptyMap()
+                    val storedCount = input.readInt()
+                    val images = readExpressions(input, storedCount)
+                    if (legacy || images.size != storedCount) {
+                        if (images.isEmpty()) expressionsFile.delete() else writeExpressions(reference, images)
+                    }
+                    images
+                }
             }.getOrDefault(emptyMap())
         } }
 
-    private fun readExpressions(bytes: ByteArray, reference: AvatarImage): Map<AvatarExpression, AvatarImage> {
-        require(bytes.size <= MAX_PACK_BYTES)
-        return DataInputStream(bytes.inputStream()).use { input ->
-            require(input.readInt() == 1)
-            val digest = ByteArray(32).also(input::readFully)
-            if (!digest.contentEquals(digestOf(reference))) return@use emptyMap()
-            val count = input.readInt()
-            require(count in 1..AvatarExpression.entries.size + 1)
-            buildMap {
-                repeat(count) {
-                    val name = input.readUTF()
-                    val size = input.readInt()
-                    require(size in 1..AvatarImage.MAX_BYTES && size <= input.available())
-                    val png = ByteArray(size).also(input::readFully)
-                    // Older packs could contain a listening image or a neutral copy of the original.
-                    if (name != "LISTENING") {
-                        val expression = AvatarExpression.valueOf(name)
-                        require(expression !in this)
-                        if (expression != AvatarExpression.NEUTRAL || !png.contentEquals(reference.png)) {
-                            put(expression, AvatarImage(png).also { validate(it) })
-                        }
-                    }
+    private fun readExpressions(input: DataInputStream, count: Int): Map<AvatarExpression, AvatarImage> {
+        require(count in 1..MAX_STORED_ENTRIES)
+        return buildMap {
+            repeat(count) {
+                val name = input.readUTF()
+                val size = input.readInt()
+                require(size in 1..AvatarImage.MAX_BYTES && size <= input.available())
+                if (name in retiredExpressions) {
+                    require(input.skipBytes(size) == size)
+                } else {
+                    val expression = AvatarExpression.valueOf(name)
+                    require(expression !in this)
+                    val image = AvatarImage(ByteArray(size).also(input::readFully))
+                    validate(image)
+                    put(expression, image)
                 }
             }
+            require(input.available() == 0)
         }
     }
 
@@ -93,19 +95,23 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
         mutex.withLock { withContext(Dispatchers.IO) {
             require(images.isNotEmpty())
             images.values.forEach { validate(it) }
-            val bytes = ByteArrayOutputStream()
-            DataOutputStream(bytes).use { data ->
-                data.writeInt(1)
-                data.write(digestOf(reference))
-                data.writeInt(images.size)
-                for ((expression, image) in images) {
-                    data.writeUTF(expression.name)
-                    data.writeInt(image.png.size)
-                    data.write(image.png)
-                }
-            }
-            writeProtected(expressionsFile, bytes.toByteArray())
+            writeExpressions(reference, images)
         } }
+
+    private fun writeExpressions(reference: AvatarImage, images: Map<AvatarExpression, AvatarImage>) {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { data ->
+            data.writeInt(1)
+            data.write(digestOf(reference))
+            data.writeInt(images.size)
+            for ((expression, image) in images) {
+                data.writeUTF(expression.name)
+                data.writeInt(image.png.size)
+                data.write(image.png)
+            }
+        }
+        writeProtected(expressionsFile, bytes.toByteArray())
+    }
 
     private fun readBounded(source: AtomicFile, maxBytes: Int): ByteArray =
         source.openRead().use { input ->
@@ -133,7 +139,10 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
         MessageDigest.getInstance("SHA-256").digest(image.png)
 
     companion object {
-        private val MAX_PACK_BYTES = (AvatarExpression.entries.size + 1) * AvatarImage.MAX_BYTES + 1024
+        // Version 1 packs may contain all five historical entries.
+        private const val MAX_STORED_ENTRIES = 5
+        private val retiredExpressions = setOf("LISTENING", "NEUTRAL", "THINKING")
+        private val MAX_PACK_BYTES = MAX_STORED_ENTRIES * AvatarImage.MAX_BYTES + 1024
         private fun ByteArray.startsWithPng(): Boolean = size >= signature.size &&
             signature.indices.all { this[it] == signature[it] }
 

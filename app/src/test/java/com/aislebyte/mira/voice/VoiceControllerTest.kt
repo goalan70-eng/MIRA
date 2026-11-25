@@ -35,6 +35,55 @@ class VoiceControllerTest {
     }
     private fun TestScope.enable(f: Fixture) { f.controller.setEnabled(true); runCurrent(); assertTrue(f.controller.state.value.enabled) }
 
+    @Test fun horrorDeliveryHoldsTheClosedMouthBetweenTheTwoOriginalSentences() = runTest {
+        val line = "잠깐만. 웃음은 그쳤는데 입꼬리가 안 내려가."
+        val f = fixture(readable = { id, text -> id == "accepted" && text == line })
+        enable(f)
+        f.controller.speak("accepted", line, SceneDelivery.HESITANT)
+        assertEquals(listOf("잠깐만."), f.output.texts)
+        val head = f.output.callbacks.single()
+        head(VoiceOutputEvent.Started)
+        head(VoiceOutputEvent.Finished)
+        assertTrue(f.controller.state.value.performancePause)
+        assertEquals(0f, f.controller.state.value.mouthOpen)
+        advanceTimeBy(849); runCurrent()
+        assertEquals(1, f.output.speaks)
+        advanceTimeBy(1); runCurrent()
+        assertEquals(listOf("잠깐만.", "웃음은 그쳤는데 입꼬리가 안 내려가."), f.output.texts)
+        assertFalse(f.controller.state.value.performancePause)
+        head(VoiceOutputEvent.Failed)
+        val tail = f.output.callbacks.last()
+        tail(VoiceOutputEvent.Started)
+        assertEquals("accepted", f.controller.state.value.speakingMessageId)
+        tail(VoiceOutputEvent.Finished)
+        assertEquals(VoicePhase.IDLE, f.controller.state.value.phase)
+    }
+
+    @Test fun withdrawingOrStoppingDuringSilenceDiscardsTheSecondSentence() = runTest {
+        for (withdraw in listOf(false, true)) {
+            var allowed = true
+            val f = fixture(readable = { _, _ -> allowed })
+            enable(f)
+            f.controller.speak("id", "One moment. My smile stayed.", SceneDelivery.BRIGHT)
+            f.output.callbacks.single()(VoiceOutputEvent.Finished)
+            if (withdraw) allowed = false else f.controller.stop()
+            advanceTimeBy(500); runCurrent()
+            assertEquals(listOf("One moment."), f.output.texts)
+            assertFalse(f.controller.state.value.performancePause)
+            assertEquals(VoicePhase.IDLE, f.controller.state.value.phase)
+        }
+    }
+
+    @Test fun ordinaryAndSingleSentenceReadsRemainContinuous() = runTest {
+        val f = fixture(); enable(f)
+        f.controller.speak("id", "One. Two.")
+        f.output.callbacks.last()(VoiceOutputEvent.Finished)
+        f.controller.speak("id", "온도는 3.5도야.", SceneDelivery.DEADPAN)
+        f.output.callbacks.last()(VoiceOutputEvent.Finished)
+        assertEquals(listOf("One. Two.", "온도는 3.5도야."), f.output.texts)
+        assertFalse(f.controller.state.value.performancePause)
+    }
+
     @Test fun defaultsOffAndDoesNotStartSpeechOrMic() = runTest {
         val f = fixture(); f.controller.listen(); f.controller.speak("reply", "합성 답변")
         assertFalse(f.controller.state.value.enabled); assertEquals(0, f.input.starts); assertEquals(0, f.output.speaks)

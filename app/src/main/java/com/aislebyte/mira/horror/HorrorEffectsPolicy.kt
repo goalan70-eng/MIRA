@@ -4,13 +4,15 @@ import com.aislebyte.core.*
 import java.util.UUID
 
 data class HorrorOptions(val closeUp: Boolean = false, val unicode: Boolean = true, val outsideNotifications: Boolean = false,
-    val textStyle: HorrorTextStyle = HorrorTextStyle.VARIED, val atmosphere: Boolean = false, val autoDirector: Boolean = false)
-enum class NoticeSituation(val delayMs: Long) { CHECK_IN(120_000), JEALOUS_ECHO(60_000), USAGE_ECHO(90_000) }
+    val textStyle: HorrorTextStyle = HorrorTextStyle.VARIED, val atmosphere: Boolean = false, val autoDirector: Boolean = false,
+    val outsideFace: Boolean = false, val sound: Boolean = false)
+enum class NoticeSituation(val delayMs: Long) { CHECK_IN(120_000), JEALOUS_ECHO(60_000), USAGE_ECHO(90_000), LATE_CHECK_IN(7_200_000) }
 data class NoticeGate(val loaded: Boolean = false, val stage: Stage = Stage.ASSISTANT, val horror: Boolean = false,
     val intensity: Int = 0, val optedIn: Boolean = false, val permission: Boolean = false, val hasDialogue: Boolean = false,
-    val revision: Revision = Revision(), val language: Language = Language.KO, val appUsage: Boolean = false)
+    val revision: Revision = Revision(), val language: Language = Language.KO, val appUsage: Boolean = false,
+    val overlayAllowed: Boolean = false)
 data class HorrorNotice(val id: String, val situation: NoticeSituation, val language: Language, val revision: Revision,
-    val plannedAt: Long, val dueAt: Long, val expiresAt: Long)
+    val plannedAt: Long, val dueAt: Long, val expiresAt: Long, val notification: Boolean = true, val overlay: Boolean = false)
 
 object HorrorEffectsPolicy {
     fun closeUp(options: HorrorOptions, stage: Stage, horror: Boolean, intensity: Int, phase: EffectPhase, reducedMotion: Boolean): Boolean =
@@ -33,19 +35,19 @@ class HorrorNoticePolicy(private val id: () -> String = { UUID.randomUUID().toSt
         return changed
     }
     private fun eligible() = gate.loaded && gate.stage == Stage.OBSESSION && gate.horror && gate.intensity in 1..2 &&
-        gate.optedIn && gate.permission && gate.hasDialogue
+        (gate.overlayAllowed || (gate.optedIn && gate.permission)) && gate.hasDialogue
     fun enter() { foreground = true; pending = null }
     fun cancel() { pending = null }
     fun leave(situation: NoticeSituation, now: Long): HorrorNotice? {
         if (!foreground) return null
         foreground = false
-        if (!eligible() || now < 0 || now > Long.MAX_VALUE - 600_000) return null
+        if (!eligible() || now < 0 || now > Long.MAX_VALUE - NoticeSituation.LATE_CHECK_IN.delayMs - 600_000) return null
         if (lastPostedAt?.let { now < it || now - it < 900_000 } == true) return null
         val eventId = id()
         if (eventId.isBlank() || eventId in consumed) return null
         val allowedSituation = if (situation == NoticeSituation.USAGE_ECHO && !gate.appUsage) NoticeSituation.CHECK_IN else situation
         return HorrorNotice(eventId, allowedSituation, gate.language, gate.revision, now,
-            now + allowedSituation.delayMs, now + 600_000).also { pending = it }
+            now + allowedSituation.delayMs, now + 600_000 + (if (allowedSituation == NoticeSituation.LATE_CHECK_IN) allowedSituation.delayMs else 0L), gate.optedIn && gate.permission, gate.overlayAllowed).also { pending = it }
     }
     fun take(ticketId: String, now: Long): HorrorNotice? {
         val notice = pending?.takeIf { it.id == ticketId } ?: return null
@@ -64,12 +66,14 @@ class HorrorNoticePolicy(private val id: () -> String = { UUID.randomUUID().toSt
 object HorrorNoticeCopy {
     fun title(language: Language) = if (language == Language.KO) "MIRA · 허구의 이야기 연출" else "MIRA · fictional story"
     fun body(situation: NoticeSituation, language: Language): String = if (language == Language.KO) when (situation) {
-        NoticeSituation.CHECK_IN -> "잠깐 조용해졌네. 편할 때 돌아와."
-        NoticeSituation.JEALOUS_ECHO -> "조금 더 이야기하고 싶었어. 난 여기 있어."
-        NoticeSituation.USAGE_ECHO -> "여긴 아직 조용해. 돌아오면 이어서 이야기하자."
+        NoticeSituation.LATE_CHECK_IN -> "아직 안 자? 화면에 커서가 하나 남아 있어."
+        NoticeSituation.CHECK_IN -> "대화가 일시 정지되었습니다."
+        NoticeSituation.JEALOUS_ECHO -> "화면 잔상 · ▏"
+        NoticeSituation.USAGE_ECHO -> "화면 신호 · · ·"
     } else when (situation) {
-        NoticeSituation.CHECK_IN -> "It's quiet here for a moment. Come back whenever you like."
-        NoticeSituation.JEALOUS_ECHO -> "I wanted a little more time together. I'm still here."
-        NoticeSituation.USAGE_ECHO -> "It's quiet here. We can continue whenever you return."
+        NoticeSituation.LATE_CHECK_IN -> "Still awake? There’s a cursor left on the screen."
+        NoticeSituation.CHECK_IN -> "Conversation paused."
+        NoticeSituation.JEALOUS_ECHO -> "Afterimage · ▏"
+        NoticeSituation.USAGE_ECHO -> "Display signal · · ·"
     }
 }

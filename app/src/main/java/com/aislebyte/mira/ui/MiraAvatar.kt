@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.aislebyte.core.*
+import com.aislebyte.mira.avatar.AvatarExpression
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -37,6 +38,8 @@ fun MiraAvatar(
         GeneratedPortrait(image, stage, emotion, !reducedMotion && !frozen, description, stateLabel, modifier, horrorActive)
         return
     }
+    val expression = portraitExpression(stage, emotion, horrorActive)
+    val eerie = expression == AvatarExpression.HORROR_NEUTRAL
     val accent = MiraPalette.accent(stage)
     val moving = !reducedMotion && !frozen
     val opening = if (moving) LocalSpeechOpening.current.coerceIn(0f, 1f) else 0f
@@ -56,7 +59,7 @@ fun MiraAvatar(
         val unit = minOf(size.width, size.height) / 200f
         val hairTop = when (stage) { Stage.ASSISTANT -> Color(0xFF9DBFC2); Stage.COMPANION -> Color(0xFFB6ABCF); Stage.OBSESSION -> Color(0xFF857DAA) }
         val hairDark = when (stage) { Stage.ASSISTANT -> Color(0xFF3C6676); Stage.COMPANION -> Color(0xFF655B87); Stage.OBSESSION -> Color(0xFF343953) }
-        val iris = if (emotion == Emotion.JEALOUS) Color(0xFFB87593) else Color(0xFF5A7F92)
+        val iris = if (eerie) Color(0xFFB87593) else Color(0xFF5A7F92)
         withTransform({ translate((size.width - unit * 200) / 2, (size.height - unit * 200) / 2); scale(unit, unit, pivot = Offset.Zero) }) {
             drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .14f), Color.Transparent), Offset(100f, 103f), 97f), 97f, Offset(100f, 103f))
             drawCircle(accent.copy(alpha = .15f), 83f, Offset(100f, 103f), style = Stroke(.8f))
@@ -88,25 +91,23 @@ fun MiraAvatar(
                 drawOval(Color(0x14CE8290), Offset(69f, 104f), Size(21f, 11f))
                 drawOval(Color(0x14CE8290), Offset(119f, 104f), Size(20f, 11f))
                 for (eyeX in listOf(84f, 122f)) {
-                    val jealous = emotion == Emotion.JEALOUS
-                    if (blink && moving) {
+                    if (blink && moving && !eerie) {
                         val lid = Path().apply { moveTo(eyeX - 10f, 93f); quadraticTo(eyeX, 99f, eyeX + 10f, 92f) }
                         drawPath(lid, hairDark, style = Stroke(2f))
                     } else {
-                        val eye = Path().apply { moveTo(eyeX - 11f, 92f); quadraticTo(eyeX, if (jealous) 88f else 83f, eyeX + 11f, 92f); quadraticTo(eyeX + 1f, 103f, eyeX - 11f, 92f); close() }
+                        val eye = Path().apply { moveTo(eyeX - 11f, 92f); quadraticTo(eyeX, if (eerie) 88f else 83f, eyeX + 11f, 92f); quadraticTo(eyeX + 1f, 103f, eyeX - 11f, 92f); close() }
                         drawPath(eye, Color(0xFFFFFCF2))
                         drawOval(iris, Offset(eyeX - 5f, 86f), Size(10f, 15f))
                         drawOval(hairDark, Offset(eyeX - 2f, 88f), Size(4f, 10f))
-                        drawCircle(Color.White.copy(alpha = .95f), 2.2f, Offset(eyeX - 2f, 89f))
-                        val upper = Path().apply { moveTo(eyeX - 12f, 91f); quadraticTo(eyeX - 1f, if (jealous) 86f else 81f, eyeX + 11f, 91f) }
+                        drawCircle(Color.White.copy(alpha = if (eerie) .34f else .95f), 2.2f, Offset(eyeX - 2f, 89f))
+                        val upper = Path().apply { moveTo(eyeX - 12f, 91f); quadraticTo(eyeX - 1f, if (eerie) 86f else 81f, eyeX + 11f, 91f) }
                         drawPath(upper, hairDark, style = Stroke(2.1f))
                         drawLine(hairDark, Offset(eyeX - 11f, 91f), Offset(eyeX - 14f, 89f), 1.4f)
                     }
-                    val left = eyeX < 100f
-                    drawLine(hairDark.copy(alpha = .55f), Offset(eyeX - 8f, if (emotion == Emotion.JEALOUS && left) 77f else 79f), Offset(eyeX + 7f, if (emotion == Emotion.JEALOUS && !left) 77f else 79f), 1.5f)
+                    drawLine(hairDark.copy(alpha = .55f), Offset(eyeX - 8f, 79f), Offset(eyeX + 7f, 79f), 1.5f)
                 }
                 drawLine(Color(0xFFCD9D95).copy(alpha = .6f), Offset(103f, 102f), Offset(101f, 110f), .9f)
-                val mouth = Path().apply { moveTo(96f, 122f); quadraticTo(103f, if (emotion == Emotion.WARM) 129f else 125f, 110f, 121f) }
+                val mouth = Path().apply { moveTo(96f, 122f); quadraticTo(103f, if (expression == AvatarExpression.SMILE) 129f else 125f, 110f, 121f) }
                 if (opening > 0f) drawOval(Color(0xFF9F6578), Offset(97f, 121f), Size(12f, 2f + 8f * opening))
                 else drawPath(mouth, Color(0xFFB87F87), style = Stroke(1.5f))
                 val bangs = Path().apply {
@@ -125,7 +126,6 @@ fun MiraAvatar(
                 drawCircle(hairDark, 4f, Offset(102f, 173f)); drawCircle(accent, 2f, Offset(102f, 173f))
                 drawLine(accent, Offset(139f, 61f), Offset(151f, 65f), 2.4f)
                 drawLine(accent, Offset(139f, 66f), Offset(150f, 70f), 2.4f)
-                if (emotion == Emotion.THINKING) for (i in 0..2) drawCircle(accent, 1.8f, Offset(154f + i * 7f, 34f))
                 if (emotion == Emotion.LISTENING) drawArc(accent.copy(alpha = .7f), -55f, 110f, false, Offset(154f, 88f), Size(13f, 22f), style = Stroke(1.5f))
             }
         }

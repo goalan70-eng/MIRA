@@ -6,6 +6,10 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import com.aislebyte.mira.avatar.AvatarImage
 import com.aislebyte.core.Language
 import com.aislebyte.mira.MainActivity
 import com.aislebyte.mira.MiraApplication
@@ -14,9 +18,16 @@ import com.aislebyte.mira.usage.AndroidAiUsageReader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Standard app notifications only. In-memory tickets deliberately fail closed on process restart. */
+/** In-memory tickets deliberately fail closed on process restart. */
 class AndroidHorrorNotices(private val context: Context, private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private val policy = HorrorNoticePolicy()
+    private val faceWindow = OutsideFaceWindow(context)
+    private val handler = Handler(Looper.getMainLooper())
+    private var due: Runnable? = null
+    private var portrait: AvatarImage? = null
+    private var expression: AvatarImage? = null
+    internal val overlayVisible get() = faceWindow.visible
+    fun canOverlay() = Settings.canDrawOverlays(context)
     private val usageReader by lazy { AndroidAiUsageReader(context) }
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -29,23 +40,33 @@ class AndroidHorrorNotices(private val context: Context, private val clock: () -
 
     fun sync(gate: NoticeGate) { if (policy.sync(gate)) cancelNative() }
     fun enter() { policy.enter(); cancelNative() }
-    fun leave(situation: NoticeSituation): Boolean {
+    fun leave(situation: NoticeSituation, base: AvatarImage? = null, horrorFace: AvatarImage? = null): Boolean {
         val notice = policy.leave(situation, clock()) ?: return false
         return try {
-            alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, notice.dueAt, alarmIntent(notice.id))
+            val alarmType = if (notice.notification) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME
+            alarms.set(alarmType, notice.dueAt, alarmIntent(notice.id))
+            if (notice.overlay) {
+                portrait = base
+                expression = horrorFace
+                due = Runnable { deliver(notice.id) }.also { handler.postDelayed(it, (notice.dueAt - clock()).coerceAtLeast(0)) }
+            }
             failure.value = false; true
         } catch (_: Exception) { policy.cancel(); failure.value = true; false }
     }
     fun deliver(id: String): Boolean {
-        if (!canPost()) { policy.cancel(); cancelNative(); return false }
         val pending = policy.pending?.takeIf { it.id == id } ?: return false
         if (pending.situation == NoticeSituation.USAGE_ECHO && !usageReader.hasAccess()) {
             policy.cancel()
             cancelNative()
             return false
         }
-        val notice = policy.take(id, clock()) ?: return false
+        val notice = policy.take(id, clock()) ?: run {
+            if (policy.pending == null) cancelNative()
+            return false
+        }
         return try {
+            val shown = notice.overlay && canOverlay() && faceWindow.show(portrait, expression)
+            if (!notice.notification || !canPost()) return shown
             val korean = notice.language == Language.KO
             val channelName = if (korean) "MIRA 이야기 연출" else "MIRA story effects"
             manager.createNotificationChannel(NotificationChannel(CHANNEL, channelName, NotificationManager.IMPORTANCE_HIGH).apply {
@@ -60,18 +81,29 @@ class AndroidHorrorNotices(private val context: Context, private val clock: () -
                 .setSmallIcon(R.drawable.ic_mira).setContentTitle(HorrorNoticeCopy.title(notice.language))
                 .setContentText(HorrorNoticeCopy.body(notice.situation, notice.language))
                 .setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setLocalOnly(true).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(60_000)
+                .setNumber(1).setLocalOnly(true).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(60_000)
                 .setContentIntent(open).build())
-            alarms.cancel(alarmIntent(id))
             failure.value = false; true
         } catch (_: Exception) { failure.value = true; false }
+        finally {
+            clearScheduledFace()
+            alarms.cancel(alarmIntent(id))
+        }
     }
     private fun alarmIntent(id: String) = PendingIntent.getBroadcast(context, 4301,
         Intent(context, HorrorNoticeReceiver::class.java).setAction(ACTION).putExtra("event_id", id),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun cancelNative() {
+        clearScheduledFace()
+        faceWindow.hide()
         try { alarms.cancel(alarmIntent("")); manager.cancel(NOTIFICATION_ID) }
         catch (_: Exception) { failure.value = true }
+    }
+    private fun clearScheduledFace() {
+        due?.let(handler::removeCallbacks)
+        due = null
+        portrait = null
+        expression = null
     }
     companion object {
         const val CHANNEL = "mira_fictional_story"

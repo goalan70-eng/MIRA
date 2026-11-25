@@ -25,10 +25,10 @@ class HorrorEffectsPolicyTest {
         for (situation in NoticeSituation.entries) {
             val n=policy().leave(situation,1000)!!
             assertEquals(situation,n.situation);assertEquals(1000+situation.delayMs,n.dueAt)
-            assertTrue(n.expiresAt>n.dueAt && n.expiresAt<=601_000)
+            assertTrue(n.expiresAt>n.dueAt && n.expiresAt-n.dueAt<=600_000)
             for (lang in Language.entries) assertTrue(HorrorNoticeCopy.body(situation,lang).length in 1..140)
         }
-        assertEquals(3,NoticeSituation.entries.map { it.delayMs }.toSet().size)
+        assertEquals(NoticeSituation.entries.size,NoticeSituation.entries.map { it.delayMs }.toSet().size)
     }
     @Test fun usageConsentWithdrawalInvalidatesPendingAndFallsBackToACheckIn() {
         val policy = policy()
@@ -41,10 +41,41 @@ class HorrorEffectsPolicyTest {
         assertEquals(2000 + NoticeSituation.CHECK_IN.delayMs, next.dueAt)
     }
 
+    @Test fun lateNoticeHonorsTheTwoHourDelayAndReturningCancelsIt() {
+        val p = policy()
+        val event = requireNotNull(p.leave(NoticeSituation.LATE_CHECK_IN, 500))
+        assertEquals(7_200_500L, event.dueAt)
+        assertNull(p.take(event.id, event.dueAt - 1))
+        p.enter()
+        assertNull(p.take(event.id, event.dueAt))
+        val second = requireNotNull(p.leave(NoticeSituation.LATE_CHECK_IN, event.dueAt))
+        assertNotNull(p.take(second.id, second.dueAt))
+        assertNull(p.take(second.id, second.dueAt))
+    }
+
     @Test fun everyGateConditionIsRequired() {
         for (g in listOf(gate.copy(loaded=false),gate.copy(stage=Stage.COMPANION),gate.copy(horror=false),gate.copy(intensity=0),
             gate.copy(optedIn=false),gate.copy(permission=false),gate.copy(hasDialogue=false))) {
             assertNull(HorrorNoticePolicy().apply { sync(g) }.leave(NoticeSituation.CHECK_IN,1000))
+        }
+    }
+    @Test fun overlayOnlyHasIndependentPermissionAndSharesConsentRevisionAndCooldown() {
+        val overlay = gate.copy(optedIn = false, permission = false, overlayAllowed = true)
+        val p = HorrorNoticePolicy()
+        p.sync(overlay)
+        val ticket = p.leave(NoticeSituation.CHECK_IN, 0)!!
+        assertTrue(ticket.overlay)
+        assertFalse(ticket.notification)
+        p.sync(overlay.copy(overlayAllowed = false))
+        assertNull(p.take(ticket.id, ticket.dueAt))
+        p.enter()
+        p.sync(overlay)
+        val next = p.leave(NoticeSituation.CHECK_IN, 1)!!
+        assertNotNull(p.take(next.id, next.dueAt))
+        p.enter()
+        assertNull(p.leave(NoticeSituation.CHECK_IN, next.dueAt + 1))
+        for (disabled in listOf(overlay.copy(horror = false), overlay.copy(stage = Stage.ASSISTANT), overlay.copy(intensity = 0))) {
+            assertNull(HorrorNoticePolicy().apply { sync(disabled) }.leave(NoticeSituation.CHECK_IN, 0))
         }
     }
     @Test fun earlyDeliveryWaitsAndEachTicketIsAcceptedOnce() {

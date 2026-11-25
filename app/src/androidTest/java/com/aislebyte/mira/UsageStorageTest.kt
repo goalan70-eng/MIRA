@@ -55,13 +55,11 @@ class UsageStorageTest {
             session.initialize(); session.setDemo(true); session.setUsageAccess(true); session.onAiUsage(signal)
             val effect = session.state.value.effect!!
             assertEquals(EventTrigger.APP_USAGE, effect.envelope.trigger); assertEquals(StorySource.SCRIPTED_DEMO, effect.envelope.source)
-            assertEquals(listOf(Role.MIRA), store.load().messages.map { it.role })
-            val original = store.load().messages.single().text
-            assertNotEquals(original, HorrorDirector.render(original, EffectPhase.DISTORT, 1))
-            assertEquals(original, store.load().messages.single().text)
+            assertTrue(store.load().messages.isEmpty())
+            assertNull(effect.targetMessageId)
             session.stopEffect(); assertNull(session.state.value.effect)
             session.send("다음 이야기를 이어 가자", "usage-next")
-            assertEquals(listOf(Role.MIRA, Role.USER, Role.MIRA), session.state.value.data.messages.map { it.role })
+            assertEquals(listOf(Role.USER, Role.MIRA), session.state.value.data.messages.map { it.role })
             db.close(); db = Room.databaseBuilder(context, MiraDatabase::class.java, name).build()
             val reopened = ChatSession(RoomLocalStore(db, cipher), DemoAwareDialogueEngine(unavailable())); reopened.initialize()
             assertNull(reopened.state.value.effect); assertFalse(reopened.state.value.usageAccess)
@@ -74,7 +72,7 @@ class UsageStorageTest {
         override suspend fun status() = Availability.NOT_CONFIGURED
         override suspend fun reply(context: DialogueContext): DialogueResult = error("Real inference is forbidden in this test")
     }
-    @Test fun actualOsRevocationDuringEncryptedReplyWriteRemovesUnacceptedReactionAfterReopen() = runBlocking {
+    @Test fun actualOsRevocationDuringEventWriteRestoresSequenceAfterReopen() = runBlocking {
         assumeTrue("Usage AppOps test requires the dedicated emulator", Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
         val instrumentation = InstrumentationRegistry.getInstrumentation(); val context = instrumentation.targetContext
         assertEquals("com.aislebyte.mira", context.packageName)
@@ -101,7 +99,7 @@ class UsageStorageTest {
                 override suspend fun load() = actual.load()
                 override suspend fun save(data: StoredData) {
                     actual.save(data)
-                    if (!paused && data.messages.any { it.role == Role.MIRA }) { paused = true; written.complete(Unit); release.await() }
+                    if (!paused && data.nextEventSequence > 1) { paused = true; written.complete(Unit); release.await() }
                 }
             }
             val session = ChatSession(boundary, DemoAwareDialogueEngine(unavailable()), usageAccessCheck = reader::hasAccess)

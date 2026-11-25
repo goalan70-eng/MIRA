@@ -18,7 +18,7 @@ object StageMachine {
     private val negatedAction = Regex("""(?:^|\s)(?:안|못)\s|(?:하지|쓰지|보지)\s*않""")
     private val contrasts = Regex("""지만\s*|[,，;]""")
 
-    private fun mentionsPersonalUse(text: String): Boolean = sentences.findAll(text).any { sentence ->
+    fun mentionsPersonalUse(text: String): Boolean = sentences.findAll(text).any { sentence ->
         val value = sentence.value.trimEnd()
         !value.endsWith('?') && !value.endsWith('？') && !reportedSpeech.containsMatchIn(value) &&
             contrasts.split(value).any { clause ->
@@ -40,21 +40,28 @@ object StageMachine {
 }
 /** Deliberately accepts only the small, flat story contract. No objects, escapes, extra or duplicate keys. */
 object StrictStoryParser {
-    fun parse(json: String): StoryProposal? {
+    internal fun flatFields(json: String): Map<String, String>? {
         if (json.length > 768) return null
         val body = json.trim().takeIf { it.startsWith('{') && it.endsWith('}') }?.drop(1)?.dropLast(1) ?: return null
         val parts = body.split(',')
-        if (parts.size !in setOf(3, 12) || (parts.size == 3 && json.length > 256)) return null
         val fields = mutableMapOf<String, String>()
         for (part in parts) {
             val pair = Regex("\\s*\"([A-Za-z][A-Za-z0-9]*)\"\\s*:\\s*(\"[A-Z_]+\"|0|[1-9][0-9]*)\\s*").matchEntire(part) ?: return null
             if (fields.put(pair.groupValues[1], pair.groupValues[2]) != null) return null
         }
+        return fields
+    }
+
+    fun parse(json: String): StoryProposal? {
+        val fields = flatFields(json) ?: return null
+        if (fields.size !in setOf(3, SceneWire.keys.size, SceneWire.storyboardKeys.size) ||
+            (fields.size == 3 && json.length > 256)) return null
         val type = EventType.entries.find { "\"${it.name}\"" == fields["type"] } ?: return null
         val duration = fields["durationMs"]?.toLongOrNull() ?: return null
         val intensity = fields["intensity"]?.toIntOrNull() ?: return null
         if (type == EventType.JEALOUS_GLITCH) return if (fields.keys == setOf("type", "durationMs", "intensity")) StoryProposal(type,duration,intensity) else null
         val plan = SceneWire.parse(fields) ?: return null
+        if (plan.steps.sumOf { it.durationMs } + SceneRules.RECOVERY_MS != duration) return null
         return if (SceneRules.valid(plan,duration,intensity)) StoryProposal(type,duration,intensity,plan) else null
     }
 }
@@ -70,7 +77,8 @@ class HorrorEventValidator {
             (if (event.proposal.type == EventType.DIRECTED_SCENE) {
                 val context = SceneRules.context(state.directorPreferences, data.intensity, event.trigger, state.directorHistoryFor(event.trigger))
                 val scene = event.proposal.scene
-                context != null && context == event.director && scene != null && SceneRules.valid(scene,event.proposal.durationMs,event.proposal.intensity,context)
+                context != null && context == event.director && scene != null &&
+                    (event.source != StorySource.CLOUD || scene.steps.map { it.effect } !in context.recentOrders) && SceneRules.valid(scene,event.proposal.durationMs,event.proposal.intensity,context)
             } else event.proposal.scene == null && event.director == null && !state.directorPreferences.enabled) &&
             (lastAt == null || (now >= lastAt && now - lastAt >= 15_000))
     }

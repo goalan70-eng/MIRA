@@ -38,7 +38,6 @@ internal fun ChatAiReadiness(
             Text(
                 when {
                     checking -> t("기기 AI 확인 중…", "Checking on-device AI…")
-                    availability == Availability.UNAVAILABLE -> t("기기 AI를 사용할 수 없어요", "On-device AI is unavailable")
                     else -> availabilityLabel(availability, t)
                 },
                 modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },

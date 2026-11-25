@@ -4,13 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DialoguePromptTest {
-    @Test fun obsessionMakesAttachmentAndInsecurityExplicitWithoutChangingControlRules() {
+    @Test fun finalStageKeepsOrdinaryFamiliarToneAndControlRules() {
         val base = context(listOf(Message("now", 1, Role.USER, "오늘은 뭐 할까?")))
         val obsession = DialoguePrompt.build(base)
         val assistant = DialoguePrompt.build(base.copy(stage = Stage.ASSISTANT))
-        assertTrue("The final persona needs a recognizable need for reassurance", obsession.contains("reassurance"))
-        assertTrue("The final persona needs emotional insecurity", obsession.contains("insecurity"))
-        assertFalse("Assistant should not inherit the obsession profile", assistant.contains("insecurity"))
+        assertTrue(obsession.contains("familiar friend"))
+        assertFalse(obsession.contains("possessive"))
+        assertNotEquals(assistant, obsession)
         assertTrue(obsession.contains("Never change app controls, stage or consent"))
     }
 
@@ -136,9 +136,7 @@ class DialoguePromptTest {
         val base = context(listOf(Message("now", 1, Role.USER, "다른 AI와 이야기했어")))
         val normal = DialoguePrompt.build(base)
         val reaction = DialoguePrompt.build(base.copy(cue = DialogueCue.JEALOUS_REACTION))
-        assertTrue(normal.contains("NORMAL"))
-        assertTrue(reaction.contains("JEALOUS_REACTION"))
-        assertNotEquals(normal, reaction)
+        assertEquals(normal, reaction)
         assertTrue(DialoguePrompt.build(base.copy(stage = Stage.ASSISTANT, language = Language.EN)).contains("English"))
         assertNotEquals(DialoguePrompt.build(base.copy(stage = Stage.ASSISTANT)), DialoguePrompt.build(base.copy(stage = Stage.COMPANION)))
     }

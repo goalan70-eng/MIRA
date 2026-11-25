@@ -1,13 +1,8 @@
 package com.aislebyte.mira.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -17,13 +12,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.aislebyte.mira.horror.*
+import com.aislebyte.core.SceneRules
+
+/** Draw above chat without installing a pointer handler, focus target or window flags. */
+@Composable
+internal fun SignalLossShade(frame: HorrorVisualFrame, opacity: Float, modifier: Modifier = Modifier) {
+    if (frame.artifact != ScreenArtifact.SCANLINES || opacity <= 0f) return
+    Canvas(modifier.testTag("signal_loss_shade").clearAndSetSemantics {}) {
+        drawRect(androidx.compose.ui.graphics.Color.Black, alpha = opacity)
+    }
+}
 
 /** Static, decorative shapes: no flashing loop, input interception or data mutation. */
 @Composable
-internal fun HorrorAtmosphere(frame: HorrorVisualFrame, ko: Boolean, modifier: Modifier = Modifier) {
+internal fun HorrorAtmosphere(frame: HorrorVisualFrame, modifier: Modifier = Modifier) {
     if (frame.artifact == ScreenArtifact.NONE) return
     val rose = MiraPalette.Rose.copy(alpha = .10f)
     val lavender = MiraPalette.Lavender.copy(alpha = .08f)
+    val ink = MiraPalette.Lavender.copy(alpha = .46f)
     Box(modifier.fillMaxSize().clipToBounds().testTag("horror_atmosphere").clearAndSetSemantics {}) {
         Canvas(Modifier.fillMaxSize()) {
             when (frame.artifact) {
@@ -48,14 +54,21 @@ internal fun HorrorAtmosphere(frame: HorrorVisualFrame, ko: Boolean, modifier: M
                         drawLine(lavender, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                     }
                 }
+                ScreenArtifact.EDGE_SHADOW -> drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
+                    0f to androidx.compose.ui.graphics.Color.Transparent,
+                    .48f to androidx.compose.ui.graphics.Color.Transparent,
+                    1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = .72f),
+                    center = center, radius = size.maxDimension * .62f,
+                ))
                 ScreenArtifact.NONE -> Unit
             }
-        }
-        frame.caption?.let { caption ->
-            Column(Modifier.align(Alignment.BottomStart).padding(16.dp)
-                .background(MiraPalette.Panel.copy(alpha = .92f), RoundedCornerShape(12.dp)).padding(12.dp)) {
-                Text(if (ko) "허구의 잔향" else "Fictional echo", color = MiraPalette.Muted, style = MaterialTheme.typography.labelSmall)
-                Text(caption, color = MiraPalette.Text, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            frame.motif?.let { pixels ->
+                val side = SceneRules.MOTIF_SIDE
+                val cell = minOf(6.dp.toPx(), size.minDimension / (2 * side))
+                val origin = Offset(size.width - (side + 2) * cell, 2 * cell)
+                pixels.forEachIndexed { index, pixel ->
+                    if (pixel == 'X') drawRect(ink, origin + Offset((index % side) * cell, (index / side) * cell), Size(cell, cell))
+                }
             }
         }
     }

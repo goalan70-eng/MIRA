@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aislebyte.core.EffectPhase
 import com.aislebyte.core.Emotion
 import com.aislebyte.core.InteractionPhase
+import com.aislebyte.core.SceneFace
 
 enum class AvatarState { IDLE, LISTENING, THINKING, HAPPY, JEALOUS, FROZEN, RECOVERING, FICTIONAL_EVENT;
     fun label(ko: Boolean): String = when (this) {
@@ -38,10 +39,15 @@ data class AvatarPresentation(
 object AvatarMotionPolicy {
     fun reduceMotion(userPreference: Boolean, systemAnimationsEnabled: Boolean) = userPreference || !systemAnimationsEnabled
     fun textPhase(phase: EffectPhase, reduced: Boolean) = if (reduced) EffectPhase.NORMAL else phase
-    fun present(interaction: InteractionPhase, emotion: Emotion, hasDraft: Boolean, effect: EffectPhase, reduced: Boolean): AvatarPresentation {
+    fun present(interaction: InteractionPhase, emotion: Emotion, hasDraft: Boolean, effect: EffectPhase, reduced: Boolean, face: SceneFace? = null,
+        holdListening: Boolean = false): AvatarPresentation {
+        if (holdListening && !reduced) return AvatarPresentation(Emotion.LISTENING, AvatarState.LISTENING, false, true, false)
         val showingEvent = effect != EffectPhase.NORMAL && effect != EffectPhase.RECOVER
         val displayEmotion = when {
             effect == EffectPhase.RECOVER -> Emotion.CALM
+            !reduced && face == SceneFace.ORIGINAL -> Emotion.CALM
+            !reduced && face == SceneFace.SMILE -> Emotion.WARM
+            !reduced && face == SceneFace.STARE -> Emotion.JEALOUS
             showingEvent -> Emotion.JEALOUS
             interaction != InteractionPhase.IDLE -> Emotion.THINKING
             hasDraft -> Emotion.LISTENING
@@ -58,7 +64,7 @@ object AvatarMotionPolicy {
             displayEmotion == Emotion.WARM -> AvatarState.HAPPY
             else -> AvatarState.IDLE
         }
-        return AvatarPresentation(displayEmotion, state, !reduced, frozen, horrorActive = showingEvent)
+        return AvatarPresentation(displayEmotion, state, !reduced, frozen, horrorActive = if (face == null) showingEvent else !reduced && face == SceneFace.STARE)
     }
 }
 

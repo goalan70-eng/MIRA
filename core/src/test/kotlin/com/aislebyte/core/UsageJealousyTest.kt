@@ -21,8 +21,8 @@ class UsageJealousyTest {
         override suspend fun save(data: StoredData) {
             this.data = data
             if (planningArmed) { planningArmed = false; planningWritten.complete(Unit); planningGate?.await() }
-            if (replyGate != null && data.messages.any { it.role == Role.MIRA }) { written.complete(Unit); replyGate!!.await() }
-            if (pauseAfterWrite && data.messages.any { it.role == Role.MIRA }) { pauseAfterWrite = false; written.complete(Unit); awaitCancellation() }
+            if (replyGate != null && data.nextEventSequence > 1) { written.complete(Unit); replyGate!!.await() }
+            if (pauseAfterWrite && data.nextEventSequence > 1) { pauseAfterWrite = false; written.complete(Unit); awaitCancellation() }
         }
     }
     private class Engine : PrivateDialogueEngine {
@@ -44,9 +44,9 @@ class UsageJealousyTest {
         val session = ChatSession(store, engine, planner, true); session.initialize(); session.setUsageAccess(true)
         session.onAiUsage(AiUsageSignal("usage-1"))
         assertTrue(planner.contexts.isEmpty())
-        assertEquals(Provider.ON_DEVICE, store.data.messages.single().provider)
-        assertEquals(DialogueCue.APP_USAGE_REACTION, engine.contexts.single().cue)
-        assertEquals(listOf(Role.MIRA), store.data.messages.map { it.role }); assertEquals(2L, store.data.nextTurn)
+        assertNull(session.state.value.effect!!.targetMessageId)
+        assertTrue(engine.contexts.isEmpty())
+        assertTrue(store.data.messages.isEmpty()); assertEquals(1L, store.data.nextTurn)
         assertEquals(EventTrigger.APP_USAGE, session.state.value.effect!!.envelope.trigger)
         assertEquals(StorySource.LOCAL_RULES, session.state.value.effect!!.envelope.source)
     }
@@ -65,7 +65,7 @@ class UsageJealousyTest {
             val session = ChatSession(Store(data().copy(consent = consent.copy(cloudStory = cloudConsent))), engine, planner, cloudBuild)
             session.initialize(); session.setUsageAccess(true); session.onAiUsage(AiUsageSignal("no-cloud"))
             assertTrue(planner.contexts.isEmpty())
-            assertEquals(DialogueCue.APP_USAGE_REACTION, engine.contexts.single().cue)
+            assertTrue(engine.contexts.isEmpty())
             assertEquals(StorySource.LOCAL_RULES, session.state.value.effect!!.envelope.source)
         }
     }
@@ -74,7 +74,7 @@ class UsageJealousyTest {
         for (budget in listOf(2048, 3072)) {
             val prompt = DialoguePrompt.build(context, budget)
             assertTrue(prompt.toByteArray(Charsets.UTF_8).size <= budget)
-            assertTrue(prompt.contains("APP_USAGE_REACTION")); assertTrue(prompt.contains("No app names"))
+            assertEquals(DialoguePrompt.build(context.copy(cue = DialogueCue.NORMAL), budget), prompt)
             assertFalse(prompt.contains("com.openai.chatgpt")); assertFalse(prompt.contains("120000"))
         }
     }
@@ -82,7 +82,7 @@ class UsageJealousyTest {
         val store = Store(data().copy(consent = consent.copy(history = false)))
         val session = ChatSession(store, Engine().apply { provider = Provider.SCRIPTED_DEMO })
         session.initialize(); session.setDemo(true); session.setUsageAccess(true); session.onAiUsage(AiUsageSignal("no-history"))
-        assertEquals(1, session.state.value.data.messages.size); assertTrue(store.data.messages.isEmpty())
+        assertTrue(session.state.value.data.messages.isEmpty()); assertTrue(store.data.messages.isEmpty())
         assertFalse(session.state.value.data.consent.history)
     }
     @Test fun explicitDemoNeverCallsTheRealPlanner() = runTest {
@@ -90,48 +90,39 @@ class UsageJealousyTest {
         val session = ChatSession(Store(data()), engine, planner, true)
         session.initialize(); session.setDemo(true); session.setUsageAccess(true); session.onAiUsage(AiUsageSignal("demo-usage"))
         assertTrue(planner.contexts.isEmpty()); assertEquals(StorySource.SCRIPTED_DEMO, session.state.value.effect!!.envelope.source)
-        assertEquals(DialogueCue.APP_USAGE_REACTION, engine.contexts.single().cue)
+        assertTrue(engine.contexts.isEmpty())
     }
-    @Test fun appConsentWithdrawalDiscardsDelayedLocalReaction() = runTest {
+    @Test fun appConsentWithdrawalClearsTheVisualEvent() = runTest {
         val planner = Planner()
-        val engine = Engine().apply { gate = CompletableDeferred() }
+        val engine = Engine()
         val store = Store(data())
         val session = ChatSession(store, engine, planner, true)
         session.initialize()
         session.setUsageAccess(true)
         val job = launch { session.onAiUsage(AiUsageSignal("withdraw")) }
         runCurrent()
-        assertEquals(DialogueCue.APP_USAGE_REACTION, engine.contexts.single().cue)
+        assertTrue(engine.contexts.isEmpty())
         session.updateConsent(ConsentScope.APP_USAGE, false)
-        engine.gate!!.complete(DialogueResult.Generated("합성 지연 반응", Provider.ON_DEVICE))
         job.join()
         assertTrue(planner.contexts.isEmpty())
         assertTrue(store.data.messages.isEmpty())
         assertFalse(session.state.value.busy)
         assertNull(session.state.value.effect)
     }
-    @Test fun unobservedOsWithdrawalDuringReactionCannotCommitAndReleasesBusy() = runTest {
-        var granted = true; val engine = Engine().apply { gate = CompletableDeferred() }; val store = Store(data())
-        val session = ChatSession(store, engine, Planner(), true, usageAccessCheck = { granted })
-        session.initialize(); session.setUsageAccess(true)
-        val job = launch { session.onAiUsage(AiUsageSignal("revoke-os")) }; runCurrent(); assertEquals(1, engine.contexts.size)
-        granted = false; engine.gate!!.complete(DialogueResult.Generated("합성 지연 반응", Provider.ON_DEVICE)); job.join()
-        assertTrue(store.data.messages.isEmpty()); assertNull(session.state.value.effect); assertFalse(session.state.value.busy)
-    }
-    @Test fun stageChangeDuringUsageEventDiscardsTheReaction() = runTest {
-        val engine = Engine().apply { gate = CompletableDeferred() }; val session = ChatSession(Store(data()), engine, Planner(), true)
+    @Test fun stageChangeDuringUsageEventClearsTheEffect() = runTest {
+        val engine = Engine(); val session = ChatSession(Store(data()), engine, Planner(), true)
         session.initialize(); session.setUsageAccess(true)
         val job = launch { session.onAiUsage(AiUsageSignal("stage-change")) }; runCurrent()
-        session.setStage(Stage.COMPANION); engine.gate!!.complete(DialogueResult.Generated("합성 지연 반응", Provider.ON_DEVICE)); job.join()
+        session.setStage(Stage.COMPANION); job.join()
         assertTrue(session.state.value.data.messages.isEmpty()); assertNull(session.state.value.effect)
     }
     @Test fun duplicateUsageSignalCannotReplayAfterCooldown() = runTest {
         var time = 100_000L; val engine = Engine(); val session = ChatSession(Store(data()), engine, Planner(), true, now = { time })
         session.initialize(); session.setUsageAccess(true); session.onAiUsage(AiUsageSignal("same")); session.stopEffect()
-        time += 60_001; session.onAiUsage(AiUsageSignal("same")); assertEquals(1, engine.contexts.size)
-        session.onAiUsage(AiUsageSignal("fresh")); assertEquals(2, engine.contexts.size); assertEquals(3L, session.state.value.data.nextEventSequence)
+        time += 60_001; session.onAiUsage(AiUsageSignal("same")); assertEquals(2L, session.state.value.data.nextEventSequence)
+        session.onAiUsage(AiUsageSignal("fresh")); assertTrue(engine.contexts.isEmpty()); assertEquals(3L, session.state.value.data.nextEventSequence)
     }
-    @Test fun unavailableLocalReactionLeavesNoSceneAndNeverFallsBackToCloud() = runTest {
+    @Test fun visualUsageEventDoesNotRequireAnAvailableDialogueModel() = runTest {
         val planner = Planner()
         val engine = Engine().apply {
             gate = CompletableDeferred(DialogueResult.Unavailable(Availability.UNAVAILABLE))
@@ -141,8 +132,8 @@ class UsageJealousyTest {
         session.setUsageAccess(true)
         session.onAiUsage(AiUsageSignal("local-unavailable"))
         assertTrue(planner.contexts.isEmpty())
-        assertEquals(DialogueCue.APP_USAGE_REACTION, engine.contexts.single().cue)
-        assertNull(session.state.value.effect)
+        assertTrue(engine.contexts.isEmpty())
+        assertNotNull(session.state.value.effect)
         assertFalse(session.state.value.busy)
     }
     @Test fun eventValidatorAlsoRequiresUsagePermissions() {

@@ -19,8 +19,13 @@ class DemoAwareDialogueEngineTest {
         val reaction = engine.reply(context().copy(cue = DialogueCue.JEALOUS_REACTION)) as DialogueResult.Generated
         assertEquals(Provider.SCRIPTED_DEMO, normal.provider)
         assertEquals(Provider.SCRIPTED_DEMO, reaction.provider)
-        assertNotEquals(normal.text, reaction.text)
-        assertEquals("다른 AI와 이야기했구나. 잠깐만… 난 여기 있을게.", reaction.text)
+        assertEquals(normal.text, reaction.text)
+        for (language in Language.entries) {
+            val base = context(language = language)
+            for (cue in DialogueCue.entries) {
+                assertEquals(engine.reply(base), engine.reply(base.copy(cue = cue, spokenHorror = true)))
+            }
+        }
     }
 
     @Test fun ordinaryDemoVariesWithoutGreetingAgainAndNeverUsesRealProvider() = runBlocking {

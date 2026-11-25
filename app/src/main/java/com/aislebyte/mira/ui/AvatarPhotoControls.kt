@@ -155,9 +155,7 @@ internal fun AvatarRoundPreview(image: AvatarImage, description: String, modifie
 
 private fun AvatarExpression.label(ko: Boolean): String = when (this) {
     AvatarExpression.SMILE -> if (ko) "미소" else "Smile"
-    AvatarExpression.NEUTRAL -> if (ko) "무표정" else "Neutral"
-    AvatarExpression.THINKING -> if (ko) "생각" else "Thinking"
-    AvatarExpression.HORROR_NEUTRAL -> if (ko) "공포스런 무표정" else "Eerie neutral"
+    AvatarExpression.HORROR_NEUTRAL -> if (ko) "공포스러운 무표정" else "Eerie neutral"
 }
 
 @Composable
@@ -194,12 +192,11 @@ internal fun AvatarExpressionControls(state: AvatarCreationState, available: Boo
     val total = AvatarExpression.entries.size
     var confirm by remember(image, targets, available, state.busy) { mutableStateOf(false) }
     Text(if (ko) "대화 표정 이미지" else "Conversation expressions", style = MaterialTheme.typography.titleSmall)
-    if (saved > 0) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (expression in AvatarExpression.entries) {
-                val variant = state.expressions[expression] ?: continue
-                AvatarRoundPreview(variant, expression.label(ko), Modifier.size(48.dp))
-            }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AvatarRoundPreview(image, if (ko) "원본" else "Original", Modifier.size(48.dp))
+        for (expression in AvatarExpression.entries) {
+            val variant = state.expressions[expression] ?: continue
+            AvatarRoundPreview(variant, expression.label(ko), Modifier.size(48.dp))
         }
     }
     if (saved in 1 until total) {

@@ -88,9 +88,10 @@ class AvatarOnboardingUiTest {
                 AvatarQuestionnaireContent(state,false,false,{},{},{},{},{},{},{scope.launch { controller.skipOnboarding() }},{},Modifier.fillMaxSize())
             }
         }
-        compose.onNodeWithTag("onboarding_generate").assertIsNotEnabled()
+        compose.onNodeWithTag("onboarding_generate").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding_consent").assertDoesNotExist()
         compose.onNodeWithTag("onboarding_setup_notice").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("onboarding_skip").performClick()
+        compose.onNodeWithTag("onboarding_continue").performClick()
         compose.waitUntil(5000) { completion.completed };assertEquals(0,calls);assertFalse(controller.state.value.consent)
     }
 

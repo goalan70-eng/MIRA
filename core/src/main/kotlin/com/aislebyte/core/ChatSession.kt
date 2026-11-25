@@ -1,6 +1,11 @@
 package com.aislebyte.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
@@ -23,6 +28,7 @@ class ChatSession(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     initialLanguage: Language = Language.KO,
     private val usageAccessCheck: () -> Boolean = { true },
+    private val cloudSpacing: CloudSceneSpacing = CloudSceneSpacing(now),
 ) {
     private val lock = Mutex()
     private val mutable = MutableStateFlow(ChatState(data = StoredData(language = initialLanguage)))
@@ -39,10 +45,14 @@ class ChatSession(
     )
     private val consumedEvents = mutableSetOf<String>()
     private var lastEventAt: Long? = null
+    // One unused cloud design per session. It contains only validated stage directions.
+    private data class HeldScene(val proposal: StoryProposal, val heldAt: Long)
+    private var heldScene: HeldScene? = null
+    private fun readyHeld(time: Long) = heldScene?.takeIf { time - it.heldAt in 0L..300_000L }
     private var lastCloudAt: Long? = null
     private var lastUsageAt: Long? = null
     private val consumedUsageSignals = mutableSetOf<String>()
-    private data class PendingStory(val requestId: String, val revision: Revision, val context: AbstractStoryContext, val demo: Boolean) {
+    private data class PendingStory(val requestId: String, val revision: Revision, val context: AbstractStoryContext, val demo: Boolean, val held: StoryProposal? = null) {
         val requiresUsage get() = context.trigger == EventTrigger.APP_USAGE
         val source get() = when {
             demo -> StorySource.SCRIPTED_DEMO
@@ -51,7 +61,11 @@ class ChatSession(
         }
     }
 
+    private data class PreparedScene(val story: PendingStory, val proposal: Deferred<StoryProposal?>)
+    private var preparingScene: PreparedScene? = null
+
     suspend fun initialize() = lock.withLock {
+        heldScene = null
         try {
             val loaded = store.load()
             val memories = if (loaded.consent.history && loaded.consent.memory) loaded.memories else emptyList()
@@ -74,6 +88,16 @@ class ChatSession(
     }
     private suspend fun commit(next: ChatState) {
         persist(next.data)
+        publish(next)
+    }
+    private fun publish(next: ChatState) {
+        val old = mutable.value
+        if (next.data.revision != old.data.revision || next.directorPreferences != old.directorPreferences || next.demo != old.demo) heldScene = null
+        if (next.data.revision != old.data.revision || next.directorPreferences != old.directorPreferences ||
+            next.activeRequestId != old.activeRequestId || next.demo != old.demo) {
+            preparingScene?.proposal?.cancel()
+            preparingScene = null
+        }
         mutable.value = next
     }
     private fun invalidated(s: ChatState, data: StoredData): ChatState = s.recordEndedScene(interrupted = true).copy(
@@ -84,7 +108,7 @@ class ChatSession(
     private fun ChatState.recordEndedScene(interrupted: Boolean): ChatState {
         val envelope = effect?.envelope ?: return this
         val scene = envelope.proposal.scene ?: return this
-        val history = DirectorHistory(scene.style, scene.steps.mapTo(mutableSetOf(), SceneStep::effect), interrupted)
+        val history = directorHistoryFor(envelope.trigger).after(scene, interrupted)
         return if (envelope.trigger == EventTrigger.APP_USAGE) copy(usageDirectorHistory = history)
         else copy(directorHistory = history)
     }
@@ -171,9 +195,20 @@ class ChatSession(
             if (!s.demo) lastUsageAt = time
             PendingStory(requestId, s.data.revision, storyContext(s, Emotion.JEALOUS, EventTrigger.APP_USAGE), s.demo)
         }
-        try { runIntegratedStory(story, "") }
+        try { runIntegratedStory(story) }
         catch (c: CancellationException) { withContext(NonCancellable) { finishCancelled(story.requestId) }; throw c }
     }
+    suspend fun setChatMode(mode: ChatMode) = change { s ->
+        val data = s.data
+        val glitch = mode == ChatMode.GLITCH
+        val stage = if (glitch) Stage.OBSESSION else Stage.ASSISTANT
+        if (data.stage == stage && data.consent.horror == glitch && data.chatMode == mode) return@change s
+        val revision = data.revision.copy(stage = data.revision.stage + 1,
+            consent = data.revision.consent + if (data.consent.horror == glitch) 0 else 1)
+        invalidated(s, data.copy(stage = stage, consent = data.consent.copy(horror = glitch),
+            intensity = if (glitch) data.intensity.coerceIn(1, 2) else data.intensity, revision = revision))
+    }
+
     suspend fun setStage(stage: Stage) = change { s ->
         if (!StageMachine.allows(s.data.stage, stage)) s else invalidated(s, s.data.copy(stage = stage, revision = s.data.revision.copy(stage = s.data.revision.stage + 1)))
     }
@@ -265,6 +300,7 @@ class ChatSession(
                 cancelDialogue(s.activeRequestId)
                 return@coroutineScope
             }
+            if (HorrorOptOut.requested(message.text)) heldScene = null
             requestIds += requestId
             cancelDialogue(s.activeRequestId)
             activeDialogue = ActiveDialogue(requestId, job, firstTurn)
@@ -305,18 +341,26 @@ class ChatSession(
             .take(8).toList().asReversed()
         val requests = recent.filter { it.role == Role.USER && it.turn >= firstTurn }
         val requestText = requests.joinToString("\n") { it.text }
-        return DialogueWork(data.revision, turn, DialogueContext(data.stage, data.language, recent,
+        return DialogueWork(data.revision, turn, DialogueContext(Stage.COMPANION, data.language, recent,
             MemoryRetrieval.search(data, requestText, limit = 8), demo, pendingUserCount = requests.size), requestText, retry)
     }
 
     private suspend fun runDialogue(requestId: String, ticket: DialogueWork, job: Job, onAccepted: () -> Unit = {}) {
         try {
             onAccepted()
-            val result = try { withTimeoutOrNull(30_000) { engine.reply(ticket.context) } ?: DialogueResult.Unavailable(Availability.FAILED) }
-            catch (c: CancellationException) { throw c }
-            catch (_: Exception) { DialogueResult.Unavailable(Availability.FAILED) }
-            val story = acceptDialogueResult(requestId, ticket, result)
-            if (story != null) runIntegratedStory(story, ticket.requestText)
+            coroutineScope {
+                val prepared = prepareDirector(this, requestId, ticket)
+                try {
+                    val result = try {
+                        withTimeoutOrNull(30_000) { engine.reply(ticket.context) } ?: DialogueResult.Unavailable(Availability.FAILED)
+                    } catch (c: CancellationException) { throw c }
+                    catch (_: Exception) { DialogueResult.Unavailable(Availability.FAILED) }
+                    val story = acceptDialogueResult(requestId, ticket, result, prepared)
+                    if (story != null) runIntegratedStory(story, prepared?.proposal)
+                } finally {
+                    prepared?.proposal?.cancel()
+                }
+            }
         } catch (cancelled: CancellationException) {
             // Covers inference, acceptance-lock waiting, and transactional response persistence.
             withContext(NonCancellable) { finishCancelled(requestId) }
@@ -328,7 +372,34 @@ class ChatSession(
         }
     }
 
-    private suspend fun acceptDialogueResult(requestId: String, ticket: DialogueWork, result: DialogueResult): PendingStory? = lock.withLock {
+    // The cloud child belongs to one accepted turn and receives only its abstract event.
+    private suspend fun prepareDirector(scope: CoroutineScope, id: String, ticket: DialogueWork): PreparedScene? = lock.withLock {
+        val s = mutable.value
+        if (s.activeRequestId != id || s.data.revision != ticket.revision || s.demo || !s.directorPreferences.enabled) return@withLock null
+        val story = reserveChatStory(s, id, ticket) ?: return@withLock null
+        val proposal = scope.async {
+            try { story.held ?: cloudProposal(story, requireLocalModel = true) }
+            catch (c: CancellationException) { currentCoroutineContext().ensureActive(); null }
+            catch (_: Exception) { null }
+        }
+        PreparedScene(story, proposal).also { preparingScene = it }
+    }
+
+    // Called under the session lock; reserving a fresh cloud request starts its cooldown.
+    private fun reserveChatStory(s: ChatState, id: String, ticket: DialogueWork): PendingStory? {
+        if (ticket.retry != null || s.data.stage != Stage.OBSESSION || !s.data.consent.horror ||
+            s.data.intensity == 0 || HorrorOptOut.requested(ticket.requestText) || !canPlan(s)) return null
+        val emotion = StageMachine.emotion(s.data.stage, ticket.requestText)
+        if (emotion != Emotion.JEALOUS) return null
+        val time = now()
+        if (lastEventAt?.let { time - it < 15_000 } == true) return null
+        if (!s.demo && (!cloudSpacing.canStart() || !cloudBuildEnabled || planner == null || !s.data.consent.cloudStory ||
+                (readyHeld(time) == null && lastCloudAt?.let { time - it < 60_000 } == true))) return null
+        return PendingStory(id, ticket.revision, storyContext(s, emotion), s.demo,
+            held = if (s.demo) null else takeSceneForRequest(time))
+    }
+
+    private suspend fun acceptDialogueResult(requestId: String, ticket: DialogueWork, result: DialogueResult, prepared: PreparedScene?): PendingStory? = lock.withLock {
             val demo = ticket.context.demo
             val revision = ticket.revision
             val s = mutable.value
@@ -341,11 +412,9 @@ class ChatSession(
                         }
                         val message = result.toMessage(ticket.turn, ticket.context)
                         val emotion = StageMachine.emotion(s.data.stage, ticket.requestText)
-                        val time = now()
-                        val eligible = ticket.retry == null && emotion == Emotion.JEALOUS && s.data.stage == Stage.OBSESSION &&
-                            s.data.consent.horror && s.data.intensity > 0 && canPlan(s) &&
-                            (lastEventAt == null || (time >= lastEventAt!! && time - lastEventAt!! >= 15_000)) &&
-                            (demo || (cloudBuildEnabled && planner != null && s.data.consent.cloudStory && (lastCloudAt == null || time - lastCloudAt!! >= 60_000)))
+                        val story = if (prepared == null) reserveChatStory(s, requestId, ticket)
+                            else prepared.story.takeIf { preparingScene === prepared && current(it) }
+                        val eligible = story != null
                         val records = s.data.messages
                         val previousReplyId = ticket.retry?.previousReplyId
                         val messages = when {
@@ -361,10 +430,7 @@ class ChatSession(
                             bond = if (previousReplyId == null) (s.bond + 1).coerceAtMost(100) else s.bond,
                             interactionPhase = if (eligible) InteractionPhase.PLANNING else InteractionPhase.IDLE)
                         commit(next)
-                        if (eligible) {
-                            if (!demo) lastCloudAt = time
-                            return@withLock PendingStory(requestId, revision, storyContext(next,emotion), demo)
-                        }
+                        return@withLock story
                     }
                     is DialogueResult.Unavailable -> commit(s.copy(busy = false, activeRequestId = null, emotion = Emotion.CALM, interactionPhase = InteractionPhase.IDLE, notice = when (result.reason) {
                         Availability.NOT_CONFIGURED -> Notice.NOT_CONFIGURED
@@ -391,7 +457,7 @@ class ChatSession(
     private fun current(story: PendingStory): Boolean {
         val s = mutable.value
         return s.loaded && s.activeRequestId == story.requestId && s.data.revision == story.revision && s.data.nextEventSequence == story.context.sequence &&
-            s.demo == story.demo && (story.source != StorySource.CLOUD || (cloudBuildEnabled && s.data.consent.cloudStory)) &&
+            s.demo == story.demo && (story.source != StorySource.CLOUD || (cloudBuildEnabled && s.data.consent.cloudStory && cloudSpacing.canStart())) &&
             (if (s.directorPreferences.enabled) story.context.director != null && story.context.director == directorContext(s, story.context.trigger) else story.context.director == null) &&
             (!story.requiresUsage || (s.data.consent.appUsage && s.usageAccess && usageGranted()))
     }
@@ -404,7 +470,15 @@ class ChatSession(
         catch (c: CancellationException) { throw c }
         catch (_: Exception) { mutable.value = invalidated(s, s.data).copy(loaded = false, notice = Notice.FAILED) }
     }
-    private suspend fun runIntegratedStory(story: PendingStory, userText: String) {
+    private suspend fun cloudProposal(story: PendingStory, requireLocalModel: Boolean = false): StoryProposal? {
+        val timeout = if (story.context.director != null) 25_000L else 15_000L
+        return withTimeoutOrNull(timeout) {
+            if (requireLocalModel && engine.status() != Availability.AVAILABLE) return@withTimeoutOrNull null
+            planner?.propose(story.context) { current(story) }
+        }
+    }
+
+    private suspend fun runIntegratedStory(story: PendingStory, prepared: Deferred<StoryProposal?>? = null) {
         // Permission/revision may have changed during the preceding disk write.
         if (!lock.withLock { current(story) }) { finishStoryWithoutEffect(story); return }
         val proposal = try {
@@ -414,70 +488,22 @@ class ChatSession(
                 StorySource.LOCAL_RULES, StorySource.SCRIPTED_DEMO ->
                     if (story.context.director != null) ScriptedScenePlanner.propose(story.context)
                     else StoryProposal(EventType.JEALOUS_GLITCH, 2400, story.context.intensity)
-                StorySource.CLOUD -> withTimeoutOrNull(15_000) { planner?.propose(story.context) }
+                StorySource.CLOUD -> if (prepared != null) prepared.await() else story.held ?: cloudProposal(story)
             }
         } catch (c: CancellationException) { throw c }
         catch (_: Exception) { null }
         if (proposal == null) { finishStoryWithoutEffect(story); return }
-        val event = EventEnvelope(UUID.randomUUID().toString(), proposal, story.revision, story.context.sequence,
-            story.source, story.context.trigger, story.context.director)
-        val context = lock.withLock {
-            if (!current(story)) return@withLock null
-            val s = mutable.value
-            // The same validator runs before generation and again before execution. Busy is
-            // owned by this request; external/manual events still cannot run while busy.
-            if (!HorrorEventValidator().validate(event, s.copy(busy = false), consumedEvents, lastEventAt, now())) return@withLock null
-            try { commit(s.copy(interactionPhase = InteractionPhase.REACTING, emotion = Emotion.JEALOUS)) }
-            catch (c: CancellationException) { throw c }
-            catch (_: Exception) { mutable.value = invalidated(s, s.data).copy(loaded = false, notice = Notice.FAILED); return@withLock null }
-            val recent = s.data.messages.asReversed().asSequence().filter { it.role != Role.MEMORY_SOURCE }.take(8).toList().asReversed()
-            DialogueContext(s.data.stage, s.data.language, recent,
-                if (story.requiresUsage) emptyList() else MemoryRetrieval.search(s.data, userText, limit = 8), story.demo,
-                if (story.requiresUsage) DialogueCue.APP_USAGE_REACTION else DialogueCue.JEALOUS_REACTION)
-        }
-        if (context == null) { finishStoryWithoutEffect(story); return }
-        val reaction = try { withTimeoutOrNull(30_000) { engine.reply(context) } }
-        catch (c: CancellationException) { throw c }
-        catch (_: Exception) { null }
-        if (reaction !is DialogueResult.Generated || reaction.text.isBlank() || (reaction.provider == Provider.SCRIPTED_DEMO) != story.demo) {
-            finishStoryWithoutEffect(story); return
+        val event = story.envelope(proposal)
+        if (story.context.trigger == EventTrigger.CHAT && story.context.director != null) {
+            useDirectedScene(story, event)
+            finishStoryWithoutEffect(story)
+            return
         }
         lock.withLock {
-            if (!current(story)) return@withLock
-            val s = mutable.value
-            if (!HorrorEventValidator().validate(event, s.copy(busy = false), consumedEvents, lastEventAt, now())) return@withLock
-            val candidate = reaction.toMessage(s.data.nextTurn, context)
-            val previous = s.data.messages.lastOrNull { it.role == Role.MIRA }
-            // Only a chat-triggered scene has an ordinary reply in this same interaction.
-            val repeated = !story.requiresUsage && previous != null &&
-                comparableReply(previous.text) == comparableReply(candidate.text)
-            val message = if (repeated) requireNotNull(previous) else candidate
-            // Bind the display-only echo to this accepted private reaction, never a prior reply.
-            val memoryEchoReplyId = message.id.takeIf { !repeated && !story.requiresUsage && message.memorySourceIds.isNotEmpty() }
-            try {
-                val records = if (repeated) s.data else s.data.copy(messages = s.data.messages + message, nextTurn = s.data.nextTurn + 1)
-                val next = s.copy(data = records.copy(nextEventSequence = records.nextEventSequence + 1),
-                    busy = false, activeRequestId = null, interactionPhase = InteractionPhase.IDLE, emotion = Emotion.JEALOUS,
-                    effect = ActiveEffect(event, message.id, memoryEchoReplyId))
-                if (story.requiresUsage) {
-                    // Do not publish the reaction until permission is rechecked after IO.
-                    persist(next.data)
-                    if (!current(story)) {
-                        withContext(NonCancellable) { commit(invalidated(s, s.data).copy(usageAccess = false, notice = Notice.CANCELLED)) }
-                        return@withLock
-                    }
-                    mutable.value = next
-                } else commit(next)
-                consumedEvents += event.id; lastEventAt = now()
-            } catch (c: CancellationException) { throw c }
-            catch (_: Exception) { mutable.value = invalidated(s, s.data).copy(loaded = false, notice = Notice.FAILED) }
+            if (current(story)) acceptEventLocked(event, Emotion.JEALOUS)
         }
-        // A proposal can expire while the private model is working. Release the request even
-        // when final validation rejects it; keep the already accepted normal reply intact.
         finishStoryWithoutEffect(story)
     }
-    private fun comparableReply(text: String) = text.trim().trimEnd('.', '!', '?', '…', '。', '！', '？')
-        .trimEnd().lowercase().replace(Regex("""\s+"""), " ")
 
     private suspend fun finishCancelled(id: String) = lock.withLock {
         val current = mutable.value
@@ -491,13 +517,81 @@ class ChatSession(
             mutable.value = cancelled.copy(loaded = false, notice = Notice.FAILED)
         }
     }
-    private suspend fun acceptEventLocked(proposal: StoryProposal): Boolean {
+    private fun takeSceneForRequest(time: Long): StoryProposal? {
+        val reusable = readyHeld(time)?.proposal
+        heldScene = null
+        if (reusable == null) lastCloudAt = time
+        return reusable
+    }
+
+    private suspend fun useDirectedScene(story: PendingStory, event: EventEnvelope) {
+        val (prepared, context) = lock.withLock {
+            if (!current(story)) return
+            val state = mutable.value
+            if (!HorrorEventValidator().validate(event, state.copy(busy = false), consumedEvents, lastEventAt, now())) return
+            val plan = event.proposal.scene ?: return
+            val reply = state.data.messages.lastOrNull { it.role == Role.MIRA } ?: return
+            val effect = ActiveEffect(event, reply.id)
+            if (effect.timeline == null) return
+            if (story.demo) { acceptEventLocked(effect); return }
+            val user = state.data.messages.lastOrNull { it.turn == reply.turn && it.role == Role.USER } ?: return
+            mutable.value = state.copy(interactionPhase = InteractionPhase.REACTING)
+            effect to PrivateSceneContext(plan, user.text, reply.text, story.held != null)
+        }
+        val decision = try {
+            withTimeoutOrNull(8_000) { engine.chooseScene(context) } ?: SceneUse.SKIP
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { SceneUse.SKIP }
+        lock.withLock {
+            if (!current(story)) return
+            when (decision) {
+                SceneUse.PLAY -> acceptEventLocked(prepared)
+                SceneUse.HOLD -> if (story.held == null) heldScene = HeldScene(event.proposal, now())
+                SceneUse.SKIP -> Unit
+            }
+        }
+    }
+
+    private fun PendingStory.envelope(proposal: StoryProposal) = EventEnvelope(
+        UUID.randomUUID().toString(), proposal, revision, context.sequence, source, context.trigger, context.director)
+
+    private suspend fun acceptEventLocked(envelope: EventEnvelope, emotion: Emotion = Emotion.CALM): Boolean {
+        val target = mutable.value.data.messages.lastOrNull { it.role == Role.MIRA }
+        return acceptEventLocked(ActiveEffect(envelope, target?.id), emotion)
+    }
+
+    private suspend fun acceptEventLocked(prepared: ActiveEffect, emotion: Emotion = Emotion.CALM): Boolean {
         val s = mutable.value
-        val target = s.data.messages.lastOrNull { it.role == Role.MIRA } ?: return false
-        val envelope = EventEnvelope(UUID.randomUUID().toString(), proposal, s.data.revision, s.data.nextEventSequence, StorySource.CLOUD, director = directorContext(s))
+        val envelope = prepared.envelope
+        if (prepared.targetMessageId == null && envelope.trigger != EventTrigger.APP_USAGE) return false
         if (!HorrorEventValidator().validate(envelope, s.copy(busy = false), consumedEvents, lastEventAt, now())) return false
         // Persist the consumed sequence before displaying; active effects are never persisted/replayed.
-        commit(s.copy(data = s.data.copy(nextEventSequence = s.data.nextEventSequence + 1), effect = ActiveEffect(envelope, target.id)))
+        try {
+            val next = s.copy(data = s.data.copy(nextEventSequence = s.data.nextEventSequence + 1), effect = prepared,
+                busy = false, activeRequestId = null, interactionPhase = InteractionPhase.IDLE, emotion = emotion)
+            if (envelope.trigger == EventTrigger.APP_USAGE) {
+                if (!usageGranted()) return false
+                persist(next.data)
+                if (!usageGranted()) {
+                    withContext(NonCancellable) { commit(invalidated(s, s.data).copy(usageAccess = false, notice = Notice.CANCELLED)) }
+                    return false
+                }
+                mutable.value = next
+            } else if (envelope.source == StorySource.CLOUD) {
+                // Other rooms or a settings change may have taken the slot while storage was writing.
+                persist(next.data)
+                if (!cloudSpacing.tryStart()) {
+                    persist(s.data)
+                    return false
+                }
+                publish(next)
+            } else commit(next)
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) {
+            heldScene = null
+            mutable.value = invalidated(s, s.data).copy(loaded = false, notice = Notice.FAILED)
+            return false
+        }
         consumedEvents += envelope.id; lastEventAt = now()
         return true
     }
@@ -512,19 +606,21 @@ class ChatSession(
             val s = mutable.value
             val time = now()
             if (!s.loaded || s.demo || !cloudBuildEnabled || planner == null || !s.data.consent.cloudStory) { mutable.value = s.copy(notice = Notice.CLOUD_DISABLED); return }
-            if (s.busy || !s.data.consent.horror || s.data.stage != Stage.OBSESSION || s.data.intensity == 0 || !canPlan(s) || s.effect != null ||
+            if (HorrorOptOut.requested(s.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())) return
+            if (!cloudSpacing.canStart() || s.busy || !s.data.consent.horror || s.data.stage != Stage.OBSESSION || s.data.intensity == 0 || !canPlan(s) || s.effect != null ||
                 s.data.messages.none { it.role == Role.MIRA } ||
-                (lastEventAt != null && (time < lastEventAt!! || time - lastEventAt!! < 15_000)) || (lastCloudAt != null && time - lastCloudAt!! < 60_000)) return
-            val request = PendingStory(UUID.randomUUID().toString(), s.data.revision, storyContext(s, s.emotion), demo = false)
-            lastCloudAt = time
+                (lastEventAt != null && (time < lastEventAt!! || time - lastEventAt!! < 15_000)) || (readyHeld(time) == null && lastCloudAt != null && time - lastCloudAt!! < 60_000)) return
+            val request = PendingStory(UUID.randomUUID().toString(), s.data.revision, storyContext(s, s.emotion), demo = false, held = takeSceneForRequest(time))
             mutable.value = s.copy(busy = true, activeRequestId = request.requestId,
                 interactionPhase = InteractionPhase.PLANNING, notice = Notice.READY)
             request
         }
         try {
-            val proposal = withTimeoutOrNull(15_000) { planner!!.propose(ticket.context) }
-            lock.withLock {
-                if (proposal != null && current(ticket)) acceptEventLocked(proposal)
+            val proposal = ticket.held ?: cloudProposal(ticket)
+            if (proposal != null) {
+                val event = ticket.envelope(proposal)
+                if (ticket.context.director != null) useDirectedScene(ticket, event)
+                else lock.withLock { if (current(ticket)) acceptEventLocked(event) }
             }
         } catch (c: CancellationException) {
             throw c

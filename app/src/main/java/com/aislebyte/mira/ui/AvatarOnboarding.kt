@@ -60,7 +60,7 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
         Column(Modifier.fillMaxSize().widthIn(max=720.dp).padding(horizontal=20.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text("MIRA",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-                TextButton(onClick=skip,modifier=Modifier.testTag("onboarding_skip")) { Text(t("나중에 하기","Maybe later")) }
+                TextButton(onClick=skip,modifier=Modifier.testTag("onboarding_skip")) { Text(if (exit != null) t("채팅으로 이동", "Go to chat") else t("나중에 하기","Maybe later")) }
                 if(exit!=null) IconButton(onClick=exit,modifier=Modifier.testTag("onboarding_exit")) { Icon(MiraIcons.Exit,t("앱 나가기","Exit app")) }
             }
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -80,6 +80,10 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
                 },style=MaterialTheme.typography.headlineSmall)
                 when(page) {
                     0->{
+                        if (!cloudAvailable) Text(t(
+                            "이 버전은 새 이미지를 생성할 수 없어요. 내 사진을 고르거나 기본 아바타로 채팅을 시작하세요.",
+                            "Image generation is off in this build. Choose your own photo or start chatting with the default avatar."
+                        ), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("avatar_local_choices"))
                         photoPicker?.invoke()
                         if (state.busy && photoPicker != null) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -97,7 +101,7 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
                         AvatarChoices(AvatarGender.entries,prefs.gender,ko,"gender",!state.busy) { update(prefs.copy(gender=it)) }
                     }
                     1->{
-                        Text(t("첫인상과 표정에 반영할 분위기예요. 대화의 성격 단계는 바꾸지 않아요.","This shapes the portrait's expression and first impression. It does not change conversation stages."),color=MiraPalette.Muted,style=MaterialTheme.typography.bodyMedium)
+                        Text(t("첫인상과 표정에 반영할 분위기예요. 대화 모드는 바꾸지 않아요.","This shapes the portrait's expression and first impression. It does not change chat modes."),color=MiraPalette.Muted,style=MaterialTheme.typography.bodyMedium)
                         AvatarChoices(AvatarMood.entries,prefs.mood,ko,"mood",!state.busy) { update(prefs.copy(mood=it)) }
                     }
                     2->{
@@ -123,11 +127,13 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
                                     style=MaterialTheme.typography.bodyMedium,modifier=Modifier.testTag("onboarding_summary"))
                             }
                         }
-                        Text(t("Firebase에는 여기서 고른 외형 선택지만 전달돼요.","Firebase receives only the appearance choices shown here."),style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
-                        Text(t("후보 3장은 최대 3회의 이미지 생성을 요청하며 비용이 발생할 수 있어요. 취소해도 이미 진행된 요청의 비용은 발생할 수 있어요.","Three portraits request up to three image generations and may incur charges. Cancelling may not cancel charges for requests already started."),style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
-                        Row(Modifier.fillMaxWidth().toggleable(state.consent,role=Role.Checkbox,onValueChange=consent).testTag("onboarding_consent"),verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked=state.consent,onCheckedChange=null)
-                            Text(t("외형 취향 전송과 후보 3장 생성 허용","Allow sending these choices to generate three portraits"),style=MaterialTheme.typography.bodyMedium)
+                        if (cloudAvailable) {
+                            Text(t("Firebase에는 여기서 고른 외형 선택지만 전달돼요.","Firebase receives only the appearance choices shown here."),style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
+                            Text(t("후보 3장은 최대 3회의 이미지 생성을 요청하며 비용이 발생할 수 있어요. 취소해도 이미 진행된 요청의 비용은 발생할 수 있어요.","Three portraits request up to three image generations and may incur charges. Cancelling may not cancel charges for requests already started."),style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
+                            Row(Modifier.fillMaxWidth().toggleable(state.consent,role=Role.Checkbox,onValueChange=consent).testTag("onboarding_consent"),verticalAlignment=Alignment.CenterVertically) {
+                                Checkbox(checked=state.consent,onCheckedChange=null)
+                                Text(t("외형 취향 전송과 후보 3장 생성 허용","Allow sending these choices to generate three portraits"),style=MaterialTheme.typography.bodyMedium)
+                            }
                         }
                         if(!cloudAvailable) Text(t("이미지 생성 연결을 준비 중이에요. 나중에 설정에서 다시 만들 수 있어요.","Image generation needs setup. You can return here from settings later."),color=MiraPalette.Muted,modifier=Modifier.testTag("onboarding_setup_notice"))
                         if(state.busy) Text(t("MIRA의 모습을 만들고 있어요. ${state.candidates.count { it.status==AvatarCandidateStatus.READY || it.status==AvatarCandidateStatus.FAILED }}/3","Creating MIRA's portraits. ${state.candidates.count { it.status==AvatarCandidateStatus.READY || it.status==AvatarCandidateStatus.FAILED }}/3"),modifier=Modifier.testTag("onboarding_progress"))
@@ -149,9 +155,19 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
             HorizontalDivider(color=MiraPalette.Line)
             Row(Modifier.fillMaxWidth().imePadding().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 if(page>0) TextButton(onClick={step(page-1)},enabled=!state.busy,modifier=Modifier.testTag("onboarding_back")) { Text(t("이전","Back")) }
-                if(page<5) Button(onClick={step(page+1)},enabled=!state.busy,modifier=Modifier.weight(1f).testTag("onboarding_next")) { Text(t("다음","Continue")) }
+                if (page == 0 && !cloudAvailable && exit != null) {
+                    TextButton(onClick = { step(1) }, enabled = !state.busy, modifier = Modifier.testTag("onboarding_next")) {
+                        Text(t("취향 설정", "Preferences"))
+                    }
+                    Button(onClick = skip, enabled = !state.busy, modifier = Modifier.weight(1f).testTag("onboarding_start_chat")) {
+                        Text(t("기본 아바타로 시작", "Start with default avatar"))
+                    }
+                } else if(page<5) Button(onClick={step(page+1)},enabled=!state.busy,modifier=Modifier.weight(1f).testTag("onboarding_next")) { Text(t("다음","Continue")) }
                 else if(state.busy) OutlinedButton(onClick=cancel,modifier=Modifier.weight(1f).testTag("onboarding_cancel")) { Text(t("생성 중단","Stop generation")) }
                 else if(state.candidates.isNotEmpty()) Button(onClick=apply,enabled=state.preview!=null,modifier=Modifier.weight(1f).testTag("onboarding_apply")) { Text(t("선택한 MIRA와 시작하기","Start with this MIRA")) }
+                else if (!cloudAvailable) Button(onClick = skip, modifier = Modifier.weight(1f).testTag("onboarding_continue")) {
+                    Text(if (exit != null) t("채팅으로 이동", "Go to chat") else t("외형 설정으로 돌아가기", "Back to appearance"))
+                }
                 else Button(onClick={generate(prefs)},enabled=state.loaded && state.consent && cloudAvailable,modifier=Modifier.weight(1f).testTag("onboarding_generate")) { Text(t("후보 3장 만들기","Create three portraits")) }
             }
         }

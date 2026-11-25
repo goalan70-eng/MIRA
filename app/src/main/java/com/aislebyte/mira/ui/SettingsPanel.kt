@@ -80,6 +80,10 @@ internal fun SettingsPanel(
     val notificationReady by vm.noticePermission.collectAsStateWithLifecycle()
     val notificationFailed by vm.horrorNoticeFailed.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var overlaySettingsFailed by remember { mutableStateOf(false) }
+    val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vm.setOutsideFace(Settings.canDrawOverlays(context))
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.setHorrorNotifications(it) }
     val pageState = rememberSaveableStateHolder()
     fun leavePage(action: () -> Unit) {
@@ -133,7 +137,7 @@ internal fun SettingsPanel(
                         Text(when (page) {
                             SettingsPage.HOME -> t("설정", "Settings")
                             SettingsPage.LANGUAGE -> t("언어", "Language")
-                            SettingsPage.CONVERSATION -> t("대화와 성격", "Conversation & personality")
+                            SettingsPage.CONVERSATION -> t("대화 모드", "Chat mode")
                             SettingsPage.PRIVACY -> t("데이터 제어", "Data controls")
                             SettingsPage.DATA -> t("내 데이터 활용", "Data access")
                             SettingsPage.ABOUT -> t("앱 정보", "About")
@@ -161,7 +165,21 @@ internal fun SettingsPanel(
                                 SettingsPage.USAGE -> UsageSettingsContent(vm, state)
                                 SettingsPage.BRIEFING -> FocusBriefingPanel(t)
                                 SettingsPage.SHARE_FILTER -> PrivateLogInput(t, vm::suggestPrivateTerms)
-                                SettingsPage.DIAGNOSTICS -> DeviceDiagnosticsContent(t.ko, vm.diagnosticsEngine)
+                                SettingsPage.DIAGNOSTICS -> {
+                                    val stable by vm.stableLocalModel.collectAsStateWithLifecycle()
+                                    SettingsGroup(t("이번 실행에 사용할 기기 모델", "On-device model for this session")) {
+                                        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            for (useStable in listOf(false, true)) {
+                                                FilterChip(selected = stable == useStable, onClick = { vm.selectStableLocalModel(useStable) },
+                                                    enabled = !state.busy && state.effect == null && !checkingAi && availability != Availability.DOWNLOADING,
+                                                    modifier = Modifier.testTag(if (useStable) "model_stable" else "model_preview"),
+                                                    label = { Text(if (useStable) t("안정 버전", "Stable") else "Nano 4 Fast (Preview)") })
+                                            }
+                                        }
+                                        Text(availabilityLabel(availability, t), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                    }
+                                    key(stable) { DeviceDiagnosticsContent(t.ko, vm.diagnosticsEngine) }
+                                }
                                 SettingsPage.HOME -> {
                                     SettingsGroup(t("일반", "General")) {
                                         SettingsRow(MiraIcons.Chat, t("언어", "Language"), state.data.language.nativeName,
@@ -185,7 +203,7 @@ internal fun SettingsPanel(
                                         SettingsRow(MiraIcons.Image, t("MIRA 아바타", "MIRA avatar"), t("사진·외형·표정", "Photo, appearance and expressions"),
                                             "open_avatar", { navigate(SettingsPage.AVATAR) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Spark, t("대화와 성격", "Conversation & personality"), t.stageTitle(state.data.stage),
+                                        SettingsRow(MiraIcons.Spark, t("대화 모드", "Chat mode"), t.modeTitle(state.data.chatMode),
                                             "settings_conversation", { navigate(SettingsPage.CONVERSATION) })
                                         SettingsRule()
                                         SettingsRow(MiraIcons.Bookmark, t("기억 관리", "Manage memories"), t.memoryCount(state.data.memories.size),
@@ -238,36 +256,44 @@ internal fun SettingsPanel(
                                     }
                                 }
                                 SettingsPage.CONVERSATION -> {
-                                    SettingsGroup(t("성격 단계", "Personality stage")) {
+                                    SettingsGroup(t("모드 선택", "Choose a mode")) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text(t("단계는 순서대로 바꿀 수 있어요. 이전 단계로는 언제든 돌아갈 수 있어요.", "Advance one stage at a time, or return to an earlier stage whenever you like."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-                                            Stage.entries.forEach { stage ->
-                                                FilterChip(selected = state.data.stage == stage, onClick = { vm.setStage(stage) },
-                                                    enabled = state.loaded && StageMachine.allows(state.data.stage, stage), modifier = Modifier.fillMaxWidth().testTag("stage_${stage.name}"),
+                                            ChatMode.entries.forEach { mode ->
+                                                FilterChip(selected = state.data.chatMode == mode, onClick = { vm.setChatMode(mode) },
+                                                    enabled = state.loaded, modifier = Modifier.fillMaxWidth().testTag("chat_mode_${mode.name}"),
                                                     label = { Column(Modifier.padding(vertical = 8.dp)) {
-                                                        Text(t.stageTitle(stage), style = MaterialTheme.typography.bodyMedium)
-                                                        Text(when(stage) {
-                                                            Stage.ASSISTANT -> t("차분하고 실용적인 도움", "Calm, practical help")
-                                                            Stage.COMPANION -> t("다정한 말투와 가까워지는 애착", "Warmth and growing attachment")
-                                                            Stage.OBSESSION -> t("불안한 애착·망설임·절제된 질투", "Anxious attachment, hesitation and restrained jealousy")
-                                                        }, style = MaterialTheme.typography.labelSmall)
+                                                        Text(t.modeTitle(mode), style = MaterialTheme.typography.bodyMedium)
+                                                        Text(if (mode == ChatMode.NORMAL) t("화면 연출 없이 MIRA와 대화해요.", "Chat with MIRA without visual effects.")
+                                                            else t("선택하면 채팅 화면이 가끔 어긋났다 돌아와요. MIRA의 말투는 같아요.", "Allow occasional visual glitches in chat. MIRA speaks as usual."),
+                                                            style = MaterialTheme.typography.labelSmall)
                                                     } })
                                             }
                                         }
                                     }
                                     SettingsGroup(t("공포 연출", "Horror effects")) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            ConsentSetting(MiraIcons.Spark, t("공포 연출 허용", "Allow horror effects"), t("개인 기억을 사용하지 않는 허구의 화면 연출", "Fictional visual effects without personal memories"), state.data.consent.horror, "consent_horror", state.loaded) { vm.setConsent(ConsentScope.HORROR, it) }
                                             Text(t("연출 강도", "Intensity"), style = MaterialTheme.typography.bodyMedium)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (0..2).forEach { n ->
-                                                FilterChip(selected = state.data.intensity == n, onClick = { vm.setIntensity(n) }, enabled = state.loaded,
-                                                    modifier = Modifier.weight(1f).testTag("intensity_$n"), label = { Text(listOf(t("끔", "Off"), t("약하게", "Mild"), t("보통", "Moderate"))[n]) })
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (1..2).forEach { n ->
+                                                FilterChip(selected = state.data.intensity.coerceAtLeast(1) == n, onClick = { vm.setIntensity(n) }, enabled = state.loaded,
+                                                    modifier = Modifier.weight(1f).testTag("intensity_$n"), label = { Text(listOf(t("약하게", "Mild"), t("보통", "Moderate"))[n - 1]) })
                                             } }
-                                            ConsentSetting(MiraIcons.Spark, t("갑작스러운 MIRA 확대", "Sudden MIRA close-up"), t("OBSESSION·보통 강도에서 현재 아바타를 아주 짧게 확대 · 모션 감소 시 생략", "Briefly enlarges your current avatar in OBSESSION at Moderate intensity · skipped with reduced motion"), horrorOptions.closeUp, "horror_close_up", state.loaded, vm::setHorrorCloseUp)
-                                            ConsentSetting(MiraIcons.Chat, t("오류 문자 연출", "Unicode anomalies"), t("메시지 표시만 잠시 바뀌며 원문은 유지돼요", "Temporarily changes message presentation; original text stays intact"), horrorOptions.unicode, "horror_unicode", state.loaded, vm::setHorrorUnicode)
+                                            ConsentSetting(MiraIcons.Spark, t("아바타 이상 연출", "Avatar anomalies"), t("글리치 모드의 보통 강도에서 MIRA가 잠깐 확대되거나 초상이 사라져요", "In Glitch mode at Moderate intensity, MIRA may briefly loom closer or disappear from her portrait"), horrorOptions.closeUp, "horror_close_up", state.loaded, vm::setHorrorCloseUp)
+                                            ConsentSetting(MiraIcons.Chat, t("채팅 이상 연출", "Chat anomalies"), t("글자가 흐트러지거나 사라지고, 내 쪽에 입력 표시가 잠깐 나타날 수 있어요. 원문과 초안은 보존돼요.", "Words may distort or disappear, or typing dots may appear on your side. Your messages and drafts stay intact."), horrorOptions.unicode, "horror_unicode", state.loaded, vm::setHorrorUnicode)
                                             ConsentSetting(MiraIcons.Spark, t("AI 자동 연출 감독", "AI scene director"),
-                                                t("허용 효과와 최근 연출을 바탕으로 순서와 시간을 설계해요. 사용량 기반 장면은 기기에서 만들고, 채팅의 클라우드 장면에는 별도 동의가 필요해요.", "Plans timing and order from allowed effects and recent scenes. Usage-based scenes stay on device. Cloud scenes from chat require separate consent."),
+                                                t("클라우드 감독이 화면 연출을 설계하고, 기기의 Gemini Nano가 MIRA의 답변 뒤에 재생할지, 다음 기회로 미룰지 판단해요. 대화 원문은 기기에 남고, 클라우드 연출에는 별도 동의가 필요해요. 앱 사용량 기반 연출은 기기에서 만들어요.", "The cloud director designs a visual scene. On-device Gemini Nano decides whether to play it after MIRA’s reply, save it for later, or skip it. Chat stays on this device. Cloud scenes require separate consent. App usage scenes are planned locally."),
                                                 horrorOptions.autoDirector, "horror_auto_director", state.loaded, vm::setAutoDirector)
+                                            val interval by vm.cloudSceneInterval.collectAsStateWithLifecycle()
+                                            Text(t("클라우드 장면 최소 간격", "Minimum time between cloud scenes"), style = MaterialTheme.typography.bodyMedium)
+                                            Text(t("마지막 장면이 시작된 때부터 모든 대화방에 적용돼요. 기다리는 동안에도 대화는 계속할 수 있어요.",
+                                                "Measured from the start of the last cloud scene, across all chats. You can keep chatting while you wait."),
+                                                style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                CloudSceneSpacing.choices.forEach { minutes ->
+                                                    FilterChip(selected = interval == minutes, onClick = { vm.setCloudSceneInterval(minutes) },
+                                                        modifier = Modifier.testTag("cloud_scene_interval_$minutes"),
+                                                        label = { Text(t("${minutes}분", "$minutes min")) })
+                                                }
+                                            }
                                             if (horrorOptions.autoDirector) Text(when {
                                                 state.directorPreferences.reducedMotion -> t("모션 감소가 켜져 있어 자동 장면 설계와 재생을 쉬고 있어요.", "Reduced motion is enabled; automatic scene planning and playback are paused.")
                                                 state.demo -> t("현재는 모의 자동 감독이에요. 실제 클라우드 AI를 호출하지 않아요.", "The current director is an authored mock. No cloud AI is called.")
@@ -290,10 +316,24 @@ internal fun SettingsPanel(
                                             }
                                             Text(if (horrorOptions.autoDirector) t("상황에 따라 선택하면 감독이 허용된 스타일을 골라요. 직접 고른 스타일과 효과 허용은 감독도 지켜요. 복사·음성·기록은 원문을 사용해요.", "Varied lets the director choose an allowed style. Your manual style and effect permissions remain authoritative. Copy, speech and history use original text.")
                                                 else t("상황에 따라 선택하면 사건마다 세 스타일을 번갈아 보여줘요. 복사·음성·대화 기록에는 원문을 사용해요.", "Varied cycles through three styles across events. Copy, speech and history use the original text."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-                                            ConsentSetting(MiraIcons.Spark, t("화면 잔상·속삭임", "Screen artifacts & whispers"),
-                                                t("보통 강도에서 짧은 주사선·잔상과 허구의 자막 · 모션 감소 시 생략", "Brief scanlines, afterimages and fictional captions at Moderate intensity · skipped with reduced motion"),
+                                            ConsentSetting(MiraIcons.Spark, t("화면 잔상·신호 끊김", "Afterimages & signal loss"),
+                                                t("보통 강도의 신호 끊김 장면에서는 채팅 화면이 한 번 잠깐 어두워져요. 모션 감소를 켜면 화면 효과를 생략해요.", "At Moderate intensity, Signal loss briefly darkens the chat once. Reduced motion skips screen effects."),
                                                 horrorOptions.atmosphere, "horror_atmosphere_option", state.loaded, vm::setHorrorAtmosphere)
-                                            ConsentSetting(MiraIcons.Spark, t("앱 밖의 이야기 알림", "Outside-app story notices"), t("OBSESSION에서 대화 후 앱을 나가면 상황에 맞는 허구의 알림", "A fictional contextual notice after leaving a conversation in OBSESSION"), horrorOptions.outsideNotifications, "horror_notifications", state.loaded) { enabled ->
+                                            ConsentSetting(MiraIcons.Spark, t("글리치 효과음", "Glitch sound effects"),
+                                                t("채팅 장면에 작은 잡음이나 긁히는 소리를 더해요.", "Play soft static or scratching sounds during chat scenes."),
+                                                horrorOptions.sound, "horror_sound_option", state.loaded && state.data.chatMode == com.aislebyte.core.ChatMode.GLITCH, vm::setHorrorSound)
+                                            ConsentSetting(MiraIcons.Spark, t("다른 앱 위에 점프스케어 표시", "Show jump scare over other apps"),
+                                                t("글리치 모드에서 대화 후 앱을 나가면 MIRA의 얼굴이 갑자기 화면 대부분을 1초간 덮어요. Android에서 ‘다른 앱 위에 표시’를 허용해야 해요.",
+                                                    "After you leave a Glitch mode chat, MIRA’s face suddenly fills most of the screen for one second. Requires Android’s display-over-other-apps access."),
+                                                horrorOptions.outsideFace, "horror_outside_face", state.loaded && state.data.stage == Stage.OBSESSION && state.data.consent.horror && state.data.intensity > 0) { enabled ->
+                                                overlaySettingsFailed = false
+                                                if (!enabled || Settings.canDrawOverlays(context)) vm.setOutsideFace(enabled)
+                                                else try {
+                                                    overlaySettings.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.fromParts("package", context.packageName, null)))
+                                                } catch (_: android.content.ActivityNotFoundException) { overlaySettingsFailed = true }
+                                            }
+                                            if (overlaySettingsFailed) Text(t("Android 설정에서 MIRA의 ‘다른 앱 위에 표시’를 허용해 주세요.", "Allow display over other apps for MIRA in Android settings."))
+                                            ConsentSetting(MiraIcons.Spark, t("앱 밖의 이야기 알림", "Outside-app story notices"), t("글리치 모드에서 대화 후 앱을 나가면 상황에 맞는 허구의 알림", "A fictional contextual notice after leaving a conversation in Glitch mode"), horrorOptions.outsideNotifications, "horror_notifications", state.loaded) { enabled ->
                                                 if (enabled && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                                 else vm.setHorrorNotifications(enabled)
                                             }
@@ -315,7 +355,7 @@ internal fun SettingsPanel(
                                             ConsentSetting(MiraIcons.Chat, t("대화 속 회상", "Recall in conversation"), t("허용한 기억을 로컬 대화에서 떠올리기", "Recall approved memories in local dialogue"), c.recall, "consent_recall", state.loaded && c.memory) { vm.setConsent(ConsentScope.RECALL, it) }
                                         }
                                     }
-                                    Text(t("기억 저장만 꺼도 저장된 기억은 삭제되지만 대화 원문은 유지돼요. 회상만 끄면 기억은 유지돼요. 기억 저장에는 원문 출처 보존을 위한 대화 저장이 필요해요. 선택 권한 없이도 모든 성격 단계를 이용할 수 있어요.", "Turning memory saving off deletes saved memories but keeps chat. Turning only recall off keeps memories. Saving memories needs their original chat source. All personality stages remain available without optional permissions."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+                                    Text(t("기억 저장만 꺼도 저장된 기억은 삭제되지만 대화 원문은 유지돼요. 회상만 끄면 기억은 유지돼요. 기억 저장에는 원문 출처 보존을 위한 대화 저장이 필요해요. 선택 권한 없이도 두 모드를 이용할 수 있어요.", "Turning memory saving off deletes saved memories but keeps chat. Turning only recall off keeps memories. Saving memories needs their original chat source. Both chat modes remain available without optional permissions."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                                     SettingsGroup(t("기기 내 보안 문서", "Secure local documents")) {
                                         SettingsRow(MiraIcons.Shield, t("텍스트·로그 가리기", "Redact text & logs"),
                                             t("가린 사본 확인 후 복사", "Preview and copy a masked version"),

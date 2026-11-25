@@ -50,7 +50,7 @@ internal fun warpLocalAvatarExpression(
 
     // The platform detector supplies the midpoint and separation of the eyes.
     val mouth = ExpressionArea(face.x, face.y + distance * .90f, distance * .60f, distance * .34f)
-    val leftEye = ExpressionArea(face.x - distance * .50f, face.y, distance * .35f, distance * .36f)
+    val leftEye = ExpressionArea(face.x - distance * .50f, face.y, distance * .19f, distance * .12f)
     val rightEye = leftEye.copy(x = face.x + distance * .50f)
     require(listOf(leftEye, rightEye, mouth).all {
         Color.alpha(source.getPixel(it.x.roundToInt(), it.y.roundToInt())) == 255
@@ -58,15 +58,10 @@ internal fun warpLocalAvatarExpression(
 
     val areas = when (expression) {
         AvatarExpression.SMILE -> listOf(mouth.copy(widthStretch = .09f, cornerLift = .27f))
-        AvatarExpression.NEUTRAL -> listOf(mouth.copy(widthStretch = -.08f, heightStretch = -.34f, cornerLift = -.30f))
-        AvatarExpression.THINKING -> listOf(
-            leftEye.copy(y = leftEye.y - distance * .12f, lift = .08f),
-            rightEye.copy(y = rightEye.y - distance * .10f, lift = -.04f),
-        )
         AvatarExpression.HORROR_NEUTRAL -> listOf(
-            leftEye.copy(heightStretch = .18f),
-            rightEye.copy(heightStretch = .18f),
-            mouth.copy(widthStretch = -.06f, heightStretch = -.18f),
+            leftEye.copy(shade = .52f),
+            rightEye.copy(shade = .52f),
+            mouth.copy(heightStretch = -.20f, cornerLift = -.10f),
         )
     }
     val original = IntArray(width * height).also { source.getPixels(it, 0, width, 0, 0, width, height) }
@@ -84,15 +79,23 @@ internal fun warpLocalAvatarExpression(
                 val index = y * width + x
                 if (falloff <= 0f || Color.alpha(original[index]) != 255) continue
 
+                if (area.shade > 0f) {
+                    // Keep the eyelids and gaze in place. Soften reflections at the detected eye centers.
+                    val light = 1f - area.shade * falloff * falloff
+                    val pixel = original[index]
+                    output[index] = Color.rgb(
+                        (Color.red(pixel) * light).roundToInt(),
+                        (Color.green(pixel) * light).roundToInt(),
+                        (Color.blue(pixel) * light).roundToInt(),
+                    )
+                    continue
+                }
                 val influence = falloff * falloff * distance
                 val sampleX = x - area.widthStretch * localX * influence
-                val sampleY = y + (area.lift - area.heightStretch * localY + area.cornerLift * localX * localX) * influence
+                val sampleY = y + (-area.heightStretch * localY + area.cornerLift * localX * localX) * influence
                 sampleOpaquePixel(original, width, height, sampleX, sampleY)?.let { output[index] = it }
             }
         }
-    }
-    if (expression == AvatarExpression.NEUTRAL) {
-        require(!output.contentEquals(original)) { "Could not adjust the mouth in this portrait" }
     }
     return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
 }
@@ -104,8 +107,8 @@ private data class ExpressionArea(
     val radiusY: Float,
     val widthStretch: Float = 0f,
     val heightStretch: Float = 0f,
-    val lift: Float = 0f,
     val cornerLift: Float = 0f,
+    val shade: Float = 0f,
 )
 
 private fun sampleOpaquePixel(pixels: IntArray, width: Int, height: Int, x: Float, y: Float): Int? {

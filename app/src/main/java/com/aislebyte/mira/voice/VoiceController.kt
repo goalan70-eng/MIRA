@@ -1,5 +1,6 @@
 package com.aislebyte.mira.voice
 
+import com.aislebyte.core.SceneDelivery
 import com.aislebyte.core.Language
 import com.aislebyte.core.Revision
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +15,7 @@ data class VoiceEnvironment(val foreground: Boolean = false, val loaded: Boolean
 data class VoiceState(val enabled: Boolean = false, val autoRead: Boolean = false, val checking: Boolean = false,
                       val sttService: Boolean = false, val sttReady: Boolean = false, val ttsReady: Boolean = false,
                       val microphoneGranted: Boolean = false, val phase: VoicePhase = VoicePhase.IDLE, val transcript: String? = null,
-                      val speakingMessageId: String? = null, val mouthOpen: Float = 0f, val notice: VoiceNotice = VoiceNotice.OFF)
+                      val performancePause: Boolean = false, val speakingMessageId: String? = null, val mouthOpen: Float = 0f, val notice: VoiceNotice = VoiceNotice.OFF)
 
 /** Main-thread coordinator. Voice drafts are ephemeral; this class cannot send or save a chat. */
 class VoiceController(private val input: LocalSpeechInput, private val output: LocalSpeechOutput, private val scope: CoroutineScope,
@@ -31,11 +32,13 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
     private var readinessChecked = false
     private var preparation: Job? = null
     private var guard: Job? = null
+    private var interlude: Job? = null
     private fun eligible(e: VoiceEnvironment = environment) = !closed && state.value.enabled && e.foreground && e.loaded && !e.blocked && current(e)
     private fun halt(notice: VoiceNotice, transcript: String? = null) {
         token++; guard?.cancel(); guard = null
+        interlude?.cancel(); interlude = null
         input.cancel(); output.stop()
-        mutable.value = state.value.copy(phase = VoicePhase.IDLE, speakingMessageId = null, mouthOpen = 0f, transcript = transcript, notice = notice)
+        mutable.value = state.value.copy(phase = VoicePhase.IDLE, performancePause = false, speakingMessageId = null, mouthOpen = 0f, transcript = transcript, notice = notice)
     }
     private fun cancelProbe() { probe++; preparation?.cancel(); preparation = null; mutable.value = state.value.copy(checking = false) }
     fun sync(environment: VoiceEnvironment) {
@@ -121,25 +124,59 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
         }
         if (serial == token) { if (accepted) watch(serial, snapshot, true) else halt(VoiceNotice.UNAVAILABLE) }
     }
-    fun speak(messageId: String, text: String) {
+    fun speak(messageId: String, text: String, delivery: SceneDelivery? = null) {
         if (!eligible()) return
         if (text.length > 3000) { halt(VoiceNotice.TOO_LONG); return }
         if (!state.value.ttsReady || text.isBlank() || !readable(messageId, text)) { halt(VoiceNotice.UNAVAILABLE); return }
-        halt(VoiceNotice.NONE); val serial = token; val snapshot = environment; rangeAt = null
-        mutable.value = state.value.copy(phase = VoicePhase.SPEECH_PENDING, speakingMessageId = messageId)
-        val accepted = output.speak(text, java.util.UUID.randomUUID().toString()) { event ->
-            if (serial != token) return@speak
-            if (!eligible(snapshot) || environment != snapshot || !readable(messageId, text)) { halt(VoiceNotice.STALE); return@speak }
-            when (event) {
-                VoiceOutputEvent.Started -> { speakingAt = now(); mutable.value = state.value.copy(phase = VoicePhase.SPEAKING, mouthOpen = LipSync.opening(true, 0)) }
-                is VoiceOutputEvent.Range -> if (event.start >= 0 && event.end > event.start && event.end <= text.length) rangeAt = now()
-                is VoiceOutputEvent.AudioGenerated -> Unit
-                VoiceOutputEvent.Finished -> halt(VoiceNotice.NONE)
-                VoiceOutputEvent.Failed -> halt(VoiceNotice.FAILED)
-            }
+        halt(VoiceNotice.NONE)
+        val serial = token
+        val snapshot = environment
+        val split = delivery?.let { sentenceBreak.find(text)?.range?.last?.plus(1) }
+        val pauseMs = when (delivery) {
+            SceneDelivery.HESITANT -> 850L
+            SceneDelivery.DEADPAN -> 650L
+            SceneDelivery.BRIGHT -> 450L
+            null -> 0L
         }
-        if (serial == token) { if (accepted) watch(serial, snapshot, false, messageId, text) else halt(VoiceNotice.UNAVAILABLE) }
+        fun valid() = eligible(snapshot) && environment == snapshot && readable(messageId, text)
+        fun play(part: String, first: Boolean) {
+            if (serial != token) return
+            if (!valid()) { halt(VoiceNotice.STALE); return }
+            rangeAt = null
+            var ended = false
+            val accepted = output.speak(part, java.util.UUID.randomUUID().toString()) callback@{ event ->
+                if (serial != token || ended) return@callback
+                if (!valid()) { halt(VoiceNotice.STALE); return@callback }
+                when (event) {
+                    VoiceOutputEvent.Started -> {
+                        speakingAt = now()
+                        mutable.value = state.value.copy(phase = VoicePhase.SPEAKING, performancePause = false, mouthOpen = LipSync.opening(true, 0))
+                    }
+                    is VoiceOutputEvent.Range -> if (event.start >= 0 && event.end in (event.start + 1)..part.length) rangeAt = now()
+                    is VoiceOutputEvent.AudioGenerated -> Unit
+                    VoiceOutputEvent.Failed -> halt(VoiceNotice.FAILED)
+                    VoiceOutputEvent.Finished -> {
+                        ended = true
+                        if (first && split != null) {
+                            mutable.value = state.value.copy(phase = VoicePhase.SPEECH_PENDING, performancePause = true, mouthOpen = 0f)
+                            interlude = scope.launch {
+                                delay(pauseMs)
+                                if (serial == token) {
+                                    mutable.value = state.value.copy(performancePause = false)
+                                    play(text.substring(split).trimStart(), false)
+                                }
+                            }
+                        } else halt(VoiceNotice.NONE)
+                    }
+                }
+            }
+            if (!accepted && serial == token) halt(VoiceNotice.UNAVAILABLE)
+        }
+        mutable.value = state.value.copy(phase = VoicePhase.SPEECH_PENDING, speakingMessageId = messageId)
+        play(if (split == null) text else text.substring(0, split), true)
+        if (serial == token) watch(serial, snapshot, false, messageId, text)
     }
+    private val sentenceBreak = Regex("""[.!?。！？…]+(?=\s+\S)""")
     fun takeTranscript(draft: String = ""): String? {
         if (!eligible()) { halt(VoiceNotice.STALE); return null }
         val text = VoiceDraftPolicy.append(draft, state.value.transcript ?: return null) ?: return null
