@@ -29,7 +29,7 @@ class AndroidHomeShortcutPort(private val context:Context,private val avatar:sus
         if(pin && image==null) return@withContext false
         val bitmap=image?.let{HomeIconRenderer.render(it,look)}
         try {
-            val icon=bitmap?.let{Icon.createWithAdaptiveBitmap(it)} ?: Icon.createWithResource(context,R.drawable.ic_mira)
+            val icon=bitmap?.let{Icon.createWithAdaptiveBitmap(it)} ?: Icon.createWithResource(context,R.mipmap.ic_mila)
             val info=ShortcutInfo.Builder(context,shortcutId).setShortLabel(label)
                 .setLongLabel(label).setActivity(ComponentName(context,MainActivity::class.java))
                 .setIcon(icon).setIntent(Intent(context,MainActivity::class.java).setAction(Intent.ACTION_VIEW)

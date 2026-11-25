@@ -20,7 +20,7 @@
     <!-- Special access is granted by the user in Android settings, never at install time. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <application android:name=".MiraApplication" android:label="@string/app_name"
-        android:icon="@drawable/ic_mira" android:roundIcon="@drawable/ic_mira"
+        android:icon="@mipmap/ic_mila" android:roundIcon="@mipmap/ic_mila"
         android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="@xml/backup_rules"
         android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
