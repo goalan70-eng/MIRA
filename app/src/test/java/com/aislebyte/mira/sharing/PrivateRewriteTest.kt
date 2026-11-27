@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PrivateRewriteTest {
+    @Test fun labeledIbansAreFlaggedAndFullyMaskedWithoutEatingTheNextField() {
+        val values = listOf("DE89 3704 0044 0532 0130 00", "GB82WEST12345698765432", "GB82\u00a0WEST\u00a01234\u00a05698\u00a07654\u00a032")
+        for (value in values) {
+            val source = "IBAN: $value; note"
+            val review = com.aislebyte.mira.documents.buildDocumentReview(listOf(source), pdf = false)
+            assertEquals(listOf(com.aislebyte.mira.documents.DocumentIndicatorKind.ACCOUNT), review.indicators.map { it.kind })
+            assertEquals("[Account 1]; note", PrivateRewrite.render(source, PrivateRewrite.rules(source), false))
+        }
+    }
+
     @Test fun replacesRepeatedNamesConsistentlyAndPreservesTheQuestion() {
         val source = "민서가 민서에게 보낸 오로라 견적은 얼마야?"
         val terms = PrivateRewrite.modelTerms(source, "PERSON|민서\nPROJECT|오로라")!!

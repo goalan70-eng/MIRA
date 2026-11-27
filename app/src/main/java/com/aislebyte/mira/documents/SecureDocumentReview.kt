@@ -9,7 +9,8 @@ internal const val MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 internal const val MAX_PLAIN_BYTES = 256 * 1024
 internal const val MAX_PDF_PAGES = 60
 internal const val MAX_EXTRACTED_CHARS = 96_000
-internal const val DOCUMENT_TIMEOUT_MS = 15_000L
+// Includes starting the isolated reader and loading the bundled OCR engine on its first use.
+internal const val DOCUMENT_TIMEOUT_MS = 45_000L
 
 internal data class DocumentQuote(val location: Int, val text: String) {
     override fun toString() = "DocumentQuote(location=$location)"
@@ -56,13 +57,17 @@ private const val KOREAN_PHONE =
     """(?:(?:\(0(?:$KOREAN_AREA)\)|0(?:$KOREAN_AREA))|\+82[ .-]?(?:\(0\)[ .-]?)?(?:$KOREAN_AREA))[ .-]?[0-9]{3,4}[ .-]?[0-9]{4}"""
 private const val NORTH_AMERICAN_PHONE =
     """(?:\+?1[ .-]?)?(?:\([2-9][0-9]{2}\)[ .-]?|[2-9][0-9]{2}[ .-])[0-9]{3}[ .-][0-9]{4}"""
+// Printed IBANs use groups of four, with a shorter final group. Compact IBANs use 15–34 characters.
+private const val IBAN_SPACE = """[ \t\u00a0\u202f]"""
+private const val IBAN_VALUE =
+    """[A-Z]{2}[0-9]{2}(?:[A-Z0-9]{11,30}|(?:$IBAN_SPACE+[A-Z0-9]{4}){2,7}$IBAN_SPACE+[A-Z0-9]{1,4}|(?:$IBAN_SPACE+[A-Z0-9]{4}){3,7})(?![A-Z0-9])"""
 private val ALTERNATIVE_HYPHENS = Regex("[‐‑‒–−]")
 private val SENSITIVE_PATTERNS = mapOf(
     DocumentIndicatorKind.EMAIL to Regex("""(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}(?![\p{L}\p{N}_-])"""),
     DocumentIndicatorKind.PHONE to Regex("""(?<!\p{N})(?:$KOREAN_PHONE|$NORTH_AMERICAN_PHONE)(?!\p{N})"""),
     DocumentIndicatorKind.KOREAN_ID to Regex("""(?<!\p{N})[0-9]{6}[ -]?[1-8][0-9]{6}(?!\p{N})"""),
     DocumentIndicatorKind.ACCOUNT to Regex(
-        """(?:계좌(?:번호)?|카드번호|account[ \t]+number|card[ \t]+number|IBAN)[ \t:=：-]{0,8}[A-Z0-9][0-9 -]{6,22}[0-9]""",
+        """\bIBAN[ \t:=：-]{0,8}$IBAN_VALUE|(?:계좌(?:번호)?|카드번호|account[ \t]+number|card[ \t]+number)[ \t:=：-]{0,8}[A-Z0-9][0-9 -]{6,22}[0-9]""",
         RegexOption.IGNORE_CASE,
     ),
     DocumentIndicatorKind.SECRET to Regex(

@@ -10,6 +10,9 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ScrollState
@@ -35,16 +38,24 @@ import androidx.core.content.ContextCompat
 import com.aislebyte.mira.photos.MAX_QUIZ_CANDIDATES
 import com.aislebyte.mira.photos.QuizPhoto
 import com.aislebyte.mira.photos.isTravelQuizScene
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlinx.coroutines.runInterruptible
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeler
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.aislebyte.mira.photos.MAX_QUIZ_QUESTIONS
 import com.aislebyte.mira.photos.MAX_QUIZ_PHOTOS
 import com.aislebyte.mira.photos.PersonPhotoGalleryAccess
 import com.aislebyte.mira.photos.personPhotoGalleryAccess
 import com.aislebyte.mira.photos.personPhotoGalleryPermissions
 import com.aislebyte.mira.photos.randomQuizPhotos
 import com.aislebyte.mira.photos.QuizQuestion
+import com.aislebyte.mira.photos.nearbyQuizPlace
 import com.aislebyte.mira.photos.buildPhotoQuiz
 import com.aislebyte.mira.photos.readQuizPhoto
 import kotlinx.coroutines.CancellationException
@@ -55,6 +66,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private const val PREVIEW_EDGE = 480
+private val inlineExecutor = Executor { it.run() }
 
 internal data class PicturedQuestion(val question: QuizQuestion, val preview: Bitmap)
 internal data class QuizRound(
@@ -63,6 +75,9 @@ internal data class QuizRound(
     val overLimit: Int,
     val missingLocation: Int,
     val missingDate: Int,
+    val requested: Int,
+    val unmatchedLocation: Int = 0,
+    val classificationTimedOut: Boolean = false,
 )
 
 internal suspend fun prepareQuiz(
@@ -71,17 +86,29 @@ internal suspend fun prepareQuiz(
     overLimit: Int,
     includeLocation: Boolean,
     ko: Boolean,
+    questionCount: Int = MAX_QUIZ_QUESTIONS,
+    classificationTimeoutMs: Long = 15_000,
+    classify: (ImageLabeler, Bitmap) -> Task<Boolean> = { labeler, bitmap ->
+        labeler.process(InputImage.fromBitmap(bitmap, 0)).continueWith(inlineExecutor) { labels ->
+            isTravelQuizScene(labels.result.map { it.text to it.confidence })
+        }
+    },
 ): QuizRound = withContext(Dispatchers.IO) {
+    require(questionCount in 1..MAX_QUIZ_QUESTIONS)
     val previews = mutableMapOf<String, Bitmap>()
     val photos = mutableListOf<QuizPhoto>()
     var examined = 0
+    var unmatchedLocation = 0
+    var classificationTimedOut = false
     val options = ImageLabelerOptions.Builder().setConfidenceThreshold(0.60f).build()
     ImageLabeling.getClient(options).use { labeler ->
         for (uri in selected.distinct()) {
             ensureActive()
-            if (photos.size >= MAX_QUIZ_PHOTOS) break
+            if (photos.size >= questionCount) break
             examined++
             val photo = readQuizPhoto(context, uri, includeLocation) ?: continue
+            val hasLocation = includeLocation && photo.latitude != null && photo.longitude != null
+            if (photo.date == null && !hasLocation) continue
             val bitmap = try {
                 val source = ImageDecoder.createSource(context.contentResolver, uri)
                 ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -95,43 +122,84 @@ internal suspend fun prepareQuiz(
             } catch (_: Exception) {
                 continue
             }
-            // One small image at a time, on the IO dispatcher, using the APK's bundled model.
-            val labels = Tasks.await(labeler.process(InputImage.fromBitmap(bitmap, 0)))
-            if (isTravelQuizScene(labels.map { it.text to it.confidence })) {
+            var pending: Task<Boolean>? = null
+            var keepPreview = false
+            try {
+                val scenic = try {
+                    val task = classify(labeler, bitmap)
+                    pending = task
+                    runInterruptible { Tasks.await(task, classificationTimeoutMs, TimeUnit.MILLISECONDS) }
+                } catch (_: TimeoutException) {
+                    classificationTimedOut = true
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw CancellationException("Photo classification interrupted").apply { initCause(e) }
+                } catch (_: Exception) {
+                    false
+                }
+                ensureActive()
+                if (!scenic) continue
+                if (hasLocation && nearbyQuizPlace(photo) == null) {
+                    unmatchedLocation++
+                    if (photo.date == null) continue
+                }
                 photos += photo
                 previews[photo.id] = bitmap
-            } else {
-                bitmap.recycle()
+                keepPreview = true
+            } finally {
+                if (!keepPreview) {
+                    // ML Kit may still be reading the pixels after the coroutine stops waiting.
+                    val task = pending
+                    if (task == null || task.isComplete) bitmap.recycle()
+                    else task.addOnCompleteListener(inlineExecutor) { bitmap.recycle() }
+                }
             }
         }
     }
     val questions = buildPhotoQuiz(photos, ko).map { PicturedQuestion(it, previews.getValue(it.photo.id)) }
     QuizRound(
         questions = questions,
-        unusable = examined - questions.size,
+        requested = questionCount,
+        unusable = examined - questions.size - (if (classificationTimedOut) 1 else 0),
         overLimit = overLimit,
         missingLocation = if (includeLocation) questions.count {
             it.question.photo.latitude == null || it.question.photo.longitude == null
         } else 0,
+        unmatchedLocation = unmatchedLocation,
+        classificationTimedOut = classificationTimedOut,
         missingDate = questions.count { it.question.photo.date == null },
     )
 }
 
+// Private round data lives only in the room's memory until the dialog closes.
+internal class PhotoQuizProgress(val initialCount: String = "5") {
+    val round = mutableStateOf<QuizRound?>(null)
+    val index = mutableIntStateOf(0)
+    val picked = mutableStateOf<String?>(null)
+    val score = mutableIntStateOf(0)
+    val loading = mutableStateOf(false)
+    val notice = mutableStateOf("")
+    var preparation: kotlinx.coroutines.Job? = null
+}
+
 @Composable
-internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    // URIs, metadata, answers and pixels belong only to this instance of the open dialog.
-    var round by remember { mutableStateOf<QuizRound?>(null) }
-    var index by remember { mutableIntStateOf(0) }
-    var picked by remember { mutableStateOf<String?>(null) }
-    var score by remember { mutableIntStateOf(0) }
-    var includeLocation by remember { mutableStateOf(false) }
-    var awaitingPermission by remember { mutableStateOf(false) }
-    var awaitingGallery by remember { mutableStateOf(false) }
-    var awaitingPicker by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf("") }
+internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kotlinx.coroutines.CoroutineScope, onClose: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    var round by progress.round
+    var index by progress.index
+    var picked by progress.picked
+    var countText by rememberSaveable { mutableStateOf(progress.initialCount) }
+    val questionCount = countText.toIntOrNull()?.takeIf { it in 1..MAX_QUIZ_QUESTIONS && countText.all { c -> c in '0'..'9' } }
+    var score by progress.score
+    var includeLocation by rememberSaveable { mutableStateOf(false) }
+    var awaitingPermission by rememberSaveable { mutableStateOf(false) }
+    var awaitingGallery by rememberSaveable { mutableStateOf(false) }
+    var awaitingPicker by rememberSaveable { mutableStateOf(false) }
+    var loading by progress.loading
+    var notice by progress.notice
 
     val dateOnly = t("사진 위치 권한을 사용할 수 없어 촬영일로 퀴즈를 만들어요.",
         "Photo location access is unavailable. The quiz will use capture dates.")
@@ -147,6 +215,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
         unreadableSelections: Int = 0,
         photos: suspend () -> List<Uri>,
     ) {
+        val count = questionCount ?: return
         if (loading) return
         if (notice != dateOnly) notice = ""
         val permitted = includeLocation && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) ==
@@ -156,9 +225,9 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
             notice = dateOnly
         }
         loading = true
-        scope.launch {
+        progress.preparation = scope.launch {
             try {
-                val prepared = prepareQuiz(context, photos(), overLimit, permitted, t.ko)
+                val prepared = prepareQuiz(context, photos(), overLimit, permitted, t.ko, count)
                 round = prepared.copy(unusable = prepared.unusable + unreadableSelections)
                 index = 0
                 picked = null
@@ -213,7 +282,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("내 사진 퀴즈", "My photo quiz"), Modifier.weight(1f).semantics { heading() },
+                    Text(t("내 사진 추억 퀴즈", "Photo memory quiz"), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = onClose, modifier = Modifier.testTag("quiz_close")) {
                         Text(t("닫기", "Close"))
@@ -225,9 +294,15 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (notice.isNotEmpty()) Text(notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         if (current == null) {
-                            Text(t("여행 사진을 고르거나 갤러리에서 무작위로 찾아보세요. 기기에서 바다·산·유적지 같은 풍경을 찾아 최대 ${MAX_QUIZ_PHOTOS}문제를 내요. 닫으면 사진 선택과 점수를 지워요.",
-                                "Choose travel photos or draw from your allowed gallery. MIRA looks for scenery such as beaches, mountains and landmarks on your device, for up to $MAX_QUIZ_PHOTOS questions. Closing clears the selection and score."))
+                            Text(t("여행 사진을 고르거나 갤러리에서 무작위로 찾아보세요. 기기에서 바다·산·유적지 같은 풍경을 찾아 최대 ${MAX_QUIZ_QUESTIONS}문제를 내요. 닫으면 사진 선택과 점수를 지워요.",
+                                "Choose travel photos or draw from your allowed gallery. MIRA looks for scenery such as beaches, mountains and landmarks on your device, for up to $MAX_QUIZ_QUESTIONS questions. Closing clears the selection and score."))
                             val controlsEnabled = !loading && !awaitingPermission && !awaitingPicker && !awaitingGallery
+                            OutlinedTextField(value = countText, onValueChange = { countText = it }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("quiz_question_count"), enabled = controlsEnabled,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text(t("문제 수", "Number of questions")) },
+                                isError = questionCount == null,
+                                supportingText = { Text(t("1~${MAX_QUIZ_QUESTIONS} 사이의 숫자를 입력하세요.", "Enter a number from 1 to $MAX_QUIZ_QUESTIONS.")) })
                             Row(Modifier.fillMaxWidth().testTag("quiz_location")
                                 .toggleable(value = includeLocation, enabled = controlsEnabled, role = Role.Checkbox) { enabled ->
                                     notice = ""
@@ -249,8 +324,8 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
                                 Checkbox(includeLocation, onCheckedChange = null, enabled = controlsEnabled)
                                 Text(t("촬영 위치 문제도 포함", "Include photo location questions"))
                             }
-                            Text(t("이 옵션을 켜면 선택한 사진의 원본에 기록된 GPS를 읽어요.",
-                                "When enabled, MIRA reads GPS information embedded in the selected originals."),
+                            Text(t("사진에 저장된 위치로 가까운 지역을 기기에서 찾아요. 지역을 찾을 수 없으면 촬영일을 사용해요.",
+                                "MIRA uses the photo’s location to find a nearby place on this device. If no place matches, it uses the capture date when available."),
                                 style = MaterialTheme.typography.bodySmall)
                             Button(onClick = {
                                 awaitingPicker = true
@@ -265,7 +340,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
                                     awaitingPicker = false
                                     notice = t("사진 선택기를 열 수 없어요.", "Couldn't open the photo picker.")
                                 }
-                            }, enabled = controlsEnabled, modifier = Modifier.testTag("quiz_choose")) {
+                            }, enabled = controlsEnabled && questionCount != null, modifier = Modifier.testTag("quiz_choose")) {
                                 Text(t("사진 선택", "Choose photos"))
                             }
                             OutlinedButton(onClick = {
@@ -279,7 +354,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
                                         notice = galleryDenied
                                     }
                                 }
-                            }, enabled = controlsEnabled, modifier = Modifier.testTag("quiz_random")) {
+                            }, enabled = controlsEnabled && questionCount != null, modifier = Modifier.testTag("quiz_random")) {
                                 Text(t("허용한 갤러리에서 무작위로 풀기", "Play with random photos from allowed gallery"))
                             }
                             if (loading) {
@@ -288,10 +363,23 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
                             }
                         } else {
                             if (index == 0) {
+                                val available = current.questions.size
+                                if (current.classificationTimedOut) Text(t(
+                                    "풍경 판별에 시간이 오래 걸려 여기서 멈췄어요. 확인을 마친 사진만 사용해요.",
+                                    "Scenery detection timed out. Only photos already checked are included."))
+                                if (available in 1 until current.requested) Text(t(
+                                    "${current.requested}문제를 요청했어요. 조건에 맞는 사진이 ${available}장이라 ${available}문제로 시작해요.",
+                                    "You requested ${current.requested}. This round has $available " +
+                                        (if (available == 1) "question" else "questions") + " based on the available photos."),
+                                    Modifier.testTag("quiz_short_round"))
                                 if (current.overLimit > 0) Text(t("선택 순서에서 ${MAX_QUIZ_PHOTOS}장을 넘는 ${current.overLimit}장은 건너뛰었어요.",
                                     "Skipped ${current.overLimit} selections beyond the first $MAX_QUIZ_PHOTOS."))
                                 if (current.unusable > 0) Text(t("여행 풍경이나 촬영 정보를 확인할 수 없는 사진 ${current.unusable}장은 건너뛰었어요.",
                                     "Skipped ${current.unusable} photos without recognizable scenery or readable capture information."))
+                                if (current.unmatchedLocation > 0) Text(t(
+                                    "사진 ${current.unmatchedLocation}장의 GPS 근처에서 저장된 지명을 찾지 못했어요. 이 사진은 촬영일이 있을 때만 날짜 문제로 사용해요.",
+                                    "No nearby place was found in the offline list for ${current.unmatchedLocation} photo(s) with GPS. These photos can only be used for date questions when a capture date is available."),
+                                    Modifier.testTag("quiz_unmatched_location"))
                                 if (current.missingDate > 0) Text(t("촬영일을 읽을 수 없는 ${current.missingDate}장은 촬영 위치를 사용했어요.",
                                     "Used photo locations for ${current.missingDate} photos with unavailable capture dates."))
                                 if (current.missingLocation > 0) Text(t("촬영 위치를 읽을 수 없는 ${current.missingLocation}장은 촬영일을 사용했어요.",
@@ -329,19 +417,19 @@ internal fun PhotoQuizPanel(t: MiraCopy, onClose: () -> Unit) {
                                     }
                                 }
                             } else if (current.questions.isEmpty()) {
-                                Text(t("이번 사진에서는 출제할 풍경을 찾지 못했어요. 촬영일이나 허용한 위치 정보가 있는 여행지·풍경 사진을 골라 주세요.",
+                                if (!current.classificationTimedOut) Text(t("이번 사진에서는 출제할 풍경을 찾지 못했어요. 촬영일이나 허용한 위치 정보가 있는 여행지·풍경 사진을 골라 주세요.",
                                     "No qualifying scenes in this selection. Try travel or landscape photos with capture dates or permitted location data."), Modifier.testTag("quiz_empty"))
                             } else {
                                 Text(t("${current.questions.size}문제 중 ${score}개를 맞혔어요!", "You answered $score of ${current.questions.size} correctly!"),
                                     Modifier.testTag("quiz_result").semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                                Button(::restart, modifier = Modifier.testTag("quiz_restart")) { Text(t("다시 풀기", "Play again")) }
+                                Button(::restart, modifier = Modifier.testTag("quiz_restart")) { Text(t("같은 문제 다시 풀기", "Retry this round")) }
                             }
                             TextButton(onClick = {
                                 round = null
                                 includeLocation = false
                                 notice = ""
                                 restart()
-                            }, modifier = Modifier.testTag("quiz_reselect")) { Text(t("다른 사진 선택", "Choose different photos")) }
+                            }, modifier = Modifier.testTag("quiz_reselect")) { Text(t("새 퀴즈", "New quiz")) }
                         }
                     }
                 }

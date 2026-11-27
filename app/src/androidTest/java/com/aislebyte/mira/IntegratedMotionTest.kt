@@ -81,7 +81,7 @@ class IntegratedMotionTest {
         compose.onNodeWithTag("settings_close").performClick()
         assertEquals(original, vm.state.value.data.messages)
         compose.onNodeWithTag("chat_input").assertIsEnabled()
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
     }
     @Test fun androidAnimationOffIsObservedWithoutChangingTheUserPreference() {
         val originalScale = Settings.Global.getFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)

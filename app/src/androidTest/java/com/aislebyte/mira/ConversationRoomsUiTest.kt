@@ -34,6 +34,28 @@ class ConversationRoomsUiTest {
         }
     }
 
+    @Test fun interruptedDeletionResumesFromEncryptedIndex() {
+        val app = compose.activity.application
+        val name = "room-delete-test-" + UUID.randomUUID()
+        val id = UUID.randomUUID().toString().replace("-", "")
+        fun reopen() = com.aislebyte.mira.rooms.ConversationRoomIndexStore(app, name)
+        val pending = com.aislebyte.mira.rooms.ConversationRoomIndex(pendingDeletion = id)
+        try {
+            reopen().save(pending)
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                reopen().finishDeletion(reopen().load()) { throw java.io.IOException("interrupted") }
+            }
+            org.junit.Assert.assertEquals(pending, reopen().load())
+            var erased: String? = null
+            reopen().finishDeletion(reopen().load()) { erased = it }
+            org.junit.Assert.assertEquals(id, erased)
+            org.junit.Assert.assertNull(reopen().load().pendingDeletion)
+            reopen().finishDeletion(reopen().load()) { error("Already erased") }
+        } finally {
+            android.util.AtomicFile(java.io.File(app.noBackupFilesDir, name)).delete()
+        }
+    }
+
     @Test fun roomsKeepMessagesAndDraftsSeparateWhileSwitching() {
         ready()
         compose.onNodeWithTag("mode_button").performClick()
@@ -124,8 +146,25 @@ class ConversationRoomsUiTest {
             compose.waitUntil(10_000) { navigation.state.value.index?.activeId == roomId }
             waitForTag("conversation_search_target")
             compose.onNodeWithText(target.text).assertIsDisplayed()
+            compose.onNodeWithTag("scroll_to_latest").performClick()
+            compose.waitUntil(10_000) { compose.onNodeWithText(filler.last().text).isDisplayed() }
+            compose.onNodeWithTag("conversation_search_target").assertDoesNotExist()
+
+            compose.onNodeWithTag("conversation_rooms_button").performClick()
+            compose.onNodeWithTag("conversation_search_open").performClick()
+            compose.onNodeWithTag("conversation_search_query").performTextInput(filler.last().text)
+            waitForTag("conversation_search_hit")
+            compose.onNodeWithTag("conversation_search_hit").performClick()
+            waitForTag("conversation_search_target")
+            compose.mainClock.advanceTimeBy(2500)
+            waitForTag("conversation_search_target", present = false)
             compose.runOnIdle { savedRoom.setDemo(true) }
             compose.waitUntil(10_000) { savedRoom.state.value.demo }
+            compose.runOnIdle { savedRoom.send("A new line.\n".repeat(45).trimEnd()) }
+            compose.waitUntil(15_000) { savedRoom.state.value.data.messages.lastOrNull()?.role == Role.MIRA }
+            val reply = savedRoom.state.value.data.messages.last().text
+            compose.waitUntil(10_000) { compose.onNodeWithText(reply).isDisplayed() }
+            compose.onNodeWithTag("scroll_to_latest").assertDoesNotExist()
 
             // Keep the same query open while the next scripted reply is committed.
             val phrase = if (savedRoom.state.value.data.language == Language.KO) "써 보니까" else "How did you find it"

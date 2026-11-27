@@ -34,7 +34,7 @@ class ChatRedactionRequestTest {
 
     @Test
     fun acceptsEnglishPhotoEditsAndKeepsAccountErasureSeparate() {
-        listOf("Hide my phone number", "Erase the address from this photo", "Remove personal information from the screenshot")
+        listOf("Hide my phone number", "Hide my email", "Can you blur my phone number?", "Could you please hide my e-mail?", "Erase the address from this photo", "Remove personal information from the screenshot")
             .forEach {
                 assertTrue(it, isChatRedactionRequest(it, imageAttached = true))
                 assertFalse(it, isChatRedactionRequest(it, imageAttached = false))
@@ -51,7 +51,7 @@ class ChatRedactionRequestTest {
             "왜 개인정보를 가려?",
             "개인정보를 가리지 마",
             "“개인정보 가려줘”",
-            "Do not redact the personal information",
+            "Do not redact the personal information", "Can you explain how to hide my email?", "Can you not hide my email?",
             "why redact PII?",
             "open Wi-Fi settings",
         ).forEach { assertFalse(it, isChatRedactionRequest(it, imageAttached = true)) }

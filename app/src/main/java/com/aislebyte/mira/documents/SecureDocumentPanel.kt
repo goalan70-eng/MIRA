@@ -292,7 +292,11 @@ internal fun SecureDocumentPanel(
                             )
                         }
                         if (review.indicators.isEmpty()) {
-                            item { Text(t("감지된 징후가 없습니다.", "No indicators found.")) }
+                            item {
+                                Text(if (review.unreadOcrPages.isEmpty()) t("감지된 징후가 없습니다.", "No indicators found.")
+                                    else t("읽은 텍스트에서 감지된 징후가 없어요. 미완료 페이지의 원본을 확인해 주세요.",
+                                        "No indicators in the text reviewed. Check the original pages marked incomplete."))
+                            }
                         }
                         items(review.indicators) { indicator ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -413,7 +417,7 @@ private fun DocumentIssue.message(ko: Boolean): String {
         DocumentIssue.PAGE_LIMIT -> t("60쪽 이하의 PDF를 선택해 주세요.", "Choose a PDF with 60 pages or fewer.")
         DocumentIssue.TEXT_LIMIT -> t("텍스트가 96,000자를 넘습니다. 검토할 범위가 더 짧은 파일을 선택해 주세요.",
             "The document has more than 96,000 characters. Choose a shorter file.")
-        DocumentIssue.TIMED_OUT -> t("문서 읽기 시간이 15초를 초과했습니다. 시간이 덜 걸리는 파일을 선택해 주세요.",
-            "Reading took longer than 15 seconds. Choose a smaller document.")
+        DocumentIssue.TIMED_OUT -> t("문서를 제시간에 읽지 못했어요. 다시 시도하거나 더 작은 파일을 선택해 주세요.",
+            "The document took too long to read. Try again or choose a smaller file.")
     }
 }

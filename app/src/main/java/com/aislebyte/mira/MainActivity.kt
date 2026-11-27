@@ -25,6 +25,15 @@ import com.aislebyte.mira.ui.MiraScreen
 class MainActivity : ComponentActivity() {
     private val sharedMedia by viewModels<SharedMediaInbox>()
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val context = if (BuildConfig.COMPETITION_ENGLISH) {
+            val config = android.content.res.Configuration(newBase.resources.configuration)
+            config.setLocale(java.util.Locale.ENGLISH)
+            newBase.createConfigurationContext(config)
+        } else newBase
+        super.attachBaseContext(context)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.action == Intent.ACTION_SEND) {
@@ -39,7 +48,7 @@ class MainActivity : ComponentActivity() {
             val navigation by rooms.state.collectAsStateWithLifecycle()
             val index = navigation.index
             if (index == null) {
-                val ko = preferredMiraLanguage(resources.configuration.locales) == Language.KO
+                val ko = ((application as MiraApplication).applicationLanguage() ?: preferredMiraLanguage(resources.configuration.locales)) == Language.KO
                 MaterialTheme {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,

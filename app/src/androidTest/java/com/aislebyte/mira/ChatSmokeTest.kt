@@ -114,11 +114,16 @@ class ChatSmokeTest {
                 vm.state.value.data.messages.size == size + 2 && !vm.state.value.busy
             }
         }
+        val portrait = compose.onNodeWithTag("mira_avatar", useUnmergedTree = true)
+        val timeline = compose.onNodeWithTag("conversation_list")
+        val initialBounds = portrait.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(initialBounds.bottom <= timeline.fetchSemanticsNode().boundsInRoot.top)
         repeat(17) { appendSample("Sample turn ${it + 1}") }
         compose.onNodeWithText("Sample turn 17").assertIsDisplayed()
-        val timeline = compose.onNodeWithTag("conversation_list")
+        assertEquals(initialBounds, portrait.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         repeat(2) { timeline.performTouchInput { swipeDown(durationMillis = 420) } }
         compose.onNodeWithText("Sample turn 17").assertIsNotDisplayed()
+        assertEquals(initialBounds, portrait.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
 
         compose.onNodeWithTag("chat_input").performClick()
         appendSample("A newly arriving reply")
@@ -167,9 +172,12 @@ class ChatSmokeTest {
             compose.onNodeWithTag("settings_button").assertContentDescriptionEquals("Settings")
             compose.onNodeWithTag("chat_input").performClick().performTextInput("Hello MIRA")
             compose.onNodeWithTag("chat_input").assertIsDisplayed().assertTextEquals("Hello MIRA")
+            compose.onNodeWithTag("mira_avatar", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("send_button").assertIsDisplayed().assertIsEnabled()
             compose.onNodeWithTag("settings_button").assertIsDisplayed()
-            compose.onNodeWithTag("exit_button").assertIsDisplayed()
+            compose.onNodeWithTag("exit_button").assertDoesNotExist()
+            compose.onNodeWithTag("mode_button").performClick()
+            compose.onNodeWithTag("menu_exit").assertIsDisplayed().assertHasClickAction()
         } finally {
             compose.runOnUiThread {
                 compose.activity.window.insetsController?.hide(android.view.WindowInsets.Type.ime())

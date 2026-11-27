@@ -72,7 +72,7 @@ internal fun SettingsPanel(
     val t = MiraCopy(state.data.language == Language.KO)
     val appName = stringResource(R.string.app_name)
     val appearance = LocalAppearanceSettings.current
-    val dark = remember(appearance.backgroundHex) { AppearancePolicy.colors(appearance).dark }
+    val dark = remember(appearance.backgroundHex, appearance.editorTheme) { AppearancePolicy.colors(appearance).dark }
     val voice by vm.voiceState.collectAsStateWithLifecycle()
     val availability by vm.availability.collectAsStateWithLifecycle()
     val checkingAi by vm.availabilityChecking.collectAsStateWithLifecycle()
@@ -182,9 +182,11 @@ internal fun SettingsPanel(
                                 }
                                 SettingsPage.HOME -> {
                                     SettingsGroup(t("일반", "General")) {
-                                        SettingsRow(MiraIcons.Chat, t("언어", "Language"), state.data.language.nativeName,
-                                            "settings_language", { navigate(SettingsPage.LANGUAGE) }, enabled = state.loaded)
-                                        SettingsRule()
+                                        if (!BuildConfig.COMPETITION_ENGLISH) {
+                                            SettingsRow(MiraIcons.Globe, t("언어", "Language"), state.data.language.nativeName,
+                                                "settings_language", { navigate(SettingsPage.LANGUAGE) }, enabled = state.loaded)
+                                            SettingsRule()
+                                        }
                                         val look = when (AppearanceStyle.entries.firstOrNull { it.matches(appearance) }) {
                                             AppearanceStyle.CLASSIC -> t("클래식", "Classic")
                                             AppearanceStyle.PAPER -> t("페이퍼", "Paper")
@@ -200,10 +202,10 @@ internal fun SettingsPanel(
                                             "settings_voice", { navigate(SettingsPage.VOICE) })
                                     }
                                     SettingsGroup(t("개인화", "Personalization")) {
-                                        SettingsRow(MiraIcons.Image, t("MIRA 아바타", "MIRA avatar"), t("사진·외형·표정", "Photo, appearance and expressions"),
+                                        SettingsRow(MiraIcons.Person, t("MIRA 아바타", "MIRA avatar"), t("사진·외형·표정", "Photo, appearance and expressions"),
                                             "open_avatar", { navigate(SettingsPage.AVATAR) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Spark, t("대화 모드", "Chat mode"), t.modeTitle(state.data.chatMode),
+                                        SettingsRow(MiraIcons.Chat, t("대화 모드", "Chat mode"), t.modeTitle(state.data.chatMode),
                                             "settings_conversation", { navigate(SettingsPage.CONVERSATION) })
                                         SettingsRule()
                                         SettingsRow(MiraIcons.Bookmark, t("기억 관리", "Manage memories"), t.memoryCount(state.data.memories.size),
@@ -214,33 +216,33 @@ internal fun SettingsPanel(
                                             if (state.data.consent.history) t("대화 저장 켜짐", "Chat saving on") else t("대화 저장 꺼짐", "Chat saving off"),
                                             "settings_privacy", { navigate(SettingsPage.PRIVACY) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Bookmark, t("내 데이터 활용", "Data access"),
+                                        SettingsRow(MiraIcons.Folder, t("내 데이터 활용", "Data access"),
                                             t("기억·마이크·사용정보 권한", "Memory, microphone and usage access"),
                                             "settings_data", { navigate(SettingsPage.DATA) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Chat, t("집중 알림 브리핑", "Focus briefing"),
+                                        SettingsRow(MiraIcons.Bell, t("집중 알림 브리핑", "Focus briefing"),
                                             t("선택한 앱의 알림 정리", "Review alerts from selected apps"),
                                             "open_briefing", { navigate(SettingsPage.BRIEFING) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Chat, t("다른 AI 앱 사용정보", "Other AI app usage"), when {
+                                        SettingsRow(MiraIcons.Usage, t("다른 AI 앱 사용정보", "Other AI app usage"), when {
                                             !state.data.consent.appUsage -> t("사용 안 함", "Off")
                                             !state.usageAccess -> t("Android 접근 허용 필요", "Android access required")
                                             else -> t("사용량 기반 연출 켜짐", "Usage-based effects on")
                                         }, "open_usage", { navigate(SettingsPage.USAGE) })
                                     }
                                     SettingsGroup(t("지원", "Support")) {
-                                        SettingsRow(MiraIcons.Mic, t("기기 AI·음성 진단", "On-device AI & voice diagnostics"),
+                                        SettingsRow(MiraIcons.Activity, t("기기 AI·음성 진단", "On-device AI & voice diagnostics"),
                                             t("한국어·영어 모델과 오프라인 음성 확인", "Check Korean and English model and offline voice support"),
                                             "settings_diagnostics", { navigate(SettingsPage.DIAGNOSTICS) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Spark, t("앱 정보", "About"), "$appName · ${BuildConfig.VERSION_NAME}",
+                                        SettingsRow(MiraIcons.Info, t("앱 정보", "About"), "$appName · ${BuildConfig.VERSION_NAME}",
                                             "settings_about", { navigate(SettingsPage.ABOUT) })
                                     }
                                 }
                                 SettingsPage.LANGUAGE -> {
                                     SettingsGroup(t("메뉴, 새 답변, 음성에 적용", "For menus, new replies and voice")) {
                                         Column(Modifier.selectableGroup()) {
-                                            Language.entries.forEachIndexed { index, language ->
+                                            (if (BuildConfig.COMPETITION_ENGLISH) listOf(Language.EN) else Language.entries).forEachIndexed { index, language ->
                                                 if (index > 0) HorizontalDivider(color = MiraPalette.Line.copy(alpha = .6f))
                                                 val selected = state.data.language == language
                                                 Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp)
@@ -277,7 +279,7 @@ internal fun SettingsPanel(
                                                 FilterChip(selected = state.data.intensity.coerceAtLeast(1) == n, onClick = { vm.setIntensity(n) }, enabled = state.loaded,
                                                     modifier = Modifier.weight(1f).testTag("intensity_$n"), label = { Text(listOf(t("약하게", "Mild"), t("보통", "Moderate"))[n - 1]) })
                                             } }
-                                            ConsentSetting(MiraIcons.Spark, t("아바타 이상 연출", "Avatar anomalies"), t("글리치 모드의 보통 강도에서 MIRA가 잠깐 확대되거나 초상이 사라져요", "In Glitch mode at Moderate intensity, MIRA may briefly loom closer or disappear from her portrait"), horrorOptions.closeUp, "horror_close_up", state.loaded, vm::setHorrorCloseUp)
+                                            ConsentSetting(MiraIcons.Person, t("아바타 이상 연출", "Avatar anomalies"), t("글리치 모드의 보통 강도에서 MIRA의 얼굴이 잠깐 확대되거나 옆에 잔상이 남아요.", "In Glitch mode at Moderate intensity, her portrait may briefly zoom in or leave an afterimage"), horrorOptions.closeUp, "horror_close_up", state.loaded, vm::setHorrorCloseUp)
                                             ConsentSetting(MiraIcons.Chat, t("채팅 이상 연출", "Chat anomalies"), t("글자가 흐트러지거나 사라지고, 내 쪽에 입력 표시가 잠깐 나타날 수 있어요. 원문과 초안은 보존돼요.", "Words may distort or disappear, or typing dots may appear on your side. Your messages and drafts stay intact."), horrorOptions.unicode, "horror_unicode", state.loaded, vm::setHorrorUnicode)
                                             ConsentSetting(MiraIcons.Spark, t("AI 자동 연출 감독", "AI scene director"),
                                                 t("클라우드 감독이 화면 연출을 설계하고, 기기의 Gemini Nano가 MIRA의 답변 뒤에 재생할지, 다음 기회로 미룰지 판단해요. 대화 원문은 기기에 남고, 클라우드 연출에는 별도 동의가 필요해요. 앱 사용량 기반 연출은 기기에서 만들어요.", "The cloud director designs a visual scene. On-device Gemini Nano decides whether to play it after MIRA’s reply, save it for later, or skip it. Chat stays on this device. Cloud scenes require separate consent. App usage scenes are planned locally."),
@@ -316,13 +318,13 @@ internal fun SettingsPanel(
                                             }
                                             Text(if (horrorOptions.autoDirector) t("상황에 따라 선택하면 감독이 허용된 스타일을 골라요. 직접 고른 스타일과 효과 허용은 감독도 지켜요. 복사·음성·기록은 원문을 사용해요.", "Varied lets the director choose an allowed style. Your manual style and effect permissions remain authoritative. Copy, speech and history use original text.")
                                                 else t("상황에 따라 선택하면 사건마다 세 스타일을 번갈아 보여줘요. 복사·음성·대화 기록에는 원문을 사용해요.", "Varied cycles through three styles across events. Copy, speech and history use the original text."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-                                            ConsentSetting(MiraIcons.Spark, t("화면 잔상·신호 끊김", "Afterimages & signal loss"),
+                                            ConsentSetting(MiraIcons.Activity, t("화면 잔상·신호 끊김", "Afterimages & signal loss"),
                                                 t("보통 강도의 신호 끊김 장면에서는 채팅 화면이 한 번 잠깐 어두워져요. 모션 감소를 켜면 화면 효과를 생략해요.", "At Moderate intensity, Signal loss briefly darkens the chat once. Reduced motion skips screen effects."),
                                                 horrorOptions.atmosphere, "horror_atmosphere_option", state.loaded, vm::setHorrorAtmosphere)
-                                            ConsentSetting(MiraIcons.Spark, t("글리치 효과음", "Glitch sound effects"),
+                                            ConsentSetting(MiraIcons.Speaker, t("글리치 효과음", "Glitch sound effects"),
                                                 t("채팅 장면에 작은 잡음이나 긁히는 소리를 더해요.", "Play soft static or scratching sounds during chat scenes."),
                                                 horrorOptions.sound, "horror_sound_option", state.loaded && state.data.chatMode == com.aislebyte.core.ChatMode.GLITCH, vm::setHorrorSound)
-                                            ConsentSetting(MiraIcons.Spark, t("다른 앱 위에 점프스케어 표시", "Show jump scare over other apps"),
+                                            ConsentSetting(MiraIcons.Layers, t("다른 앱 위에 점프스케어 표시", "Show jump scare over other apps"),
                                                 t("글리치 모드에서 대화 후 앱을 나가면 MIRA의 얼굴이 갑자기 화면 대부분을 1초간 덮어요. Android에서 ‘다른 앱 위에 표시’를 허용해야 해요.",
                                                     "After you leave a Glitch mode chat, MIRA’s face suddenly fills most of the screen for one second. Requires Android’s display-over-other-apps access."),
                                                 horrorOptions.outsideFace, "horror_outside_face", state.loaded && state.data.stage == Stage.OBSESSION && state.data.consent.horror && state.data.intensity > 0) { enabled ->
@@ -333,7 +335,7 @@ internal fun SettingsPanel(
                                                 } catch (_: android.content.ActivityNotFoundException) { overlaySettingsFailed = true }
                                             }
                                             if (overlaySettingsFailed) Text(t("Android 설정에서 MIRA의 ‘다른 앱 위에 표시’를 허용해 주세요.", "Allow display over other apps for MIRA in Android settings."))
-                                            ConsentSetting(MiraIcons.Spark, t("앱 밖의 이야기 알림", "Outside-app story notices"), t("글리치 모드에서 대화 후 앱을 나가면 상황에 맞는 허구의 알림", "A fictional contextual notice after leaving a conversation in Glitch mode"), horrorOptions.outsideNotifications, "horror_notifications", state.loaded) { enabled ->
+                                            ConsentSetting(MiraIcons.Bell, t("앱 밖의 이야기 알림", "Outside-app story notices"), t("글리치 모드에서 대화 후 앱을 나가면 상황에 맞는 허구의 알림", "A fictional contextual notice after leaving a conversation in Glitch mode"), horrorOptions.outsideNotifications, "horror_notifications", state.loaded) { enabled ->
                                                 if (enabled && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                                 else vm.setHorrorNotifications(enabled)
                                             }
@@ -390,7 +392,7 @@ internal fun SettingsPanel(
                                     SettingsGroup(t("데이터 관리", "Data management")) {
                                         SettingsRow(MiraIcons.Bookmark, t("기억 살펴보기", "Review saved memories"), t("직접 확인하고 수정하거나 삭제해요", "Review, correct or delete your memories"), "privacy_memories", { navigate(SettingsPage.MEMORIES) })
                                         SettingsRule()
-                                        SettingsRow(MiraIcons.Close, t("이 방의 대화와 기억 삭제", "Delete this room's chat and memories"), t("삭제 전 한 번 더 확인해요", "You will be asked to confirm"), "delete_all", deleteAll, destructive = true, enabled = state.loaded)
+                                        SettingsRow(MiraIcons.Trash, t("이 방의 대화와 기억 삭제", "Delete this room's chat and memories"), t("삭제 전 한 번 더 확인해요", "You will be asked to confirm"), "delete_all", deleteAll, destructive = true, enabled = state.loaded)
                                     }
                                 }
                                 SettingsPage.DATA -> DataConnectionsContent(state, availability, voice.enabled, checkingAi, vm::refreshAvailability, { navigate(SettingsPage.MEMORIES) }, { navigate(SettingsPage.PRIVACY) }, { navigate(SettingsPage.USAGE) }, { navigate(SettingsPage.VOICE) })

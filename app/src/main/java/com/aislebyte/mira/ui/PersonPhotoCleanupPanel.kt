@@ -77,6 +77,7 @@ import com.aislebyte.mira.photos.PersonPhotoGalleryAccess
 import com.aislebyte.mira.photos.PersonPhotoMedia
 import com.aislebyte.mira.photos.PersonPhotoSearchFilter
 import com.aislebyte.mira.photos.ReferenceFace
+import com.aislebyte.mira.photos.trashApprovedPersonPhotos
 import com.aislebyte.mira.photos.createPersonPhotoGalleryTrashRequest
 import com.aislebyte.mira.photos.listPersonPhotoGallery
 import com.aislebyte.mira.photos.personPhotoGalleryAccess
@@ -342,15 +343,31 @@ internal fun PersonPhotoCleanupPanel(
 
     val trashLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val affected = pending
-        pending = emptySet()
-        if (affected.isNotEmpty()) {
-            if (result.resultCode == Activity.RESULT_OK) {
-                reviewed = reviewed.filterNot { it.trashUri in affected }
-                selected = emptySet()
-                selectionReview = false
-                feedback = t("사진 ${affected.size}장을 휴지통으로 옮겼어요.", "Moved ${affected.size} photos to the trash.")
-            } else {
-                feedback = t("휴지통 이동이 취소됐어요.", "Moving photos to the trash was cancelled.")
+        if (affected.isEmpty()) return@rememberLauncherForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) {
+            pending = emptySet()
+            feedback = t("휴지통 이동이 취소됐어요.", "Moving photos to the trash was cancelled.")
+            return@rememberLauncherForActivityResult
+        }
+        val candidates = reviewed.filter { it.source in affected }
+        editor.work = scope.launch {
+            try {
+                if (trashApprovedPersonPhotos(context, candidates, affected)) {
+                    reviewed = reviewed.filterNot { it.source in affected }
+                    selected = emptySet()
+                    selectionReview = false
+                    feedback = t("사진 ${affected.size}장을 휴지통으로 옮겼어요.", "Moved ${affected.size} photos to the trash.")
+                } else {
+                    clearFindings()
+                    feedback = t("사진이 바뀌었거나 접근할 수 없어요. 다시 검색해 주세요.", "Photos changed or became unavailable. Please scan again.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                clearFindings()
+                feedback = t("사진을 옮기지 못했어요. 다시 검색해 주세요.", "Couldn't move the photos. Please scan again.")
+            } finally {
+                pending = emptySet()
             }
         }
     }
@@ -364,6 +381,7 @@ internal fun PersonPhotoCleanupPanel(
             try {
                 val request = createPersonPhotoGalleryTrashRequest(context, candidates, chosen)
                 if (request == null) {
+                    clearFindings()
                     feedback = t("선택한 사진을 확인할 수 없어요. 갤러리에서 다시 찾아 주세요.",
                         "Could not verify these photos. Search the gallery again.")
                     return@launch

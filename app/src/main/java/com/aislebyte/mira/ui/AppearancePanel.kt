@@ -1,5 +1,7 @@
 package com.aislebyte.mira.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -19,13 +23,57 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aislebyte.core.ChatMode
+import com.aislebyte.core.Emotion
+import kotlinx.coroutines.delay
 import com.aislebyte.core.ChatState
 import com.aislebyte.core.Language
 import com.aislebyte.mira.MiraViewModel
 import com.aislebyte.mira.appearance.*
 import kotlin.math.roundToInt
+
+@Composable
+private fun GlitchPreview(state: ChatState, t: MiraCopy, setMode: (ChatMode) -> Unit) {
+    var playing by remember { mutableStateOf(false) }
+    var seen by remember { mutableStateOf(false) }
+    var fadingOut by remember { mutableStateOf(false) }
+    val reduceMotion = AvatarMotionPolicy.reduceMotion(LocalAppearanceSettings.current.reduceMotion, rememberSystemAnimationsEnabled())
+    LaunchedEffect(playing) {
+        if (playing) {
+            delay(2600)
+            fadingOut = true
+            delay(400)
+            playing = false
+            seen = true
+        }
+    }
+    val ghostAlpha by animateFloatAsState(if (playing && !fadingOut) .30f else 0f, tween(350), label = "portrait afterimage")
+    val glitch = state.data.chatMode == ChatMode.GLITCH
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
+                if (playing) MiraAvatar(state.data.stage, Emotion.CALM, true, "", Modifier.offset(x = 12.dp)
+                    .size(56.dp).alpha(if (reduceMotion) .3f else ghostAlpha)
+                    .testTag("preview_afterimage").clearAndSetSemantics {}, reducedMotion = true, terminal = true)
+                MiraAvatar(state.data.stage, Emotion.CALM, true, "MIRA", Modifier.size(56.dp), reducedMotion = true, terminal = true)
+            }
+            TextButton(onClick = { fadingOut = false; playing = true }, enabled = !playing,
+                modifier = Modifier.testTag("preview_glitch")) {
+                Text(if (playing) t("미리보기 재생 중", "Preview playing") else t("글리치 3초 미리보기", "Preview glitch for 3 seconds"))
+            }
+        }
+        if (seen || glitch) {
+            Text(t("채팅 화면에 가끔 글리치가 나타나요. 앱 밖 연출은 따로 켤 수 있어요.",
+                "Occasional glitches appear in chat. Outside-app effects have a separate setting."),
+                style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            TextButton(onClick = { setMode(if (glitch) ChatMode.NORMAL else ChatMode.GLITCH) },
+                enabled = state.loaded && !playing, modifier = Modifier.testTag("preview_toggle_glitch")) {
+                Text(if (glitch) t("일반 모드로 돌아가기", "Return to normal mode") else t("글리치 모드 켜기", "Enable glitch mode"))
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,15 +88,9 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
     val normalized = AppearancePolicy.normalizeHex(hex)
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Surface(color = MiraPalette.Ink, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MiraPalette.Line), modifier = Modifier.fillMaxWidth().testTag("appearance_preview")) {
-                Column(Modifier.padding(18.dp)) {
-                    Text(t("미리보기", "PREVIEW"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
-                    Spacer(Modifier.height(10.dp)); Text(t("오늘도, 여기 있어요.", "I'm here for your day."), style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp)); Text(t("편안하게 읽을 수 있는 모습으로 바꿔 보세요.", "Choose a look that feels comfortable to read."), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-            Text(t("추천 스타일", "CURATED STYLES"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
-            Text(t("잘 어울리는 글꼴과 배경을 함께 골랐어요. 글자 크기는 그대로 유지돼요.", "Coordinated fonts and backgrounds. Your text size stays the same."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            EditorThemeSelector(appearance, t, vm::setEditorTheme)
+            GlitchPreview(state, t, vm::setChatMode)
+            Text(t("글꼴·배경 조합", "Font and background presets"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
             AppearanceStyle.entries.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { style ->
@@ -56,7 +98,7 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
                     }
                 }
             }
-            Text(if (AppearanceStyle.entries.any { it.matches(appearance) }) t("아래에서 세부 설정을 더 조정할 수 있어요.", "Fine-tune your look below.") else t("직접 조정한 스타일을 사용 중이에요.", "Using your custom combination."),
+            Text(if (appearance.editorTheme != null) t("글꼴과 글자 크기는 따로 조정할 수 있어요.", "Font and text size can be adjusted separately.") else if (AppearanceStyle.entries.any { it.matches(appearance) }) t("아래에서 세부 설정을 더 조정할 수 있어요.", "Fine-tune your look below.") else t("직접 조정한 스타일을 사용 중이에요.", "Using your custom combination."),
                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.testTag("appearance_style_status"))
             HorizontalDivider(color = MiraPalette.Line)
             Text(t("글꼴", "FONT"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
@@ -89,7 +131,7 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
             BackgroundPreset.entries.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { preset ->
-                        val chosen = appearance.backgroundHex == preset.hex
+                        val chosen = appearance.editorTheme == null && appearance.backgroundHex == preset.hex
                         val colors = remember(preset) { AppearancePolicy.colors(AppearanceSettings(backgroundHex = preset.hex)) }
                         Surface(onClick = { vm.setBackground(preset.hex) }, color = MiraPalette.Elevated, shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) MiraPalette.Sage else MiraPalette.Line),
@@ -110,7 +152,7 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 supportingText = { Text(if (normalized == null) t("#RRGGBB 형식의 6자리 색상을 입력해 주세요.", "Enter a six-digit color in #RRGGBB format.") else t("글자와 입력창 색상은 읽기 쉽게 자동 조정돼요.", "Text and input colors adjust automatically for readability.")) },
                 modifier = Modifier.fillMaxWidth().testTag("background_hex"), shape = RoundedCornerShape(14.dp))
-            Button(onClick = { normalized?.let(vm::setBackground) }, enabled = normalized != null && normalized != appearance.backgroundHex, modifier = Modifier.fillMaxWidth().testTag("apply_background"), shape = RoundedCornerShape(13.dp)) { Text(t("배경색 적용", "Apply background")) }
+            Button(onClick = { normalized?.let(vm::setBackground) }, enabled = normalized != null && (normalized != appearance.backgroundHex || appearance.editorTheme != null), modifier = Modifier.fillMaxWidth().testTag("apply_background"), shape = RoundedCornerShape(13.dp)) { Text(t("배경색 적용", "Apply background")) }
             if (failed) Text(t("설정을 저장하지 못했어요. 다시 시도해 주세요.", "Couldn't save appearance. Please try again."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Rose)
             Spacer(Modifier.height(10.dp))
         }
@@ -120,35 +162,18 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
 
 @Composable
 private fun StyleCard(style: AppearanceStyle, current: AppearanceSettings, t: MiraCopy, modifier: Modifier, apply: () -> Unit) {
-    val colors = remember(style) { AppearancePolicy.colors(style.applyTo(AppearanceSettings())) }
     val chosen = style.matches(current)
-    val family = if (style.font == FontChoice.SERIF) FontFamily.Serif else FontFamily.SansSerif
     val title = when (style) {
         AppearanceStyle.CLASSIC -> t("기본 다크", "Classic dark")
         AppearanceStyle.PAPER -> t("따뜻한 종이", "Warm paper")
         AppearanceStyle.SAGE -> t("편안한 세이지", "Soft sage")
         AppearanceStyle.NIGHT -> t("고요한 밤", "Quiet night")
     }
-    val subtitle = when (style) {
-        AppearanceStyle.CLASSIC -> t("잉크 · 고딕", "Ink · Sans")
-        AppearanceStyle.PAPER -> t("크림 · 명조", "Cream · Serif")
-        AppearanceStyle.SAGE -> t("연한 세이지 · 고딕", "Pale sage · Sans")
-        AppearanceStyle.NIGHT -> t("네이비 · 고딕", "Navy · Sans")
-    }
-    Surface(onClick = apply, color = Color(colors.background), contentColor = Color(colors.text), shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) MiraPalette.Sage else MiraPalette.Line),
-        modifier = modifier.semantics { selected = chosen }.testTag("style_${style.name}")) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontFamily = family, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, fontFamily = family, style = MaterialTheme.typography.bodySmall, color = Color(colors.muted))
-            Surface(color = Color(colors.userBubble), contentColor = Color(colors.text), shape = RoundedCornerShape(10.dp), modifier = Modifier.align(Alignment.End)) {
-                Text(t("오늘은 어땠나요?", "How was today?"), Modifier.padding(8.dp), fontFamily = family, fontSize = 12.sp, lineHeight = 18.sp)
-            }
-            Text(t("천천히 이야기해요.", "Take your time."), fontFamily = family, fontSize = 12.sp, lineHeight = 18.sp)
-            Text(if (chosen) t("✓ 적용 중", "✓ Selected") else t("이 스타일 선택", "Use this style"), fontFamily = family,
-                style = MaterialTheme.typography.labelSmall, color = Color(colors.sage))
-        }
-    }
+    FilterChip(selected = chosen, onClick = apply, modifier = modifier.testTag("style_${style.name}"),
+        label = { Text(title) }, leadingIcon = {
+            Surface(color = Color(AppearancePolicy.argb(style.backgroundHex)), shape = CircleShape,
+                border = BorderStroke(1.dp, MiraPalette.Muted), modifier = Modifier.size(16.dp)) {}
+        })
 }
 
 private fun backgroundName(preset: BackgroundPreset, t: MiraCopy): String = when (preset) {

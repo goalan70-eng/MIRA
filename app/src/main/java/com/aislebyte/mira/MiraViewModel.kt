@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aislebyte.core.*
 import com.aislebyte.mira.appearance.FontChoice
+import com.aislebyte.mira.appearance.EditorTheme
 import com.aislebyte.mira.appearance.AppearanceStyle
 import com.aislebyte.mira.avatar.*
 import com.aislebyte.mira.ai.AiAvailabilityMonitor
@@ -14,6 +15,7 @@ import com.aislebyte.mira.shortcut.*
 import android.os.SystemClock
 import com.aislebyte.mira.usage.UsageRefreshQueue
 import com.aislebyte.mira.ui.ChatAttachment
+import com.aislebyte.mira.ui.requestedTerminalLanguage
 import com.aislebyte.mira.ui.PersonPhotoCleanupState
 import com.aislebyte.mira.ui.DuplicatePhotoState
 import com.aislebyte.mira.photos.isPersonalBreakupDisclosure
@@ -23,6 +25,8 @@ import com.aislebyte.mira.rooms.DEFAULT_ROOM
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class MiraViewModel @JvmOverloads constructor(
     application: Application,
@@ -34,6 +38,39 @@ class MiraViewModel @JvmOverloads constructor(
     val state = session.state
     internal val diagnosticsEngine get() = app.localEngine
     internal val chatDraft = mutableStateOf("")
+    internal val greetingDraft = mutableStateOf("")
+    internal val needsGreeting = mutableStateOf(app.applicationLanguage() == null)
+    internal val languageSweep = androidx.compose.runtime.mutableIntStateOf(0)
+    internal val greetingPending = mutableStateOf(false)
+
+    internal fun acceptGreeting(language: Language, submit: Boolean) {
+        if (!needsGreeting.value || greetingPending.value || !state.value.acceptsChatMessage) return
+        val draft = greetingDraft.value
+        val greeting = draft.trim()
+        greetingPending.value = true
+        chatScope.launch {
+            try {
+                if (state.value.data.language != language) session.setLanguage(language)
+                if (!state.value.loaded || state.value.data.language != language) return@launch
+                fun finish() {
+                    app.rememberApplicationLanguage(language)
+                    needsGreeting.value = false
+                    greetingDraft.value = ""
+                    languageSweep.intValue++
+                }
+                if (!submit) {
+                    chatDraft.value = draft
+                    finish()
+                } else if (requestedTerminalLanguage(greeting) != null || greeting.isEmpty()) {
+                    finish()
+                } else {
+                    session.send(greeting, onAccepted = ::finish)
+                }
+            } finally {
+                greetingPending.value = false
+            }
+        }
+    }
     // Pending attachments and photo editing state survive Activity recreation in memory only.
     internal val chatAttachment = mutableStateOf<ChatAttachment?>(null)
     internal val chatRedaction = mutableStateOf<ScreenshotRedactionState?>(null)
@@ -42,6 +79,19 @@ class MiraViewModel @JvmOverloads constructor(
     // Null closes the panel; an empty query opens the library without searching.
     internal val gameTheme = mutableStateOf<String?>(null)
     internal val photoQuizOpen = mutableStateOf(false)
+    internal var photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress()
+        private set
+    internal fun openPhotoQuiz(count: String) {
+        closePhotoQuiz()
+        photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress(count)
+        photoQuizOpen.value = true
+    }
+    internal fun closePhotoQuiz() {
+        photoQuizOpen.value = false
+        photoQuizProgress.preparation?.cancel()
+        photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress()
+    }
+    internal val relayEditor = mutableStateOf<com.aislebyte.mira.sharing.RelayEditor?>(null)
     internal val captureQuestion = mutableStateOf<String?>(null)
     internal val duplicatePhotos = mutableStateOf<DuplicatePhotoState?>(null)
     internal val personPhotoCleanup = mutableStateOf<PersonPhotoCleanupState?>(null)
@@ -295,6 +345,7 @@ class MiraViewModel @JvmOverloads constructor(
     } }
     fun setReduceMotion(reduce: Boolean) = appearanceChange { app.appearanceStore.setReduceMotion(reduce) }
     fun setFont(font: FontChoice) = appearanceChange { app.appearanceStore.setFont(font) }
+    fun setEditorTheme(theme: EditorTheme?) = appearanceChange { app.appearanceStore.setEditorTheme(theme) }
     fun setAppearanceStyle(style: AppearanceStyle) = appearanceChange { app.appearanceStore.setStyle(style) }
     fun setFontSize(percent: Int) = appearanceChange { app.appearanceStore.setSize(percent) }
     fun adjustFontSize(delta: Int) = appearanceChange { app.appearanceStore.adjustSize(delta) }
@@ -412,11 +463,27 @@ class MiraViewModel @JvmOverloads constructor(
         }
     }
     fun setLanguage(language: Language) {
-        if (!state.value.loaded || state.value.data.language == language) return
-        stopVoice()
+        changeLanguage(language) {}
+    }
+
+    private val languageChanges = Mutex()
+
+    internal fun changeLanguage(language: Language, onApplied: () -> Unit) {
+        if (!state.value.loaded || BuildConfig.COMPETITION_ENGLISH && language != Language.EN) return
         viewModelScope.launch {
-            session.setLanguage(language)
-            if (state.value.data.language == language) app.rememberApplicationLanguage(language)
+            languageChanges.withLock {
+                val changed = state.value.data.language != language
+                if (changed) {
+                    stopVoice()
+                    session.setLanguage(language)
+                }
+                if (state.value.loaded && state.value.data.language == language) {
+                    app.rememberApplicationLanguage(language)
+                    needsGreeting.value = false
+                    if (changed) languageSweep.intValue++
+                    onApplied()
+                }
+            }
         }
     }
     fun setDemo(demo: Boolean) { stopVoice(); viewModelScope.launch { session.setDemo(demo) } }
@@ -427,7 +494,8 @@ class MiraViewModel @JvmOverloads constructor(
         duplicatePhotos.value = null
         captureQuestion.value = null
         gameTheme.value = null
-        photoQuizOpen.value = false
+        closePhotoQuiz()
+        relayEditor.value = null
         personPhotoCleanup.value?.work?.cancel()
         personPhotoCleanup.value = null
     }

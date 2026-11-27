@@ -66,7 +66,7 @@ class AutomaticSceneDirectorUiTest {
         } else compose.onNodeWithTag("horror_atmosphere").assertDoesNotExist()
         compose.onNodeWithTag("story_source_SCRIPTED_DEMO").assertIsDisplayed()
         compose.onAllNodesWithTag("message_MIRA").onLast().assertTextEquals(original.last().text)
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
         compose.waitUntil(5000) { vm.state.value.effect==null }
         compose.onNodeWithTag("horror_atmosphere").assertDoesNotExist()
         assertEquals(original,vm.state.value.data.messages)

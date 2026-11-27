@@ -8,6 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -33,9 +40,11 @@ fun MiraAvatar(
     reducedMotion: Boolean = false,
     stateLabel: String = emotion.name.lowercase(),
     horrorActive: Boolean = false,
+    terminal: Boolean = false,
+    revealEyes: Boolean = false,
 ) {
     LocalAvatarImage.current?.let { image ->
-        GeneratedPortrait(image, stage, emotion, !reducedMotion && !frozen, description, stateLabel, modifier, horrorActive)
+        GeneratedPortrait(image, stage, emotion, !reducedMotion && !frozen, description, stateLabel, modifier, horrorActive, terminal, revealEyes)
         return
     }
     val expression = portraitExpression(stage, emotion, horrorActive)
@@ -55,7 +64,10 @@ fun MiraAvatar(
             delay(Random.nextLong(2700, 6200)); blink = true; delay(130); blink = false
         }
     }
-    Canvas(modifier.size(160.dp).clipToBounds().semantics { contentDescription = description; stateDescription = stateLabel }) {
+    val grid = remember(terminal) { if (terminal) ImageBitmap(PORTRAIT_GRID, PORTRAIT_GRID) else null }
+    val raster = remember(grid) { grid?.let { androidx.compose.ui.graphics.Canvas(it) } }
+    val rasterScope = remember { CanvasDrawScope() }
+    val drawFace: DrawScope.() -> Unit = {
         val unit = minOf(size.width, size.height) / 200f
         val hairTop = when (stage) { Stage.ASSISTANT -> Color(0xFF9DBFC2); Stage.COMPANION -> Color(0xFFB6ABCF); Stage.OBSESSION -> Color(0xFF857DAA) }
         val hairDark = when (stage) { Stage.ASSISTANT -> Color(0xFF3C6676); Stage.COMPANION -> Color(0xFF655B87); Stage.OBSESSION -> Color(0xFF343953) }
@@ -128,6 +140,17 @@ fun MiraAvatar(
                 drawLine(accent, Offset(139f, 66f), Offset(150f, 70f), 2.4f)
                 if (emotion == Emotion.LISTENING) drawArc(accent.copy(alpha = .7f), -55f, 110f, false, Offset(154f, 88f), Size(13f, 22f), style = Stroke(1.5f))
             }
+        }
+    }
+    Canvas(modifier.size(160.dp).clipToBounds().semantics { contentDescription = description; stateDescription = stateLabel }) {
+        if (grid == null || raster == null) {
+            drawFace()
+        } else {
+            rasterScope.draw(this, layoutDirection, raster, Size(PORTRAIT_GRID.toFloat(), PORTRAIT_GRID.toFloat())) {
+                drawRect(Color.Transparent, blendMode = BlendMode.Clear)
+                drawFace()
+            }
+            drawImage(grid, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.None)
         }
     }
 }

@@ -19,6 +19,20 @@ class AppearancePolicyTest {
     @Test fun presetsAndCustomMidtonesHaveReadableForegrounds() {
         (BackgroundPreset.entries.map { it.hex } + AppearanceStyle.entries.map { it.backgroundHex } + listOf("#777777", "#808080", "#747474", "#FF0000", "#00FF00", "#0000FF")).forEach(::assertReadable)
     }
+    @Test fun editorThemesMaintainContrastAndKeepCustomColorsRecoverable() {
+        val custom = AppearanceSettings(FontChoice.MONO, 125, "#17453D", true)
+        for (theme in EditorTheme.entries) {
+            val chosen = custom.copy(editorTheme = theme).normalized()
+            val colors = AppearancePolicy.colors(chosen)
+            for (bg in listOf(colors.background, colors.panel, colors.elevated, colors.userBubble)) {
+                for (fg in listOf(colors.text, colors.muted, colors.sage, colors.lavender, colors.rose)) {
+                    assertTrue(theme.name, AppearancePolicy.contrast(fg, bg) >= 4.5)
+                }
+            }
+            assertEquals(theme.colors, colors)
+            assertEquals(custom, chosen.copy(editorTheme = null))
+        }
+    }
     @Test fun contrastRemainsReadableAcrossRgbBoundaries() {
         for (r in listOf(0, 51, 102, 153, 204, 255)) for (g in listOf(0, 51, 102, 153, 204, 255)) for (b in listOf(0, 51, 102, 153, 204, 255)) assertReadable("#%02X%02X%02X".format(r, g, b))
     }

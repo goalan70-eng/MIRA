@@ -51,6 +51,7 @@ import kotlin.coroutines.resume
 internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine,
     createOutput: (Context) -> LocalSpeechOutput = ::AndroidLocalSpeechOutput) {
     val t = MiraCopy(ko)
+    val languages = if (com.aislebyte.mira.BuildConfig.COMPETITION_ENGLISH) listOf(Language.EN) else Language.entries
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
@@ -92,12 +93,12 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                 modifier = Modifier.fillMaxWidth().testTag("diagnostics_ai_check"),
             ) { Text(t("모델 상태 확인", "Check model readiness")) }
             Text(
-                t("한국어와 영어 예문으로 기기에서 응답을 생성할 수 있는지 확인해요.",
+                if (languages.size == 1) "Try an English sample prompt on this device." else t("한국어와 영어 예문으로 기기에서 응답을 생성할 수 있는지 확인해요.",
                     "Check that this device can generate responses to Korean and English sample prompts."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MiraPalette.Muted,
             )
-            for (language in Language.entries) {
+            for (language in languages) {
                 DiagnosticStatus(
                     language.label(t),
                     responses[language].label(t),
@@ -110,7 +111,7 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                         responses = emptyMap()
                         val current = readReadiness(engine)
                         readiness = current
-                        for (language in Language.entries) {
+                        for (language in languages) {
                             val result = when (current) {
                                 Availability.AVAILABLE -> runFixedAiProbe(engine, language)
                                 Availability.FAILED -> AiProbeResult.Failed
@@ -142,7 +143,7 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                 },
                 "diagnostics_stt_service",
             )
-            for (language in Language.entries) {
+            for (language in languages) {
                 DiagnosticStatus(
                     language.label(t),
                     models[language].label(t),
@@ -158,7 +159,7 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                             models = emptyMap()
                             val available = input.serviceAvailable()
                             recognizer = available
-                            for (language in Language.entries) {
+                            for (language in languages) {
                                 val model = when {
                                     !available -> RecognitionModel.NoService
                                     Build.VERSION.SDK_INT < 33 -> RecognitionModel.AndroidVersionLimit
@@ -178,7 +179,7 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
         }
 
         DiagnosticSection(t("오프라인 음성 읽기", "Offline text-to-speech")) {
-            for (language in Language.entries) {
+            for (language in languages) {
                 DiagnosticStatus(
                     language.label(t),
                     when (voices[language]) {
@@ -197,7 +198,7 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                         voices = emptyMap()
                         val output = createOutput(context)
                         try {
-                            for (language in Language.entries) {
+                            for (language in languages) {
                                 voices = voices + (language to output.checkReadiness(language))
                             }
                         } finally {
@@ -208,7 +209,7 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                 enabled = !working,
                 modifier = Modifier.fillMaxWidth().testTag("diagnostics_tts_check"),
             ) { Text(t("오프라인 음성 확인", "Check offline voices")) }
-            for (language in Language.entries) {
+            for (language in languages) {
                 val label = when (language) {
                     Language.KO -> t("한국어 샘플 듣기", "Play Korean sample")
                     Language.EN -> t("영어 샘플 듣기", "Play English sample")

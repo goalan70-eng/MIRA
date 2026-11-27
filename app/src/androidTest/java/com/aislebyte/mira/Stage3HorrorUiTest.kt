@@ -55,7 +55,7 @@ class Stage3HorrorUiTest {
         compose.onAllNodesWithTag("message_MIRA").onLast().assertTextEquals(original.last().text)
         compose.waitUntil(5000) { vm.state.value.effect==null }
         assertEquals(original,vm.state.value.data.messages)
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
     }
     @Test fun stopControlsRevokeExtraEffectsBeforeAsyncStorageCompletes() {
         assumeTrue("Dedicated notification test device required",InstrumentationRegistry.getArguments().getString("verifyHorrorNotifications")=="true")

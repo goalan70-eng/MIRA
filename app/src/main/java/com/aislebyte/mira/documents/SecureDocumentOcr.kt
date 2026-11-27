@@ -25,7 +25,8 @@ private const val MAX_SCAN_EDGE = 1600
 /** Runs in the isolated reader. The app process receives bounded pixels, never the PDF parser input. */
 internal fun PdfRenderer.Page.ocrVia(receiver: IBinder): String? {
     if (width <= 0 || height <= 0) return null
-    val scale = MAX_SCAN_EDGE.toFloat() / maxOf(width, height)
+    // A small page needs at most a 2x render for OCR, even when the pixel budget permits more.
+    val scale = (MAX_SCAN_EDGE.toFloat() / maxOf(width, height)).coerceAtMost(2f)
     val rasterWidth = (width * scale).roundToInt().coerceIn(1, MAX_SCAN_EDGE)
     val rasterHeight = (height * scale).roundToInt().coerceIn(1, MAX_SCAN_EDGE)
     val raster = Bitmap.createBitmap(rasterWidth, rasterHeight, Bitmap.Config.ARGB_8888)

@@ -282,6 +282,34 @@ class AvatarPhotoExpressionTest {
         assertDisplayedColor(Color.BLUE)
     }
 
+    @Test fun terminalPortraitKeepsColorAndRestoresTheSameGridAfterEyeDetail() {
+        val stripes = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val colors = IntArray(128 * 128) { if (it % 2 == 0) Color.BLUE else Color.GREEN }
+        stripes.setPixels(colors, 0, 128, 0, 0, 128, 128)
+        val image = try { FileAvatarAssetStore.fromBitmap(stripes) } finally { stripes.recycle() }
+        val detail = mutableStateOf(false)
+        compose.setContent {
+            MiraTheme {
+                CompositionLocalProvider(LocalAvatarImage provides image) {
+                    MiraAvatar(Stage.OBSESSION, Emotion.CALM, true, "MIRA",
+                        Modifier.size(120.dp).testTag("terminal_face"), terminal = true, revealEyes = detail.value)
+                }
+            }
+        }
+        fun row(fraction: Float): List<Int> {
+            val pixels = compose.onNodeWithTag("terminal_face").captureToImage().toPixelMap()
+            return (pixels.width / 4 until pixels.width * 3 / 4).map { pixels[it, (pixels.height * fraction).toInt()].toArgb() }
+        }
+        val eyes = row(.41f)
+        assertTrue(eyes.any { Color.blue(it) > Color.red(it) || Color.green(it) > Color.red(it) })
+        val cheeks = row(.62f)
+        compose.runOnIdle { detail.value = true }
+        assertNotEquals(eyes, row(.41f))
+        assertEquals(cheeks, row(.62f))
+        compose.runOnIdle { detail.value = false }
+        assertEquals(eyes, row(.41f))
+    }
+
     @Test fun editedAvatarKeepsBackgroundHairClothesAndFaceShapeFromReference() {
         val skin = Color.rgb(220, 174, 143)
         val reference = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { eraseColor(skin) }

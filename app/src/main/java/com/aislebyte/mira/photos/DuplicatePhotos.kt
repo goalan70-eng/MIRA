@@ -72,7 +72,7 @@ internal suspend fun scanDuplicatePhotos(context: Context): DuplicateScan = with
     DuplicateScan(matches, skipped)
 }
 
-private fun stillActive(resolver: ContentResolver, photo: PersonPhotoMedia): Boolean {
+internal fun stillActive(resolver: ContentResolver, photo: PersonPhotoMedia): Boolean {
     val columns = arrayOf(MediaStore.MediaColumns.IS_TRASHED, MediaStore.MediaColumns.IS_PENDING,
         MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.GENERATION_MODIFIED)
     return readable {
@@ -144,8 +144,14 @@ internal suspend fun trashApprovedDuplicates(
     context: Context, groups: List<DuplicateGroup>, selected: Set<Uri>,
 ): Boolean = withContext(Dispatchers.IO) {
     val checked = checkedCopies(context, groups, selected) ?: return@withContext false
+    trashReviewedPhotos(context.contentResolver, checked.targets, checked.keepers)
+}
+
+internal fun trashReviewedPhotos(
+    resolver: ContentResolver, targets: List<PersonPhotoMedia>, keepers: List<PersonPhotoMedia> = emptyList(),
+): Boolean {
     val operations = ArrayList<ContentProviderOperation>()
-    for (photo in checked.keepers + checked.targets) {
+    for (photo in keepers + targets) {
         operations += ContentProviderOperation.newAssertQuery(photo.source)
             .withValue(MediaStore.MediaColumns.IS_TRASHED, 0)
             .withValue(MediaStore.MediaColumns.IS_PENDING, 0)
@@ -154,14 +160,14 @@ internal suspend fun trashApprovedDuplicates(
             .withExpectedCount(1)
             .build()
     }
-    for (target in checked.targets) {
+    for (target in targets) {
         operations += ContentProviderOperation.newUpdate(target.source)
             .withValue(MediaStore.MediaColumns.IS_TRASHED, 1)
             .withExpectedCount(1)
             .build()
     }
-    try {
-        context.contentResolver.applyBatch(MediaStore.AUTHORITY, operations)
+    return try {
+        resolver.applyBatch(MediaStore.AUTHORITY, operations)
         true
     } catch (_: OperationApplicationException) {
         false

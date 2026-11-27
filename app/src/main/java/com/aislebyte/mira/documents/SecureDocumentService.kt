@@ -172,29 +172,68 @@ private fun readDocumentBytes(input: ParcelFileDescriptor, bytes: ByteArray) {
     }
 }
 
-/** Also catches escaped name bytes such as /#45ncrypt in a PDF trailer or xref stream dictionary. */
-private fun hasPdfEncryptionMarker(bytes: ByteArray): Boolean {
-    for (index in bytes.indices) {
-        if (bytes[index] != '/'.code.toByte()) continue
-        var cursor = index + 1
-        for (expected in PDF_ENCRYPT_NAME) {
-            val candidate = bytes.getOrNull(cursor++)?.toInt() ?: break
-            val actual = if (candidate == '#'.code) {
-                val high = bytes.getOrNull(cursor++)?.toInt()?.toChar()?.digitToIntOrNull(16) ?: break
-                val low = bytes.getOrNull(cursor++)?.toInt()?.toChar()?.digitToIntOrNull(16) ?: break
-                high * 16 + low
-            } else {
-                candidate
+/** Inspect dictionary names, skipping comments, literal strings and stream bodies. */
+internal fun hasPdfEncryptionMarker(bytes: ByteArray): Boolean {
+    fun charAt(i: Int) = bytes.getOrNull(i)?.toInt()?.toChar()
+    fun delimiter(ch: Char?) = ch == null || ch in "\u0000\t\n\u000c\r ()<>[]{}/%"
+    fun tokenAt(i: Int, token: String): Boolean =
+        delimiter(charAt(i - 1)) && token.indices.all { charAt(i + it) == token[it] } &&
+            delimiter(charAt(i + token.length))
+
+    var i = 0
+    var dictionaries = 0
+    while (i < bytes.size) {
+        when (charAt(i++)) {
+            '%' -> while (i < bytes.size && charAt(i) != '\r' && charAt(i) != '\n') i++
+            '(' -> {
+                var depth = 1
+                while (i < bytes.size && depth > 0) {
+                    when (charAt(i++)) {
+                        '\\' -> i++
+                        '(' -> depth++
+                        ')' -> depth--
+                    }
+                }
             }
-            if (actual != expected.code) break
-            if (expected == PDF_ENCRYPT_NAME.last()) {
-                val next = bytes.getOrNull(cursor)?.toInt()
-                if (next == null || next == 0 || next.toChar() in "\t\n\u000c\r ()<>[]{}/%") return true
+            '<' -> if (charAt(i) == '<') {
+                i++
+                dictionaries++
+            } else {
+                while (i < bytes.size && charAt(i) != '>') i++
+                if (i < bytes.size) i++
+            }
+            '>' -> if (charAt(i) == '>') {
+                i++
+                dictionaries = (dictionaries - 1).coerceAtLeast(0)
+            }
+            's' -> if (tokenAt(i - 1, "stream") && charAt(i - 2) != '/') {
+                i += "stream".length - 1
+                while (i < bytes.size && !(bytes[i] == 'e'.code.toByte() && tokenAt(i, "endstream"))) i++
+                if (i < bytes.size) i += "endstream".length
+            }
+            '/' -> if (dictionaries > 0) {
+                var matched = 0
+                while (matched < PDF_ENCRYPT_NAME.length && i < bytes.size) {
+                    val actual = if (charAt(i) == '#') {
+                        val high = charAt(i + 1)?.digitToIntOrNull(16) ?: break
+                        val low = charAt(i + 2)?.digitToIntOrNull(16) ?: break
+                        i += 3
+                        (high * 16 + low).toChar()
+                    } else {
+                        if (delimiter(charAt(i))) break
+                        charAt(i++)
+                    }
+                    if (actual != PDF_ENCRYPT_NAME[matched]) break
+                    matched++
+                }
+                if (matched == PDF_ENCRYPT_NAME.length && delimiter(charAt(i))) return true
             }
         }
     }
     return false
 }
+
+private val PAGE_NUMBER = Regex("""(?i)\s*[-–—]?\s*(?:page\s*)?\d+(?:\s*(?:/|of)\s*\d+)?(?:\s*쪽)?\s*[-–—]?\s*""")
 
 @RequiresApi(35)
 private fun extractPdf(
@@ -242,7 +281,7 @@ private fun extractPdf(
                             append(segment)
                         }
                     }
-                    if (embedded.isNotBlank()) return@use embedded
+                    if (embedded.isNotBlank() && !PAGE_NUMBER.matches(embedded) && page.imageContents.isEmpty()) return@use embedded
                     val recognized = if (ocrAttempts < MAX_OCR_PAGES) {
                         ocrAttempts++
                         try {
@@ -253,9 +292,16 @@ private fun extractPdf(
                     } else {
                         null
                     }
-                    if (recognized == null) unreadOcrPages += index + 1
-                    else if (recognized.isNotBlank()) ocrPages += index + 1
-                    recognized.orEmpty()
+                    val originalLines = embedded.lineSequence().map(String::trim).toSet()
+                    val extra = recognized.orEmpty().lineSequence().map(String::trim)
+                        .filter { it.isNotEmpty() && it !in originalLines }.joinToString("\n")
+                    if (recognized == null || embedded.isNotBlank() && extra.isEmpty()) unreadOcrPages += index + 1
+                    else if (extra.isNotEmpty()) ocrPages += index + 1
+                    when {
+                        extra.isEmpty() -> embedded
+                        embedded.isBlank() -> extra
+                        else -> "$embedded\n$extra"
+                    }
                 }
                 if (text.length > remaining) return DocumentExtraction.Failure(DocumentIssue.TEXT_LIMIT)
                 remaining -= text.length

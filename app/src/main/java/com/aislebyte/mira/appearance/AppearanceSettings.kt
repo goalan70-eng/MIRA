@@ -11,7 +11,7 @@ enum class BackgroundPreset(val hex: String) {
     INK("#0C1018"), NAVY("#111D32"), FOREST("#10251F"), PLUM("#271D30"), CREAM("#F5F0E7"), WHITE("#FAFAFA")
 }
 
-data class AppearanceSettings(val font: FontChoice = FontChoice.SANS, val fontSizePercent: Int = 100, val backgroundHex: String = BackgroundPreset.INK.hex, val reduceMotion: Boolean = false) {
+data class AppearanceSettings(val font: FontChoice = FontChoice.SANS, val fontSizePercent: Int = 100, val backgroundHex: String = BackgroundPreset.INK.hex, val reduceMotion: Boolean = false, val editorTheme: EditorTheme? = null) {
     fun normalized() = copy(fontSizePercent = fontSizePercent.coerceIn(90, 140), backgroundHex = AppearancePolicy.normalizeHex(backgroundHex) ?: BackgroundPreset.INK.hex)
 }
 
@@ -22,8 +22,8 @@ enum class AppearanceStyle(val font: FontChoice, val backgroundHex: String) {
     SAGE(FontChoice.SANS, "#E9EFE9"),
     NIGHT(FontChoice.SANS, BackgroundPreset.NAVY.hex);
 
-    fun applyTo(current: AppearanceSettings) = current.copy(font = font, backgroundHex = backgroundHex)
-    fun matches(current: AppearanceSettings) = current.font == font && AppearancePolicy.normalizeHex(current.backgroundHex) == backgroundHex
+    fun applyTo(current: AppearanceSettings) = current.copy(font = font, backgroundHex = backgroundHex, editorTheme = null)
+    fun matches(current: AppearanceSettings) = current.editorTheme == null && current.font == font && AppearancePolicy.normalizeHex(current.backgroundHex) == backgroundHex
 }
 
 data class AppearanceColors(
@@ -55,8 +55,9 @@ object AppearancePolicy {
         return rgb((channel(16) shl 16) or (channel(8) shl 8) or channel(0))
     }
     fun colors(settings: AppearanceSettings): AppearanceColors {
+        settings.editorTheme?.let { return it.colors }
         val bg = argb(settings.normalized().backgroundHex)
-        if (bg == rgb(0x0C1018)) return AppearanceColors(bg, rgb(0x141B25), rgb(0x1C2632), rgb(0xF1F1ED), rgb(0xA0ADB9), rgb(0x293340), rgb(0xC3DED1), rgb(0xC8BEED), rgb(0xE8B4C6), rgb(0x25312E), true)
+        if (bg == rgb(0x0C1018)) return AppearanceColors(bg, rgb(0x141B25), rgb(0x1C2632), rgb(0xE1E5E5), rgb(0xABB5BD), rgb(0x293340), rgb(0xADCFBD), rgb(0xADCFBD), rgb(0xE8B4C6), rgb(0x25312E), true)
         val preferred = listOf(rgb(0xF5F5F0), rgb(0x111820)).maxBy { contrast(it, bg) }
         val fg = if (contrast(preferred, bg) >= 4.5) preferred else listOf(rgb(0xFFFFFF), rgb(0x000000)).maxBy { contrast(it, bg) }
         fun surface(toward: Int, amount: Double): Int {

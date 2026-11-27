@@ -1,5 +1,8 @@
 package com.aislebyte.mira
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import com.aislebyte.mira.appearance.EditorTheme
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
@@ -29,6 +32,38 @@ class AppearanceUiTest {
         compose.onNodeWithTag("open_appearance").performScrollTo().performClick()
     }
     private fun selected(tag: String) { compose.waitUntil(5000) { compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Selected] } }
+    @Test fun editorThemePreviewCanBeCancelledAndAppliedAcrossRecreation() {
+        val store = (compose.activity.application as MiraApplication).appearanceStore
+        runBlocking { store.reset(); store.setBackground("#17453D"); store.setFont(com.aislebyte.mira.appearance.FontChoice.MONO); store.setSize(115) }
+        val custom = store.state.value
+        openAppearance()
+        fun open() = compose.onNodeWithTag("open_editor_themes").performScrollTo().performClick()
+        fun choose(name: String) = compose.onNodeWithTag("editor_theme_$name").performScrollTo().performClick()
+        fun sampleBackground(tag: String): Int {
+            val pixels = compose.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
+            return pixels[pixels.width * 3 / 4, pixels.height / 12].toArgb()
+        }
+        open()
+        choose("LIGHT_MODERN")
+        org.junit.Assert.assertEquals(EditorTheme.LIGHT_MODERN.colors.background, sampleBackground("candidate_preview"))
+        compose.onNodeWithTag("editor_theme_LIGHT_MODERN").assertIsSelected()
+        org.junit.Assert.assertEquals(custom, store.state.value)
+        compose.onNodeWithTag("cancel_editor_theme").performClick()
+        open()
+        compose.onNodeWithTag("editor_theme_CUSTOM").assertIsSelected()
+        choose("MIDNIGHT")
+        compose.onNodeWithTag("apply_editor_theme").performClick()
+        val chosen = custom.copy(editorTheme = EditorTheme.MIDNIGHT)
+        compose.waitUntil(5000) { store.state.value == chosen }
+        org.junit.Assert.assertEquals(EditorTheme.MIDNIGHT.colors.background, sampleBackground("appearance_preview"))
+        compose.activityRule.scenario.recreate()
+        org.junit.Assert.assertEquals(chosen, com.aislebyte.mira.appearance.AppearanceStore(compose.activity).state.value)
+        open()
+        compose.onNodeWithTag("editor_theme_MIDNIGHT").assertIsSelected()
+        choose("CUSTOM")
+        compose.onNodeWithTag("apply_editor_theme").performClick()
+        compose.waitUntil(5000) { store.state.value == custom }
+    }
     @Test fun curatedStylesKeepReadingSizeAndReflectManualChanges() {
         val store = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MiraApplication).appearanceStore
         runBlocking { store.reset(); store.setSize(140) }

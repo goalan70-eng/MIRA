@@ -12,7 +12,7 @@ object SceneDirectorPrompt {
         The private on-device performer decides when the finished scene fits the conversation.
         Build a different chain of cause and effect from recentOrders. Changing only the face, motif or color repeats the scene.
         Available cues may include REPLY_VOID (words vanish but leave their space), STRAY_TYPING (dots on the player's side),
-        PORTRAIT_ABSENCE (the header portrait leaves an empty ring), EDGE_SHADOW (the chat edges darken).
+        PORTRAIT_ABSENCE (an empty afterimage appears beside the header portrait), EDGE_SHADOW (the chat edges darken).
         HEADER_SHIFT shears a band of the header, TITLE_ROLL wraps the title vertically, DIVIDER_SLIP splits
         the separator into misaligned segments, and COMPOSER_ECHO leaves a second outline around the input field.
         DRAFT_TAKEOVER projects a disappearing draft, ghost typing and a phantom sent bubble. HISTORY_REWRITE changes the appearance of an older reply.

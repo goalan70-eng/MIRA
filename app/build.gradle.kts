@@ -19,6 +19,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "COMPETITION_ENGLISH", providers.gradleProperty("competitionEnglish").getOrElse("false").toBooleanStrict().toString())
         // Explicit build-time authorization is required before the app can invoke cloud planning.
         buildConfigField("boolean", "CLOUD_ENABLED", providers.gradleProperty("enableCloud").orNull?.toBooleanStrictOrNull()?.toString() ?: "false")
         buildConfigField("boolean", "AVATAR_CLOUD_ENABLED", providers.gradleProperty("enableAvatarCloud").orNull?.toBooleanStrictOrNull()?.toString() ?: "false")

@@ -1,5 +1,8 @@
 # MIRA
 
+For an English-only competition APK, build with `./gradlew :app:assembleDebug -PcompetitionEnglish=true`. This pins the app interface, new replies, and voice language to English even on a Korean phone or in an existing room. The regular build retains language selection. Android-owned screens follow the device language.
+
+
 First launch now offers an appearance questionnaire and three cloud portrait candidates with explicit selection. Every style, including realistic portraits, is selectable. Maybe later uses the default avatar. Actual cloud portrait generation remains unverified; see [implementation and verification](docs/FIRST_RUN_AVATAR_ONBOARDING.md).
 
 Developer: 에일스바이트 (AisleByte). Current package: `com.aislebyte.mira`; workspace: `D:/Project/MIRA`. See [identity migration and fresh verification](docs/IDENTITY_MIGRATION.md). Historical raw evidence retains its original identifiers.
@@ -53,3 +56,6 @@ Without real Firebase configuration, On-device AI reports setup/availability rat
 Optional Android STT/TTS and app-usage integrations remain development features. Auxiliary speech eligibility under the all-AI-through-Firebase rule needs organizer confirmation; the core demo excludes voice pending that decision. Omitting a demo segment is not an eligibility ruling.
 
 The root open-source license and asset/third-party rights review are not finalized. Do not describe this draft workspace as already published or licensed for the contest. Never publish App Check secrets, service-account keys, private user data or raw token-bearing Logcat. See [licensing status](docs/LICENSING_STATUS.md).
+
+
+Photo memory quizzes use an offline extract of [Natural Earth Populated Places 1:10m, v5.1.2](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/). The bundled table contains city and town points, country codes, and English and Korean names (English fallback). A match means proximity within 25 km, not an administrative boundary or street address. The data are [public domain](https://www.naturalearthdata.com/about/terms-of-use/).

@@ -72,7 +72,7 @@ class HorrorVarietyUiTest {
             compose.runOnUiThread { matches=app.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()==target.text }
             matches
         }
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
         compose.waitUntil(5000) { vm.state.value.effect==null }
         compose.onNodeWithTag("horror_atmosphere").assertDoesNotExist()
         assertEquals(original,vm.state.value.data.messages)

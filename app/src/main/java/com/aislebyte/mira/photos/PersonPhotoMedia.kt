@@ -113,29 +113,32 @@ internal suspend fun listPersonPhotoGallery(
     }
 }
 
-/** Recheck the selected rows in case the system photo grant or gallery changed since the scan. */
+/** Request write access to these reviewed rows. Approval by itself does not trash a photo. */
 internal suspend fun createPersonPhotoGalleryTrashRequest(
     context: Context,
     reviewed: List<PersonPhotoMedia>,
     selected: Set<Uri>,
 ): PendingIntent? = withContext(Dispatchers.IO) {
     requirePersonPhotoGalleryAccess(context)
-    if (selected.isEmpty() || selected.size > 2000) return@withContext null
-    val resolver = context.contentResolver
-    for (uri in selected) {
+    if (!matchesGallerySelection(reviewed, selected)) return@withContext null
+    for (photo in reviewed) {
         ensureActive()
-        if (!uri.isMediaStoreImageItem()) return@withContext null
-        val readable = try {
-            val cursor = resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null)
-            cursor.use { it?.moveToFirst() == true }
-        } catch (_: SecurityException) {
-            false
-        } catch (_: IllegalArgumentException) {
-            false
-        }
-        if (!readable) return@withContext null
+        if (!stillActive(context.contentResolver, photo)) return@withContext null
     }
-    createPersonPhotoTrashRequest(context, reviewed, selected)
+    platformCall { MediaStore.createWriteRequest(context.contentResolver, selected) }
+}
+
+private fun matchesGallerySelection(reviewed: List<PersonPhotoMedia>, selected: Set<Uri>): Boolean =
+    selected.size in 1..2000 && reviewed.size == selected.size &&
+        reviewed.map { it.source }.toSet() == selected &&
+        reviewed.all { it.source == it.trashUri && it.source.isMediaStoreImageItem() }
+
+internal suspend fun trashApprovedPersonPhotos(
+    context: Context, reviewed: List<PersonPhotoMedia>, selected: Set<Uri>,
+): Boolean = withContext(Dispatchers.IO) {
+    personPhotoGalleryAccess(context) != PersonPhotoGalleryAccess.NONE &&
+        matchesGallerySelection(reviewed, selected) &&
+        trashReviewedPhotos(context.contentResolver, reviewed)
 }
 
 private fun requirePersonPhotoGalleryAccess(context: Context) {

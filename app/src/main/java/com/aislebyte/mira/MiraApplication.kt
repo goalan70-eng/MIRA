@@ -53,7 +53,7 @@ class MiraApplication : Application() {
         deleteSharedPreferences("mira-usage-$room")
     }
     private val languagePreferences by lazy { getSharedPreferences("mira-language", MODE_PRIVATE) }
-    internal fun applicationLanguage() = Language.entries.firstOrNull {
+    internal fun applicationLanguage() = if (BuildConfig.COMPETITION_ENGLISH) Language.EN else Language.entries.firstOrNull {
         it.name == languagePreferences.getString("language", null)
     }
     internal fun rememberApplicationLanguage(language: Language) {

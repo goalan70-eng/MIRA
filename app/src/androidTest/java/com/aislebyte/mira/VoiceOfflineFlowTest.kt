@@ -172,7 +172,7 @@ class VoiceOfflineFlowTest {
         assertEquals(VoicePhase.IDLE, vm.voiceState.value.phase)
         assertEquals(0f, vm.voiceState.value.mouthOpen)
         compose.onNodeWithTag("chat_input").assertIsEnabled()
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
         instrumentation.sendStatus(0, Bundle().apply {
             putString("offline_demo_language", language.name)
             putBoolean("offline_demo_manual_real_tts", true)

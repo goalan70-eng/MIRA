@@ -199,8 +199,9 @@ class DirectorSurfacesTest {
         at(1000)
         tag("director_stray_typing").assertDoesNotExist()
         tag("director_empty_portrait").assertIsDisplayed()
-        tag("mira_avatar").assertDoesNotExist()
+        tag("mira_avatar").assertIsDisplayed()
         at(1500)
+        tag("director_empty_portrait").assertDoesNotExist()
         tag("mira_avatar").assertIsDisplayed()
         tag("horror_atmosphere").assertIsDisplayed()
         compose.waitUntil(6000) {

@@ -19,10 +19,13 @@ import kotlin.math.roundToInt
 private const val SCREENSHOT_MAX_EDGE = 2000
 
 internal suspend fun decodeSettingsScreenshot(resolver: ContentResolver, uri: Uri): Bitmap =
+    decodeLocalImage(resolver, uri, SCREENSHOT_MAX_EDGE)
+
+internal suspend fun decodeLocalImage(resolver: ContentResolver, uri: Uri, maxEdge: Int): Bitmap =
     withContext(Dispatchers.IO) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
             val (width, height) = info.size.let { it.width to it.height }
-            val scale = minOf(1f, SCREENSHOT_MAX_EDGE.toFloat() / maxOf(width, height))
+            val scale = minOf(1f, maxEdge.toFloat() / maxOf(width, height))
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setTargetSize(
                 (width * scale).roundToInt().coerceAtLeast(1),

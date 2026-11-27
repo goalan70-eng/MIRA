@@ -17,25 +17,28 @@ class AppearanceStore(context: Context, name: String = "mira-appearance-v1") {
         val font = runCatching { FontChoice.valueOf(string("font", FontChoice.SANS.name)) }.getOrDefault(FontChoice.SANS)
         val size = runCatching { prefs.getInt("fontSize", 100) }.getOrDefault(100)
         val reduceMotion = runCatching { prefs.getBoolean("reduceMotion", false) }.getOrDefault(false)
-        return AppearanceSettings(font, size, string("background", BackgroundPreset.INK.hex), reduceMotion).normalized()
+        val name = string("editorTheme", "")
+        val theme = EditorTheme.entries.firstOrNull { it.name == name }
+        return AppearanceSettings(font, size, string("background", BackgroundPreset.INK.hex), reduceMotion, theme).normalized()
     }
     private val mutable = MutableStateFlow(read())
     val state = mutable.asStateFlow()
     suspend fun setReduceMotion(reduce: Boolean) = update { it.copy(reduceMotion = reduce) }
     suspend fun setFont(font: FontChoice) = update { it.copy(font = font) }
+    suspend fun setEditorTheme(theme: EditorTheme?) = update { it.copy(editorTheme = theme) }
     suspend fun setStyle(style: AppearanceStyle) = update(style::applyTo)
     suspend fun setSize(percent: Int) = update { it.copy(fontSizePercent = percent) }
     suspend fun adjustSize(delta: Int) = update { it.copy(fontSizePercent = it.fontSizePercent + delta) }
     suspend fun setBackground(hex: String): Boolean {
         val normalized = AppearancePolicy.normalizeHex(hex) ?: return false
-        update { it.copy(backgroundHex = normalized) }
+        update { it.copy(backgroundHex = normalized, editorTheme = null) }
         return true
     }
     suspend fun reset() = update { AppearanceSettings() }
     private suspend fun update(transform: (AppearanceSettings) -> AppearanceSettings) = lock.withLock {
         val next = transform(mutable.value).normalized()
         withContext(Dispatchers.IO) {
-            check(prefs.edit().putString("font", next.font.name).putInt("fontSize", next.fontSizePercent).putString("background", next.backgroundHex).putBoolean("reduceMotion", next.reduceMotion).commit()) { "Appearance preferences could not be saved" }
+            check(prefs.edit().putString("font", next.font.name).putInt("fontSize", next.fontSizePercent).putString("background", next.backgroundHex).putBoolean("reduceMotion", next.reduceMotion).putString("editorTheme", next.editorTheme?.name).commit()) { "Appearance preferences could not be saved" }
         }
         mutable.value = next
     }

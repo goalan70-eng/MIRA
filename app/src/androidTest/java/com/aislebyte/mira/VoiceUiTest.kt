@@ -34,7 +34,7 @@ class VoiceUiTest {
         assertFalse(vm.voiceState.value.enabled)
         compose.onNodeWithTag("voice_close").performClick()
         compose.onNodeWithTag("chat_input").assertIsEnabled()
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
     }
     @Test fun voiceEntryAlsoAvailableFromSettingsAndNoCanonicalRecordsChange() {
         open(); val before = vm.state.value.data.messages

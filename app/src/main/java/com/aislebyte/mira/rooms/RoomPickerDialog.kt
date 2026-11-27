@@ -56,7 +56,11 @@ internal fun RoomPickerDialog(
                     onClick = onSearch,
                     enabled = !state.working,
                     modifier = Modifier.fillMaxWidth().testTag("conversation_search_open"),
-                ) { Text(t("저장된 대화 검색", "Search saved conversations")) }
+                ) {
+                    Icon(MiraIcons.Search, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("저장된 대화 검색", "Search saved conversations"))
+                }
                 if (state.failed) Text(t("대화방 변경을 저장하지 못했어요.", "Couldn't save the room change."), color = MaterialTheme.colorScheme.error)
                 LazyColumn(Modifier.heightIn(max = 280.dp)) {
                     itemsIndexed(index.rooms, key = { _, room -> room.id }) { position, room ->
@@ -78,7 +82,7 @@ internal fun RoomPickerDialog(
                             Box {
                                 IconButton(onClick = { menu = true }, enabled = !state.working,
                                     modifier = Modifier.testTag("conversation_room_actions_$position")) {
-                                    Icon(MiraIcons.Sliders, t("대화방 관리", "Manage conversation"))
+                                    Icon(MiraIcons.More, t("대화방 관리", "Manage conversation"))
                                 }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(text = { Text(t("이름 변경", "Rename")) }, onClick = {

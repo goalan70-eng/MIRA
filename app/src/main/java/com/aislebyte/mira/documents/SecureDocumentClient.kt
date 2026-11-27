@@ -213,7 +213,7 @@ private fun decodeExtraction(data: Parcel): DocumentExtraction {
     val ocrPages = decodePageLocations(data, if (pdf) count else 0) ?: return invalid
     val unreadOcrPages = decodePageLocations(data, if (pdf) count else 0) ?: return invalid
     if (data.dataAvail() != 0 || sources.all(String::isBlank) || ocrPages.size > MAX_OCR_PAGES ||
-        ocrPages.any { sources[it - 1].isBlank() } || unreadOcrPages.any { sources[it - 1].isNotBlank() }
+        ocrPages.any { sources[it - 1].isBlank() } || unreadOcrPages.any { it in ocrPages }
     ) return invalid
     return DocumentExtraction.Content(pdf, sources, ocrPages, unreadOcrPages)
 }

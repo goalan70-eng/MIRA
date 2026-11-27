@@ -219,7 +219,7 @@ class SettingsNavigationTest {
         }
         assertEquals(original, vm.state.value.data.messages)
         compose.onNodeWithTag("chat_input").assertIsEnabled()
-        compose.onNodeWithTag("exit_button").assertIsDisplayed()
+        compose.onNodeWithTag("mode_button").assertIsDisplayed().assertHasClickAction()
         compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL) }
         compose.waitUntil(5000) { vm.state.value.data.chatMode == ChatMode.NORMAL }
     }

@@ -51,6 +51,25 @@ class PersonPhotoMediaTest {
     }
 
     @Test
+    fun changedGalleryRowIsRejectedBeforeAndAfterApproval() = runBlocking<Unit> {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, personPhotoGalleryPermissions().first())
+        withFixtureImage { context, image ->
+            val selected = setOf(image)
+            val reviewed = listPersonPhotoGallery(context, null).filter { it.source == image }
+            assertEquals(1, reviewed.size)
+            assertNotNull(createPersonPhotoGalleryTrashRequest(context, reviewed, selected))
+            val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "edited-" + UUID.randomUUID() + ".png") }
+            assertEquals(1, context.contentResolver.update(image, values, null, null))
+            assertNull(createPersonPhotoGalleryTrashRequest(context, reviewed, selected))
+            assertTrue(!trashApprovedPersonPhotos(context, reviewed, selected))
+            val current = listPersonPhotoGallery(context, null).filter { it.source == image }
+            assertEquals(1, current.size)
+            assertTrue(trashApprovedPersonPhotos(context, current, selected))
+        }
+    }
+
+    @Test
     fun rejectsEmptyOutsideDuplicateAndUnsupportedSelections() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val source = Uri.parse("content://other.example/document/preview")

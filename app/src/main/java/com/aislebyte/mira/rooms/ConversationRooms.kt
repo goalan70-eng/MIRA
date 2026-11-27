@@ -32,6 +32,7 @@ internal data class ConversationRoom(val id: String, val title: String? = null)
 internal data class ConversationRoomIndex(
     val rooms: List<ConversationRoom> = listOf(ConversationRoom(DEFAULT_ROOM)),
     val activeId: String = DEFAULT_ROOM,
+    val pendingDeletion: String? = null,
 )
 internal data class RoomNavigationState(
     val index: ConversationRoomIndex? = null,
@@ -40,8 +41,8 @@ internal data class RoomNavigationState(
     val historyDestination: HistoryDestination? = null,
 )
 
-internal class ConversationRoomIndexStore(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "mira-room-index.bin"))
+internal class ConversationRoomIndexStore(context: Context, filename: String = "mira-room-index.bin") {
+    private val file = AtomicFile(File(context.noBackupFilesDir, filename))
     private val cipher = KeystoreCipher("mira_room_index_v1")
 
     fun load(): ConversationRoomIndex {
@@ -61,7 +62,7 @@ internal class ConversationRoomIndexStore(context: Context) {
                 val item = records.getJSONObject(i)
                 ConversationRoom(item.getString("id"), item.optString("title").ifBlank { null })
             }
-            ConversationRoomIndex(rooms, json.getString("active")).also(::validate)
+            ConversationRoomIndex(rooms, json.getString("active"), json.optString("deleting").ifEmpty { null }).also(::validate)
         }
     }
 
@@ -69,7 +70,8 @@ internal class ConversationRoomIndexStore(context: Context) {
         validate(index)
         val records = JSONArray()
         index.rooms.forEach { records.put(JSONObject().put("id", it.id).put("title", it.title.orEmpty())) }
-        val payload = JSONObject().put("rooms", records).put("active", index.activeId).toString()
+        val payload = JSONObject().put("rooms", records).put("active", index.activeId)
+            .put("deleting", index.pendingDeletion).toString()
         val encrypted = cipher.encrypt(payload.toByteArray(Charsets.UTF_8), "room-index:v1")
         val output = file.startWrite()
         try {
@@ -79,9 +81,19 @@ internal class ConversationRoomIndexStore(context: Context) {
             file.failWrite(output)
             throw failure
         }
+        check(load() == index) { "Room index was not committed" }
+    }
+
+    fun finishDeletion(index: ConversationRoomIndex, erase: (String) -> Unit): ConversationRoomIndex {
+        val id = index.pendingDeletion ?: return index
+        erase(id)
+        return index.copy(pendingDeletion = null).also(::save)
     }
 
     private fun validate(index: ConversationRoomIndex) {
+        index.pendingDeletion?.let { id ->
+            require(roomId.matches(id) && index.rooms.none { it.id == id })
+        }
         require(index.rooms.size in 1..MAX_ROOMS)
         require(index.rooms.first().id == DEFAULT_ROOM)
         require(index.rooms.all { validRoomId(it.id) && it.title.orEmpty().length <= 48 })
@@ -100,7 +112,7 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
 
     init { reload() }
 
-    fun reload() = modify { withContext(Dispatchers.IO) { store.load() } }
+    fun reload() = modify { withContext(Dispatchers.IO) { store.finishDeletion(store.load(), app::deleteRoomStorage) } }
 
     fun model(id: String, avatar: AvatarController): MiraViewModel {
         require(id != DEFAULT_ROOM && validRoomId(id))
@@ -172,11 +184,20 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
     }
 
     fun delete(id: String) {
-        update { index ->
-            require(id != DEFAULT_ROOM && id != index.activeId && index.rooms.any { it.id == id })
-            models.remove(id)?.clear()
-            withContext(Dispatchers.IO) { app.deleteRoomStorage(id) }
-            index.copy(rooms = index.rooms.filterNot { it.id == id })
+        val index = mutable.value.index ?: return
+        if (id == DEFAULT_ROOM || id == index.activeId || index.rooms.none { it.id == id }) return
+        modify {
+            val pending = index.copy(rooms = index.rooms.filterNot { it.id == id }, pendingDeletion = id)
+            try {
+                // Record the confirmed deletion before touching the room's database or key.
+                withContext(Dispatchers.IO) { store.save(pending) }
+                models.remove(id)?.clear()
+                withContext(Dispatchers.IO) { store.finishDeletion(pending, app::deleteRoomStorage) }
+            } catch (error: Exception) {
+                // Reload the authoritative index on retry, including an interrupted deletion.
+                mutable.value = RoomNavigationState(working = true)
+                throw error
+            }
         }
     }
 

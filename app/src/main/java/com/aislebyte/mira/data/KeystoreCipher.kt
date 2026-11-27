@@ -22,7 +22,7 @@ class KeystoreCipher(private val alias: String = "mira_fields_v1") {
         }
     }
     internal fun deleteKey() {
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null); if (containsAlias(alias)) deleteEntry(alias) }
     }
 
     fun encrypt(text: String, recordId: String): String =

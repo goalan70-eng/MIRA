@@ -6,6 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SecureDocumentReviewTest {
+    @Test fun encryptionMarkerInContentIsNotTrailerMetadata() {
+        val literal = """<< /Title (PDF /Encrypt documentation) >>
+            |stream
+            |BT (example /Encrypt 3 0 R) Tj ET
+            |endstream
+            |% /Encrypt in a comment
+            |trailer << /Root 1 0 R >>""".trimMargin()
+        assertFalse(hasPdfEncryptionMarker(literal.toByteArray()))
+        assertTrue(hasPdfEncryptionMarker((literal + "\ntrailer << /#45ncrypt 3 0 R >>").toByteArray()))
+        assertTrue(hasPdfEncryptionMarker("1 0 obj << /Type /XRef /Encrypt 3 0 R >>".toByteArray()))
+    }
+
     @Test fun summaryAndEvidenceRetainSourceLocations() {
         val first = "The release schedule depends on the final approval of the review team."
         val next = "The signed release agreement stays in local storage for review."

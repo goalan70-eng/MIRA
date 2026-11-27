@@ -48,7 +48,7 @@ private fun Context.activity(): Activity? {
 @Composable
 internal fun MiraTheme(appearance: AppearanceSettings = AppearanceSettings(), content: @Composable () -> Unit) {
     val settings = appearance.normalized()
-    val p = remember(settings.backgroundHex) { AppearancePolicy.colors(settings) }
+    val p = remember(settings.backgroundHex, settings.editorTheme) { AppearancePolicy.colors(settings) }
     val scale = settings.fontSizePercent / 100f
     val family = when (settings.font) { FontChoice.SANS -> FontFamily.SansSerif; FontChoice.SERIF -> FontFamily.Serif; FontChoice.MONO -> FontFamily.Monospace }
     val context = LocalContext.current

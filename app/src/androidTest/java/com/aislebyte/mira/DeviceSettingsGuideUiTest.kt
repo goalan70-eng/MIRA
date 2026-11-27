@@ -144,6 +144,32 @@ class DeviceSettingsGuideUiTest {
     }
 
     @Test
+    fun terminalPhotoGridKeepsLandscapeAndPortraitEdgesInColor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = java.io.File.createTempFile("attachment-grid-", ".png", context.cacheDir)
+        try {
+            for ((width, height) in listOf(192 to 96, 96 to 192)) {
+                val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(image)
+                    canvas.drawColor(Color.BLUE)
+                    canvas.drawRect(0f, 0f, width / 2f, height.toFloat(), Paint().apply { color = Color.RED })
+                    file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally { image.recycle() }
+                val preview = kotlinx.coroutines.runBlocking {
+                    com.aislebyte.mira.ui.decodeLocalImage(context.contentResolver, android.net.Uri.fromFile(file), 48)
+                }
+                try {
+                    assertEquals(width / 4, preview.width)
+                    assertEquals(height / 4, preview.height)
+                    assertEquals(Color.RED, preview.getPixel(0, 0))
+                    assertEquals(Color.BLUE, preview.getPixel(preview.width - 1, preview.height - 1))
+                } finally { preview.recycle() }
+            }
+        } finally { file.delete() }
+    }
+
+    @Test
     fun chatAttachmentOpensRedactionAndKeepsTheEditThroughRecreation() = withTestScreenshot("alice@example.com") {
         val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
         compose.waitUntil(10_000) { vm.state.value.loaded && compose.onNodeWithTag("chat_tools").isDisplayed() }
@@ -162,6 +188,20 @@ class DeviceSettingsGuideUiTest {
         assertEquals(original, vm.state.value.data.messages)
         compose.onNodeWithTag("redaction_close").performClick()
         compose.onNodeWithTag("chat_attachment").assertDoesNotExist()
+    }
+
+    @Test
+    fun welcomePhotoOpensPickerAndRedactsWithoutSending() = withTestScreenshot("hello@example.com") {
+        val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
+        compose.waitUntil(10_000) { vm.state.value.loaded && compose.onNodeWithTag("starter_redact_photo").isDisplayed() }
+        val original = vm.state.value.data.messages
+        pickTestScreenshot("starter_redact_photo")
+        waitForRedactionCandidate()
+        compose.onNodeWithTag("redaction_share").assertIsEnabled()
+        compose.onNodeWithTag("redaction_close").performClick()
+        compose.onNodeWithTag("starter_redact_photo").assertIsDisplayed()
+        compose.onNodeWithTag("chat_attachment").assertDoesNotExist()
+        assertEquals(original, vm.state.value.data.messages)
     }
 
     @Test
@@ -191,8 +231,12 @@ class DeviceSettingsGuideUiTest {
     fun removingChatImageAndRequestingPrivacyOffersAnEmptyImagePicker() = withTestScreenshot("charlie@example.com") {
         compose.waitUntil(10_000) { compose.onNodeWithTag("chat_tools").isDisplayed() }
         pickTestScreenshot("chat_attach_image")
-        compose.waitUntil(10_000) { compose.onNodeWithTag("chat_attachment").isDisplayed() }
+        compose.waitUntil(10_000) { compose.onNodeWithTag("terminal_photo_preview").isDisplayed() }
+        compose.onNodeWithTag("terminal_photo_preview").performClick()
+        compose.onNodeWithTag("terminal_photo_detail").assertIsDisplayed()
+        compose.onNodeWithTag("terminal_photo_close").performClick()
         compose.onNodeWithTag("chat_attachment_remove").performClick()
+        compose.onNodeWithTag("terminal_photo_preview").assertDoesNotExist()
         compose.onNodeWithTag("chat_attachment").assertDoesNotExist()
         send("개인정보 가려줘")
         compose.onNodeWithTag("redaction_pick").assertIsEnabled()

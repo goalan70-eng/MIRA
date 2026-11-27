@@ -76,7 +76,7 @@ class SecureDocumentIsolationTest {
         assertEquals(DocumentIssue.NO_TEXT, (scanned as DocumentExtraction.Failure).issue)
     }
 
-    @Test fun imageOnlyPageSuppliesKoreanAndEnglishEvidenceAtTheCorrectPage() {
+    @Test fun numberedScanSuppliesKoreanAndEnglishEvidenceAtTheCorrectPage() {
         assumeTrue(Build.VERSION.SDK_INT >= 35)
         val output = usingFile(".pdf", { outputFile ->
             withPdfDocument { pdf ->
@@ -92,6 +92,7 @@ class SecureDocumentIsolationTest {
                     scanCanvas.drawText("Orchard evidence", 20f, 54f, paint)
                     scanCanvas.drawText("보안 문서 확인", 20f, 115f, paint)
                     scan.canvas.drawBitmap(image, 0f, 0f, null)
+                    scan.canvas.drawText("2", 455f, 170f, Paint().apply { textSize = 12f })
                     pdf.finishPage(scan)
                     outputFile.outputStream().use(pdf::writeTo)
                 } finally {
@@ -103,6 +104,7 @@ class SecureDocumentIsolationTest {
         output as DocumentExtraction.Content
         assertTrue(output.sources[0].contains("Original text layer"))
         assertTrue(output.sources[1].replace(" ", "").contains("보안문서확인"))
+        assertTrue(output.sources[1].lineSequence().any { it.trim() == "2" })
         val review = buildDocumentReview(output.sources, output.pdf, output.ocrPages, output.unreadOcrPages)
         assertEquals(listOf(2), review.ocrPdfPages)
         assertTrue(review.unreadOcrPages.isEmpty())

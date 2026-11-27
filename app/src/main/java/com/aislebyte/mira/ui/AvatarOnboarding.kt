@@ -55,13 +55,12 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
     val prefs=state.preferences
     val scroll=rememberScrollState()
     LaunchedEffect(page) { scroll.scrollTo(0) }
-    BackHandler { if(state.busy) cancel() else if(page>0) step(page-1) else skip() }
+    BackHandler { if(state.busy) cancel() else if(page>0) step(page-1) else (exit ?: skip)() }
     Surface(color=MiraPalette.Ink,contentColor=MiraPalette.Text,modifier=modifier.testTag("avatar_onboarding")) {
         Column(Modifier.fillMaxSize().widthIn(max=720.dp).padding(horizontal=20.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text("MIRA",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
                 TextButton(onClick=skip,modifier=Modifier.testTag("onboarding_skip")) { Text(if (exit != null) t("채팅으로 이동", "Go to chat") else t("나중에 하기","Maybe later")) }
-                if(exit!=null) IconButton(onClick=exit,modifier=Modifier.testTag("onboarding_exit")) { Icon(MiraIcons.Exit,t("앱 나가기","Exit app")) }
             }
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Text(t("나만의 MIRA를 만나는 시간","Meet your MIRA"),style=MaterialTheme.typography.labelMedium,color=MiraPalette.Muted,modifier=Modifier.weight(1f))
