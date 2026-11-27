@@ -16,7 +16,6 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** Installed offline Android speech only. This is speech synthesis, never model inference. */
@@ -40,13 +39,13 @@ class AndroidLocalSpeechOutput(context: Context) : LocalSpeechOutput {
     private data class Utterance(val length: Int, val emit: (VoiceOutputEvent) -> Unit)
     private val utterances = mutableMapOf<String, Utterance>()
 
-    override suspend fun prepare(language: Language): Boolean = withContext(Dispatchers.Main.immediate) {
+    override suspend fun prepareEngine(language: Language): Boolean = withContext(Dispatchers.Main.immediate) {
         checkMainThread()
         if (closed) return@withContext false
         stop()
         selected = null
         requestedLocale = null
-        if (!initialized && withTimeoutOrNull(10_000) { initialize() } != true) return@withContext false
+        if (!initialized && !initialize()) return@withContext false
         val tts = engine ?: return@withContext false
         val locale = if (language == Language.KO) Locale.KOREA else Locale.US
         try {

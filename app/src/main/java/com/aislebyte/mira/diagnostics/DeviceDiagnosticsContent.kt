@@ -36,6 +36,8 @@ import com.aislebyte.mira.ui.MiraPalette
 import com.aislebyte.mira.voice.AndroidLocalSpeechInput
 import com.aislebyte.mira.voice.AndroidLocalSpeechOutput
 import com.aislebyte.mira.voice.AndroidMicrophoneAccess
+import com.aislebyte.mira.voice.LocalSpeechOutput
+import com.aislebyte.mira.voice.VoiceReadiness
 import com.aislebyte.mira.voice.VoiceOutputEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -46,7 +48,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 @Composable
-internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine) {
+internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine,
+    createOutput: (Context) -> LocalSpeechOutput = ::AndroidLocalSpeechOutput) {
     val t = MiraCopy(ko)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -57,8 +60,8 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
     var microphone by remember(context) { mutableStateOf<MicrophoneAccess?>(null) }
     var recognizer by remember(context) { mutableStateOf<Boolean?>(null) }
     var models by remember(context) { mutableStateOf(emptyMap<Language, RecognitionModel>()) }
-    var voices by remember(context) { mutableStateOf(emptyMap<Language, Boolean>()) }
-    var playback by remember(context) { mutableStateOf(emptyMap<Language, PlaybackResult>()) }
+    var voices by remember(context) { mutableStateOf(emptyMap<Language, VoiceReadiness>()) }
+    var playback by remember(context) { mutableStateOf(emptyMap<Language, SamplePlayback>()) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { job?.cancel() }
 
@@ -179,8 +182,9 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                 DiagnosticStatus(
                     language.label(t),
                     when (voices[language]) {
-                        true -> t("설치된 오프라인 음성 확인", "Installed offline voice verified")
-                        false -> t("오프라인 음성을 확인할 수 없음", "Offline voice unconfirmed")
+                        VoiceReadiness.READY -> t("설치된 오프라인 음성 확인", "Installed offline voice verified")
+                        VoiceReadiness.TIMED_OUT -> t("음성 엔진 응답 시간이 지났어요. 다시 확인해 주세요.", "The voice engine timed out. Check again.")
+                        VoiceReadiness.UNAVAILABLE -> t("오프라인 음성을 확인할 수 없음", "Offline voice unconfirmed")
                         null -> t("확인 전", "Not checked")
                     },
                     "diagnostics_tts_" + language.tagSuffix,
@@ -189,12 +193,12 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
             OutlinedButton(
                 onClick = {
                     runCheck {
+                        playback = emptyMap()
                         voices = emptyMap()
-                        val output = AndroidLocalSpeechOutput(context)
+                        val output = createOutput(context)
                         try {
                             for (language in Language.entries) {
-                                val ready = output.prepare(language)
-                                voices = voices + (language to ready)
+                                voices = voices + (language to output.checkReadiness(language))
                             }
                         } finally {
                             output.close()
@@ -213,28 +217,26 @@ internal fun DeviceDiagnosticsContent(ko: Boolean, engine: PrivateDialogueEngine
                     onClick = {
                         runCheck {
                             playback = playback - language
-                            val output = AndroidLocalSpeechOutput(context)
+                            val output = createOutput(context)
                             try {
-                                val ready = output.prepare(language)
+                                val ready = output.checkReadiness(language)
                                 voices = voices + (language to ready)
-                                val result = if (ready) playFixedSample(output, language) else PlaybackResult.Failed
-                                playback = playback + (language to result)
+                                if (ready == VoiceReadiness.READY) {
+                                    playFixedSample(output, language) { snapshot ->
+                                        playback = playback + (language to snapshot)
+                                    }
+                                }
                             } finally {
                                 output.close()
                             }
                         }
                     },
-                    enabled = !working && voices[language] == true,
+                    enabled = !working && voices[language] == VoiceReadiness.READY,
                     modifier = Modifier.fillMaxWidth().testTag("diagnostics_tts_play_" + language.tagSuffix),
                 ) { Text(label) }
                 playback[language]?.let { result ->
-                    val status = when (result) {
-                        PlaybackResult.Completed -> t("Android에서 재생 완료를 보고했어요.", "Android reported playback complete.")
-                        PlaybackResult.Failed -> t("샘플을 재생하지 못했어요.", "Sample playback failed.")
-                        PlaybackResult.TimedOut -> t("재생 완료를 확인하는 시간이 지났어요.", "Playback completion timed out.")
-                    }
                     Text(
-                        status,
+                        result.description(t),
                         Modifier.testTag("diagnostics_tts_play_result_" + language.tagSuffix)
                             .semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall,
@@ -289,33 +291,77 @@ private suspend fun readReadiness(engine: PrivateDialogueEngine): Availability =
     Availability.FAILED
 }
 
-private suspend fun playFixedSample(output: AndroidLocalSpeechOutput, language: Language): PlaybackResult {
+internal enum class SampleOutcome { Waiting, Completed, Failed, TimedOut, Stopped }
+
+internal data class SamplePlayback(
+    val outcome: SampleOutcome = SampleOutcome.Waiting,
+    val firstAudioMs: Long? = null,
+    val startedMs: Long? = null,
+    val finishedMs: Long? = null,
+) {
+    fun description(t: MiraCopy): String = listOfNotNull(
+        when (outcome) {
+            SampleOutcome.Waiting -> t("음성 샘플 확인 중", "Checking speech sample")
+            SampleOutcome.Completed -> t("Android에서 재생 완료를 보고했어요.", "Android reported playback complete.")
+            SampleOutcome.Failed -> t("샘플 재생에 실패했어요.", "Sample playback failed.")
+            SampleOutcome.Stopped -> t("진단을 중단했어요.", "Diagnostics stopped.")
+            SampleOutcome.TimedOut -> when {
+                startedMs != null -> t("재생이 시작됐지만 완료 신호를 받지 못했어요.", "Playback started, but no completion signal arrived.")
+                firstAudioMs != null -> t("오디오는 생성됐지만 재생 시작을 확인하지 못했어요.", "Audio was generated, but playback start was not confirmed.")
+                else -> t("제한 시간 안에 음성 생성이나 재생을 확인하지 못했어요.", "No audio generation or playback was confirmed before timeout.")
+            }
+        },
+        firstAudioMs?.let { t("첫 오디오 ${it}ms", "First audio ${it}ms") },
+        startedMs?.let { t("재생 시작 ${it}ms", "Playback started ${it}ms") },
+        finishedMs?.let { t("재생 완료 ${it}ms", "Playback finished ${it}ms") },
+    ).joinToString(" · ")
+}
+
+internal suspend fun playFixedSample(
+    output: LocalSpeechOutput, language: Language,
+    nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+    report: (SamplePlayback) -> Unit,
+) {
     val sample = when (language) {
         Language.KO -> "안녕하세요. 미라의 오프라인 음성 샘플입니다."
         Language.EN -> "Hello. This is Mira's offline voice sample."
     }
-    val completed = withTimeoutOrNull(15_000) {
-        suspendCancellableCoroutine<Boolean> { continuation ->
-            val accepted = output.speak(sample, "diagnostics") { event ->
-                if (continuation.isActive) {
+    val began = nowMs()
+    var progress = SamplePlayback()
+    report(progress)
+    val outcome = try {
+        withTimeoutOrNull(15_000) {
+            suspendCancellableCoroutine<SampleOutcome> { continuation ->
+                val accepted = output.speak(sample, "diagnostics") { event ->
+                    if (!continuation.isActive) return@speak
+                    val elapsed = nowMs() - began
                     when (event) {
-                        VoiceOutputEvent.Finished -> continuation.resume(true)
-                        VoiceOutputEvent.Failed -> continuation.resume(false)
-                        else -> Unit
+                        is VoiceOutputEvent.AudioGenerated -> if (event.bytes > 0 && progress.firstAudioMs == null) {
+                            progress = progress.copy(firstAudioMs = elapsed)
+                            report(progress)
+                        }
+                        VoiceOutputEvent.Started -> if (progress.startedMs == null) {
+                            progress = progress.copy(startedMs = elapsed)
+                            report(progress)
+                        }
+                        VoiceOutputEvent.Finished -> {
+                            progress = progress.copy(finishedMs = elapsed)
+                            continuation.resume(SampleOutcome.Completed)
+                        }
+                        VoiceOutputEvent.Failed -> continuation.resume(SampleOutcome.Failed)
+                        is VoiceOutputEvent.Range -> Unit
                     }
                 }
+                if (!accepted && continuation.isActive) continuation.resume(SampleOutcome.Failed)
             }
-            if (!accepted && continuation.isActive) continuation.resume(false)
-        }
+        } ?: SampleOutcome.TimedOut
+    } catch (e: CancellationException) {
+        report(progress.copy(outcome = SampleOutcome.Stopped))
+        throw e
     }
-    return when (completed) {
-        true -> PlaybackResult.Completed
-        false -> PlaybackResult.Failed
-        null -> PlaybackResult.TimedOut
-    }
+    report(progress.copy(outcome = outcome))
 }
 
-private enum class PlaybackResult { Completed, Failed, TimedOut }
 private enum class MicrophoneAccess { NoAppPermission, BlockedByPolicy, AllowedByPolicy }
 private enum class RecognitionModel { NoService, AndroidVersionLimit, Installed, Unconfirmed }
 

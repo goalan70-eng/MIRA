@@ -44,7 +44,7 @@ class PhotoQuizOfflineTest {
         assertFalse(app.hasCloudConnection())
     }
 
-    private fun fixture(name: String, scenic: Boolean = true): Uri {
+    private fun fixture(name: String, scenic: Boolean = true, cameraDate: String? = "2024:04:18 00:05:00", captureZone: String? = null): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -66,7 +66,8 @@ class PhotoQuizOfflineTest {
             }
             requireNotNull(resolver.openFileDescriptor(uri, "rw")).use { fd ->
                 ExifInterface(fd.fileDescriptor).apply {
-                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2024:04:18 00:05:00")
+                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, cameraDate)
+                    setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, captureZone)
                     setAttribute(ExifInterface.TAG_GPS_LATITUDE, "37/1,34/1,0/1")
                     setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "N")
                     setAttribute(ExifInterface.TAG_GPS_LONGITUDE, "126/1,58/1,41/1")
@@ -85,6 +86,28 @@ class PhotoQuizOfflineTest {
     private fun shellCommand(command: String): String =
         android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
             .bufferedReader().use { it.readText() }
+
+    @Test fun mediaTimestampAloneCannotSetTravelQuizDay() {
+        val instant = java.time.Instant.parse("2026-07-11T06:30:00Z")
+        for (offset in listOf(null, "-07:00", "+09:00")) {
+            val row = fixture("IMG-${UUID.randomUUID()}.jpg", cameraDate = null, captureZone = offset)
+            try {
+                val image = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentUris.parseId(row))
+                // Android owns DATE_TAKEN. Use a fixed gallery instant with the actual selected JPEG and EXIF.
+                var requested: Uri? = null
+                val photo = runBlocking {
+                    readQuizPhoto(app, image, includeLocation = false) { requested = it; instant }
+                }
+                assertEquals(if (offset == null) null else image, requested)
+                val expected = when (offset) {
+                    "-07:00" -> LocalDate.of(2026, 7, 10)
+                    "+09:00" -> LocalDate.of(2026, 7, 11)
+                    else -> null
+                }
+                assertEquals(expected, photo?.date)
+            } finally { resolver.delete(row, null, null) }
+        }
+    }
 
     @Test fun mixedTravelRoundClassifiesPixelsAndKeepsOnlyTheTravelPhotoOffline() {
         offline()

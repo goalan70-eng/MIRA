@@ -92,6 +92,7 @@ internal class ConversationRoomIndexStore(context: Context) {
 
 internal class ConversationRooms(application: Application) : AndroidViewModel(application) {
     private val app = application as MiraApplication
+    val savedHistoryVersion get() = app.savedHistoryVersion
     private val store = ConversationRoomIndexStore(app)
     private val models = mutableMapOf<String, ViewModelStore>()
     private val mutable = MutableStateFlow(RoomNavigationState())

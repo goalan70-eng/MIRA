@@ -124,6 +124,27 @@ class ConversationRoomsUiTest {
             compose.waitUntil(10_000) { navigation.state.value.index?.activeId == roomId }
             waitForTag("conversation_search_target")
             compose.onNodeWithText(target.text).assertIsDisplayed()
+            compose.runOnIdle { savedRoom.setDemo(true) }
+            compose.waitUntil(10_000) { savedRoom.state.value.demo }
+
+            // Keep the same query open while the next scripted reply is committed.
+            val phrase = if (savedRoom.state.value.data.language == Language.KO) "써 보니까" else "How did you find it"
+            val previousHits = runBlocking { navigation.searchSavedConversations(phrase).hits.size }
+            compose.onNodeWithTag("conversation_rooms_button").performClick()
+            compose.onNodeWithTag("conversation_search_open").performClick()
+            compose.onNodeWithTag("conversation_search_query").performTextInput(phrase)
+            waitForTag(if (previousHits == 0) "conversation_search_empty" else "conversation_search_hit")
+            compose.runOnIdle { savedRoom.send("I used ChatGPT yesterday.") }
+            compose.waitUntil(15_000) {
+                savedRoom.state.value.data.messages.lastOrNull()?.let { it.role == Role.MIRA && it.text.contains(phrase) } == true
+            }
+            val newReply = savedRoom.state.value.data.messages.last()
+            check(runBlocking { navigation.searchSavedConversations(phrase) }.hits.any { it.message.id == newReply.id })
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("conversation_search_hit").fetchSemanticsNodes().size > previousHits
+            }
+            compose.onNodeWithTag("conversation_search_query").assertTextContains(phrase)
+            compose.onNode(hasText("Close") or hasText("닫기")).performClick()
         } finally {
             if (navigation.state.value.index?.activeId == roomId) {
                 compose.runOnIdle { navigation.select(DEFAULT_ROOM, savedRoom) }

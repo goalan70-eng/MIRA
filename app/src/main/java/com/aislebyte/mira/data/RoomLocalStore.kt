@@ -17,6 +17,7 @@ class RoomLocalStore(
     private val db: MiraDatabase,
     private val cipher: KeystoreCipher,
     private val initialLanguage: Language = Language.KO,
+    private val onHistoryChanged: () -> Unit = {},
 ) : LocalStore {
     private data class AuthenticatedText<T>(val row: T, val text: String)
     private data class AuthenticatedMessage(val row: MessageEntity, val message: Message)
@@ -110,7 +111,7 @@ class RoomLocalStore(
             .put("appUsage", c.appUsage)
             .put("conversationRevision", r.conversation).put("memoryRevision", r.memory).put("consentRevision", r.consent).put("stageRevision", r.stage).put("generation", r.generation)
             .put("stage", data.stage.name).put("language", data.language.name).put("intensity", data.intensity).put("nextTurn", data.nextTurn).put("nextEventSequence", data.nextEventSequence)
-        val savedRows = withContext(Dispatchers.IO) { db.withTransaction {
+        val (savedRows, historyChanged) = withContext(Dispatchers.IO) { db.withTransaction {
             val dao = db.dao()
             val currentMessages = dao.allMessages().associateBy { it.id }
             val currentMemories = dao.allMemoryRows().associateBy { it.id }
@@ -153,8 +154,9 @@ class RoomLocalStore(
             if (changedMemories.isNotEmpty()) dao.upsertMemories(changedMemories)
             val payload = settings.toString()
             if (dao.settings()?.payload != payload) dao.setSettings(SettingsEntity(payload = payload))
-            Rows(nextMessages, nextMemories)
+            Rows(nextMessages, nextMemories) to (changedMessages.isNotEmpty() || currentMessages.size != nextMessages.size)
         } }
         rows = savedRows
+        if (historyChanged) onHistoryChanged()
     }
 }

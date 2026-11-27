@@ -1,6 +1,9 @@
 package com.aislebyte.mira.voice
 
 import com.aislebyte.core.*
+import com.aislebyte.mira.diagnostics.SampleOutcome
+import com.aislebyte.mira.diagnostics.SamplePlayback
+import com.aislebyte.mira.diagnostics.playFixedSample
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -20,11 +23,40 @@ class VoiceControllerTest {
     private class Output : LocalSpeechOutput {
         var ready = true; var speaks = 0; var stops = 0; var closes = 0; var prepareGate: CompletableDeferred<Boolean>? = null
         val prepared = mutableListOf<Language>(); val texts = mutableListOf<String>(); val callbacks = mutableListOf<(VoiceOutputEvent) -> Unit>()
-        override suspend fun prepare(language: Language): Boolean { prepared += language; return prepareGate?.let { withContext(NonCancellable) { it.await() } } ?: ready }
+        var prepareDelayMs = 0L
+        override suspend fun prepareEngine(language: Language): Boolean { prepared += language; delay(prepareDelayMs); return prepareGate?.let { withContext(NonCancellable) { it.await() } } ?: ready }
         override fun speak(text: String, utteranceId: String, emit: (VoiceOutputEvent) -> Unit): Boolean { speaks++; texts += text; callbacks += emit; return ready }
         override fun stop() { stops++ }
         override fun close() { closes++ }
     }
+    @Test fun sampleRecordsFirstSignalsAndTheStageReachedAtTimeout() = runTest {
+        for (stage in 0..3) {
+            val output = Output()
+            val reports = mutableListOf<SamplePlayback>()
+            val job = launch { playFixedSample(output, Language.KO, { testScheduler.currentTime }, reports::add) }
+            runCurrent()
+            val emit = output.callbacks.single()
+            advanceTimeBy(50)
+            if (stage >= 1) emit(VoiceOutputEvent.AudioGenerated(12))
+            advanceTimeBy(70)
+            if (stage >= 2) {
+                emit(VoiceOutputEvent.Started)
+                emit(VoiceOutputEvent.AudioGenerated(8))
+            }
+            advanceTimeBy(80)
+            if (stage == 3) emit(VoiceOutputEvent.Finished)
+            advanceUntilIdle()
+            job.join()
+            val result = reports.last()
+            assertEquals(if (stage == 3) SampleOutcome.Completed else SampleOutcome.TimedOut, result.outcome)
+            assertEquals(if (stage >= 1) 50L else null, result.firstAudioMs)
+            assertEquals(if (stage >= 2) 120L else null, result.startedMs)
+            assertEquals(if (stage == 3) 200L else null, result.finishedMs)
+            emit(VoiceOutputEvent.Finished)
+            assertEquals(result, reports.last())
+        }
+    }
+
     private val active = VoiceEnvironment(foreground = true, loaded = true)
     private class Fixture(val controller: VoiceController, val input: Input, val output: Output)
     private fun TestScope.fixture(permission: () -> Boolean = { true }, current: (VoiceEnvironment) -> Boolean = { true }, readable: (String, String) -> Boolean = { _, _ -> true }): Fixture {
@@ -82,6 +114,36 @@ class VoiceControllerTest {
         f.output.callbacks.last()(VoiceOutputEvent.Finished)
         assertEquals(listOf("One. Two.", "온도는 3.5도야."), f.output.texts)
         assertFalse(f.controller.state.value.performancePause)
+    }
+
+    @Test fun slowOfflineVoiceBecomesReadyWithinTheInitializationBudget() = runTest {
+        val f = fixture()
+        f.output.prepareDelayMs = 7000
+        enable(f)
+        advanceTimeBy(6001)
+        assertTrue(f.controller.state.value.checking)
+        advanceTimeBy(1000)
+        runCurrent()
+        assertTrue(f.controller.state.value.ttsReady)
+        assertFalse(f.controller.state.value.ttsTimedOut)
+    }
+
+    @Test fun readinessTimeoutCanBeRetriedAndDiffersFromAnUnavailableVoice() = runTest {
+        val f = fixture()
+        f.output.prepareDelayMs = 11000
+        enable(f)
+        advanceTimeBy(10001)
+        runCurrent()
+        assertTrue(f.controller.state.value.ttsTimedOut)
+        assertFalse(f.controller.state.value.ttsReady)
+        f.output.prepareDelayMs = 0
+        f.output.ready = false
+        f.controller.refresh()
+        runCurrent()
+        assertFalse(f.controller.state.value.ttsTimedOut)
+        assertFalse(f.controller.state.value.ttsReady)
+        assertFalse(f.controller.state.value.checking)
+        assertEquals(0, f.output.speaks)
     }
 
     @Test fun defaultsOffAndDoesNotStartSpeechOrMic() = runTest {

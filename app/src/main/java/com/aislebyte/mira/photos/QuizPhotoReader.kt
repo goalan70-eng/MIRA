@@ -19,6 +19,8 @@ import java.io.DataInputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.DateTimeException
+import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -134,11 +136,17 @@ private fun ExifInterface.coordinates(): FloatArray? = FloatArray(2).takeIf {
         getLatLong(it) && it[0] in -90f..90f && it[1] in -180f..180f
 }
 
-private fun ContentResolver.mediaDay(uri: Uri): LocalDate? = readAvailable {
+private fun captureOffset(value: String?): ZoneOffset? = try {
+    value?.trim()?.takeIf { it.matches(Regex("""[+-]\d{2}:\d{2}""")) && it != "-00:00" }?.let(ZoneOffset::of)
+} catch (_: DateTimeException) {
+    null
+}
+
+private fun ContentResolver.mediaCaptureInstant(uri: Uri): Instant? = readAvailable {
     val cursor = query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null) ?: return@readAvailable null
     try {
         if (!cursor.moveToFirst() || cursor.isNull(0)) return@readAvailable null
-        cursor.getLong(0).takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+        cursor.getLong(0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
     } finally {
         cursor.close()
     }
@@ -152,11 +160,16 @@ internal suspend fun readSelectedCaptureDay(context: Context, uri: Uri): LocalDa
     resolver.readHeader(uri, mime)?.exif?.cameraDay()?.let { return it }
     val mediaUri = if (uri.isMediaStoreImageItem()) uri else
         resolvePersonPhotoMedia(context, listOf(uri)).singleOrNull()?.trashUri
-    return mediaUri?.let { resolver.mediaDay(it) }
+    return mediaUri?.let(resolver::mediaCaptureInstant)?.atZone(ZoneId.systemDefault())?.toLocalDate()
 }
 
 /** Read only the local image selected for this quiz. The caller supplies the session's GPS opt-in. */
-internal suspend fun readQuizPhoto(context: Context, uri: Uri, includeLocation: Boolean): QuizPhoto? =
+internal suspend fun readQuizPhoto(
+    context: Context,
+    uri: Uri,
+    includeLocation: Boolean,
+    mediaCaptureInstant: (Uri) -> Instant? = context.contentResolver::mediaCaptureInstant,
+): QuizPhoto? =
     withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         if (!isLocalQuizSource(context, uri)) return@withContext null
@@ -172,6 +185,7 @@ internal suspend fun readQuizPhoto(context: Context, uri: Uri, includeLocation: 
         val locationAllowed = includeLocation && context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         var captureDate = selected.exif?.cameraDay()
+        var offset = captureOffset(selected.exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
         var coordinates = if (locationAllowed) selected.exif?.coordinates() else null
         if (captureDate == null || (locationAllowed && coordinates == null)) {
             val mediaUri = if (uri.isMediaStoreImageItem()) uri else
@@ -186,9 +200,11 @@ internal suspend fun readQuizPhoto(context: Context, uri: Uri, includeLocation: 
                         val original = resolver.readHeader(MediaStore.setRequireOriginal(mediaUri), mimeType)?.exif
                         coordinates = original?.coordinates()
                         captureDate = captureDate ?: original?.cameraDay()
+                        offset = offset ?: captureOffset(original?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
                     }
                 }
-                captureDate = captureDate ?: resolver.mediaDay(mediaUri)
+                // A MediaStore instant alone cannot identify the local calendar day on a trip.
+                captureDate = captureDate ?: offset?.let { mediaCaptureInstant(mediaUri)?.atOffset(it)?.toLocalDate() }
             }
         }
         if (captureDate == null && coordinates == null) return@withContext null

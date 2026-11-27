@@ -1,6 +1,8 @@
 package com.aislebyte.mira
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,6 +25,42 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class VoicePresentationTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun recheckingVoicesClearsOldPlaybackAndShowsTimeout() {
+        var readiness = VoiceReadiness.READY
+        val speech = object : LocalSpeechOutput {
+            override suspend fun prepareEngine(language: Language) = readiness == VoiceReadiness.READY
+            override suspend fun checkReadiness(language: Language) = readiness
+            override fun speak(text: String, utteranceId: String, emit: (VoiceOutputEvent) -> Unit): Boolean {
+                emit(VoiceOutputEvent.AudioGenerated(48))
+                emit(VoiceOutputEvent.Started)
+                emit(VoiceOutputEvent.Finished)
+                return true
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val engine = com.aislebyte.mira.ai.FirebasePrivateDialogueEngine { false }
+        compose.setContent {
+            MiraTheme(AppearanceSettings()) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    com.aislebyte.mira.diagnostics.DeviceDiagnosticsContent(false, engine) { speech }
+                }
+            }
+        }
+        val check = compose.onNodeWithTag("diagnostics_tts_check")
+        check.performScrollTo().performClick()
+        compose.onNodeWithTag("diagnostics_tts_play_en").performScrollTo().performClick()
+        val result = compose.onNodeWithTag("diagnostics_tts_play_result_en")
+        result.assertTextContains("First audio", substring = true)
+        result.assertTextContains("Playback started", substring = true)
+        result.assertTextContains("Playback finished", substring = true)
+        compose.runOnIdle { readiness = VoiceReadiness.TIMED_OUT }
+        check.performScrollTo().performClick()
+        result.assertDoesNotExist()
+        compose.onAllNodesWithText("The voice engine timed out. Check again.").onFirst().assertExists()
+        compose.onNodeWithTag("diagnostics_tts_play_en").assertIsNotEnabled()
+    }
+
     @Test fun recognizedTextRequiresExplicitDraftActionAndNeverSendsItself() {
         var draft = "작성하던 초안"; var uses = 0
         var voice by mutableStateOf(VoiceState(enabled = true, transcript = "합성 인식 발언"))

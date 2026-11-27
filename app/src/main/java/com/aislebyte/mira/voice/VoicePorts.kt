@@ -1,6 +1,8 @@
 package com.aislebyte.mira.voice
 
 import com.aislebyte.core.Language
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface VoiceInputEvent {
     data object Ready : VoiceInputEvent
@@ -23,9 +25,22 @@ interface LocalSpeechInput {
     fun cancel()
     fun close()
 }
+enum class VoiceReadiness { READY, UNAVAILABLE, TIMED_OUT }
+
 /** prepare/speak succeed only for an installed, non-network voice matching the language. */
 interface LocalSpeechOutput {
-    suspend fun prepare(language: Language): Boolean
+    suspend fun prepareEngine(language: Language): Boolean
+    suspend fun checkReadiness(language: Language): VoiceReadiness = try {
+        withTimeoutOrNull(10_000L) {
+            if (prepareEngine(language)) VoiceReadiness.READY else VoiceReadiness.UNAVAILABLE
+        } ?: VoiceReadiness.TIMED_OUT
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: RuntimeException) {
+        VoiceReadiness.UNAVAILABLE
+    }
+
+    suspend fun prepare(language: Language): Boolean = checkReadiness(language) == VoiceReadiness.READY
     fun speak(text: String, utteranceId: String, emit: (VoiceOutputEvent) -> Unit): Boolean
     fun stop()
     fun close()

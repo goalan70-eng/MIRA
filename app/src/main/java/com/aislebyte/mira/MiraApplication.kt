@@ -7,6 +7,9 @@ import android.os.LocaleList
 import android.os.SystemClock
 import com.aislebyte.mira.shortcut.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.room.Room
 import com.aislebyte.core.ChatSession
 import com.aislebyte.core.Language
@@ -26,6 +29,8 @@ import com.aislebyte.core.LocalStore
 class MiraApplication : Application() {
     var firebaseReady = false
         private set
+    private val historyChanges = MutableStateFlow(0L)
+    internal val savedHistoryVersion = historyChanges.asStateFlow()
     private val databases = mutableMapOf<String, MiraDatabase>()
     private fun databaseName(room: String): String {
         require(validRoomId(room))
@@ -104,7 +109,7 @@ class MiraApplication : Application() {
 
     fun newSession(room: String = DEFAULT_ROOM): ChatSession {
         val initialLanguage = applicationLanguage() ?: preferredMiraLanguage(resources.configuration.locales)
-        val persisted = RoomLocalStore(database(room), roomCipher(room), initialLanguage)
+        val persisted = RoomLocalStore(database(room), roomCipher(room), initialLanguage) { historyChanges.update { it + 1 } }
         val store = object : LocalStore by persisted {
             override suspend fun load() = persisted.load().let { data ->
                 applicationLanguage()?.let { data.copy(language = it) } ?: data

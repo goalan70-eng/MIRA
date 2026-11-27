@@ -13,7 +13,7 @@ enum class VoiceNotice { NONE, OFF, PERMISSION_REQUIRED, UNAVAILABLE, STALE, FAI
 data class VoiceEnvironment(val foreground: Boolean = false, val loaded: Boolean = false, val blocked: Boolean = false,
                             val revision: Revision = Revision(), val language: Language = Language.KO)
 data class VoiceState(val enabled: Boolean = false, val autoRead: Boolean = false, val checking: Boolean = false,
-                      val sttService: Boolean = false, val sttReady: Boolean = false, val ttsReady: Boolean = false,
+                      val sttService: Boolean = false, val sttReady: Boolean = false, val ttsReady: Boolean = false, val ttsTimedOut: Boolean = false,
                       val microphoneGranted: Boolean = false, val phase: VoicePhase = VoicePhase.IDLE, val transcript: String? = null,
                       val performancePause: Boolean = false, val speakingMessageId: String? = null, val mouthOpen: Float = 0f, val notice: VoiceNotice = VoiceNotice.OFF)
 
@@ -48,7 +48,7 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
         cancelProbe(); halt(if (state.value.enabled) VoiceNotice.NONE else VoiceNotice.OFF)
         if (previous.language != environment.language) {
             readinessChecked = false
-            mutable.value = state.value.copy(sttReady = false, ttsReady = false)
+            mutable.value = state.value.copy(sttReady = false, ttsReady = false, ttsTimedOut = false)
         }
         if (eligible() && (!previous.foreground || !previous.loaded || previous.language != environment.language || (!state.value.sttReady && !state.value.ttsReady))) refresh()
     }
@@ -56,7 +56,7 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
         if (closed) return
         cancelProbe(); halt(if (enabled) VoiceNotice.NONE else VoiceNotice.OFF)
         readinessChecked = false
-        mutable.value = state.value.copy(enabled = enabled, autoRead = if (enabled) state.value.autoRead else false, sttReady = false, ttsReady = false)
+        mutable.value = state.value.copy(enabled = enabled, autoRead = if (enabled) state.value.autoRead else false, sttReady = false, ttsReady = false, ttsTimedOut = false)
         if (enabled) refresh()
     }
     fun setAutoRead(enabled: Boolean) { if (!closed) mutable.value = state.value.copy(autoRead = enabled && state.value.enabled) }
@@ -70,18 +70,19 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
         readinessChecked = false
         val serial = probe; val snapshot = environment
         val granted = permission(); val service = input.serviceAvailable()
-        mutable.value = state.value.copy(checking = true, microphoneGranted = granted, sttService = service, sttReady = false, ttsReady = false)
+        mutable.value = state.value.copy(checking = true, microphoneGranted = granted, sttService = service, sttReady = false, ttsReady = false, ttsTimedOut = false)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             suspend fun capability(action: suspend () -> Boolean): Boolean = try { withTimeoutOrNull(6000) { action() } ?: false }
                 catch (c: CancellationException) { throw c } catch (_: RuntimeException) { false }
             val ready = coroutineScope {
                 val stt = async { capability { service && granted && input.supports(snapshot.language) } }
-                val tts = async { capability { output.prepare(snapshot.language) } }
+                val tts = async { output.checkReadiness(snapshot.language) }
                 stt.await() to tts.await()
             }
             if (serial == probe && environment == snapshot && eligible(snapshot)) {
                 readinessChecked = true
-                mutable.value = state.value.copy(checking = false, sttReady = ready.first && permission(), ttsReady = ready.second)
+                mutable.value = state.value.copy(checking = false, sttReady = ready.first && permission(), ttsReady = ready.second == VoiceReadiness.READY,
+                    ttsTimedOut = ready.second == VoiceReadiness.TIMED_OUT)
             }
         }
         preparation = job; job.start()

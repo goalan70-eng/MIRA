@@ -20,6 +20,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import com.aislebyte.mira.voice.VoiceReadiness
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,8 +36,17 @@ class LocalTtsPlatformTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             runBlocking {
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
-                val inventory = readInstalledVoices()
+                val inventory = try {
+                    readInstalledVoices()
+                } catch (e: Exception) {
+                    instrumentation.sendStatus(0, Bundle().apply {
+                        putString("tts_language", language.name)
+                        putString("tts_outcome", "inventory_failed")
+                    })
+                    throw AssertionError("Could not verify the installed voice inventory for ${language.name}", e)
+                }
                 val eligible = OfflineVoicePolicy.select(inventory, locale)
+                var outcome = "playback_not_verified"
                 var ready = false
                 var accepted = false
                 var started = false
@@ -48,7 +59,9 @@ class LocalTtsPlatformTest {
                     AndroidLocalSpeechOutput(instrumentation.targetContext)
                 }
                 try {
-                    ready = output.prepare(language)
+                    val readiness = output.checkReadiness(language)
+                    assertNotEquals("Adapter readiness check timed out", VoiceReadiness.TIMED_OUT, readiness)
+                    ready = readiness == VoiceReadiness.READY
                     assertEquals("Adapter readiness must agree with installed offline voice inventory", eligible != null, ready)
                     withContext(Dispatchers.Main.immediate) {
                         // These are fixed public test phrases, never user conversation.
@@ -69,6 +82,8 @@ class LocalTtsPlatformTest {
                         assertFalse(accepted)
                         assertFalse(started)
                         assertEquals(0L, byteCount)
+                        outcome = "no_installed_offline_voice"
+                        org.junit.Assume.assumeTrue("No installed offline voice for ${locale.toLanguageTag()}", false)
                     } else {
                         assertTrue("Offline speech must be accepted while the test Activity is foreground", accepted)
                         assertNotNull("Installed engine must reach a terminal callback", withTimeoutOrNull(30_000) { terminal.await() })
@@ -76,8 +91,10 @@ class LocalTtsPlatformTest {
                         assertFalse("Engine must not report synthesis/playback failure", failed)
                         assertTrue("Engine must finish the public test phrase", finished)
                         assertTrue("Real engine must report synthesized audio byte count", byteCount > 0L)
+                        outcome = "synthesized"
                     }
                 } finally {
+                    val failedBeforeCleanup = failed
                     withContext(Dispatchers.Main.immediate) {
                         output.stop()
                         output.stop()
@@ -87,12 +104,13 @@ class LocalTtsPlatformTest {
                     // Explicitly separate readiness, playback callbacks, and synthesis evidence.
                     instrumentation.sendStatus(0, Bundle().apply {
                         putString("tts_language", language.name)
+                        putString("tts_outcome", outcome)
                         putInt("tts_installed_offline_candidates", inventory.count { !it.networkRequired && it.installed && it.locale.language == locale.language })
                         putBoolean("tts_ready", ready)
                         putBoolean("tts_accepted", accepted)
                         putBoolean("tts_started", started)
                         putBoolean("tts_finished", finished)
-                        putBoolean("tts_failed", failed)
+                        putBoolean("tts_failed", failedBeforeCleanup)
                         putLong("tts_audio_bytes", byteCount)
                         putInt("tts_ranges", ranges)
                     })
@@ -113,22 +131,25 @@ class LocalTtsPlatformTest {
                         probe = TextToSpeech(context) { status ->
                             handler.post {
                                 if (continuation.isActive) {
-                                    val voices = if (status == TextToSpeech.SUCCESS) runCatching {
-                                        probe?.voices.orEmpty().map { voice ->
+                                    try {
+                                        check(status == TextToSpeech.SUCCESS) { "TTS inventory initialization failed ($status)" }
+                                        val voices = checkNotNull(probe?.voices) { "TTS returned no inventory" }
+                                        continuation.resume(voices.map { voice ->
                                             OfflineVoiceDescriptor(voice.name, voice.locale, voice.isNetworkConnectionRequired,
                                                 !voice.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
-                                        }
-                                    }.getOrDefault(emptyList()) else emptyList()
-                                    continuation.resume(voices)
+                                        })
+                                    } catch (e: RuntimeException) {
+                                        continuation.resumeWithException(e)
+                                    }
                                 }
                             }
                         }
-                    } catch (_: RuntimeException) {
-                        if (continuation.isActive) continuation.resume(emptyList())
+                    } catch (e: RuntimeException) {
+                        if (continuation.isActive) continuation.resumeWithException(e)
                     }
                     continuation.invokeOnCancellation { handler.post { runCatching { probe?.shutdown() } } }
                 }
-            } ?: emptyList()
+            } ?: error("Timed out querying TTS inventory")
         } finally {
             runCatching { probe?.shutdown() }
         }

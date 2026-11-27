@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +47,9 @@ internal fun ConversationSearchDialog(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onClose() }
     var query by remember { mutableStateOf("") }
     val term = query.trim()
-    var result by remember(term, index, consentRevision) { mutableStateOf<ConversationSearchResults?>(null) }
-    LaunchedEffect(term, index, consentRevision) {
+    val version by rooms.savedHistoryVersion.collectAsState()
+    var result by remember(term, index, consentRevision, version) { mutableStateOf<ConversationSearchResults?>(null) }
+    LaunchedEffect(term, index, consentRevision, version) {
         if (term.isNotEmpty()) {
             delay(250)
             result = rooms.searchSavedConversations(term)
