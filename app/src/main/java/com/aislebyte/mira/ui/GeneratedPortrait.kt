@@ -1,6 +1,7 @@
 package com.aislebyte.mira.ui
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.Rect
@@ -36,7 +37,7 @@ internal fun terminalPortrait(source: Bitmap): ImageBitmap {
     val side = minOf(source.width, source.height)
     val x = (source.width - side) / 2
     val y = (source.height - side) / 2
-    val grid = Bitmap.createBitmap(PORTRAIT_GRID, PORTRAIT_GRID, Bitmap.Config.ARGB_8888)
+    val grid = createBitmap(PORTRAIT_GRID, PORTRAIT_GRID, Bitmap.Config.ARGB_8888)
     android.graphics.Canvas(grid).drawBitmap(source, Rect(x, y, x + side, y + side),
         Rect(0, 0, grid.width, grid.height), Paint(Paint.FILTER_BITMAP_FLAG))
     return grid.asImageBitmap()
@@ -72,18 +73,19 @@ internal fun GeneratedPortrait(
     val bitmap = decoded.getOrPut(displayImage) {
         requireNotNull(BitmapFactory.decodeByteArray(displayImage.png, 0, displayImage.png.size)).asImageBitmap()
     }
-    val breath = if (moving) {
+    val breath = if (moving && !terminal) {
         val transition = rememberInfiniteTransition(label = "portrait breathing")
         val offset by transition.animateFloat(0f, 1.5f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "portrait breath")
         offset
     } else 0f
     val accent = if (emotion == Emotion.JEALOUS) MiraPalette.Rose else MiraPalette.accent(stage)
-    val speaking = if (moving) LocalSpeechOpening.current else 0f
+    val speaking = if (moving && !terminal) LocalSpeechOpening.current else 0f
     val shape = if (terminal) RoundedCornerShape(3.dp) else CircleShape
     val display = if (terminal) remember(bitmap) { terminalPortrait(bitmap.asAndroidBitmap()) } else bitmap
     Box(modifier.testTag("generated_portrait").size(160.dp).graphicsLayer { translationY = breath }
         .clip(shape).border((1f + speaking * 3f).dp, accent, shape).semantics { stateDescription = stateLabel }) {
-        Image(display, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+        Image(display, description, Modifier.matchParentSize()
+            .terminalScan(terminal && moving && !horrorActive && !revealEyes, accent), contentScale = ContentScale.Crop,
             filterQuality = if (terminal) FilterQuality.None else FilterQuality.Low)
         if (terminal && revealEyes) Image(bitmap, null, Modifier.matchParentSize().drawWithContent {
             clipRect(top = size.height * .34f, bottom = size.height * .48f) { this@drawWithContent.drawContent() }

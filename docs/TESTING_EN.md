@@ -1,6 +1,6 @@
 # MIRA — Installation and Testing Draft
 
-**Local instructions are prepared; real-model and public judging access remain pending.** The app supports Android API31+, but installation support does not imply Gemini Nano 4 support. A Galaxy S25+ is the intended physical test device; no successful physical-device inference is recorded.
+**Local instructions are prepared; real-model and public judging access remain pending.** The app supports Android API31+, but installation support does not imply Gemini Nano 4 support. The Galaxy S25+ has a historical availability check. The official FAQ lists examples of Nano 4 devices, including Pixel 10/11 and Galaxy S26+. No successful physical-device Nano 4 inference is recorded.
 
 ## Build and target a device
 
@@ -18,6 +18,17 @@ $adb = 'D:/Android/Sdk/platform-tools/adb.exe'
 ```
 
 Open the app named MIRA. On first launch, use EN on the appearance questionnaire if needed. You can choose Maybe later to enter chat without any cloud image request, or complete the questionnaire after the separately authorized image setup. Selected images persist; questionnaire answers are not persisted locally. Select EN in chat if needed. Never copy private edits, Firebase secrets or debug tokens into a public report.
+
+## Smaller debug APKs by CPU architecture
+
+The default debug build supports all packaged architectures. To build one standalone debug APK each for ARM64 devices and x86_64 emulators, run:
+
+```powershell
+./gradlew.bat :app:assembleDebug -PsplitTestApksByAbi=true
+adb -s DEVICE_SERIAL shell getprop ro.product.cpu.abilist
+```
+
+Use `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk` or `app/build/outputs/apk/debug/app-x86_64-debug.apk` for the matching architecture. Rebuild without the property for the usual universal `app-debug.apk` and instrumentation workflow.
 
 ## No-configuration checks
 
@@ -49,7 +60,7 @@ For automatic scene planning, explicitly enable AI scene director after choosing
 & $adb -s DEVICE_SERIAL shell am instrument -w -e class com.aislebyte.mira.FirebaseAppCheckConnectionTest -e verifyAppCheck true com.aislebyte.mira.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-No verifyAppCheck flag means this network test is skipped. A successful token exchange is separate from AI Logic server enforcement and model inference. A debug APK installed by a different tester has its own registration requirements. The setup does not distribute a shared debug secret. Release Play Integrity requires a properly signed build and matching console/distribution configuration; the existing unsigned release APK is not that setup.
+No verifyAppCheck flag means this network test is skipped. A successful token exchange is separate from AI Logic server enforcement and model inference. The contest rules accept debug App Check tokens for submissions. A debug APK installed by a different tester has its own registration requirements. The setup does not distribute a shared debug secret. Release Play Integrity requires a properly signed build and matching console/distribution configuration; the existing unsigned release APK is not that setup.
 
 ## Supported-device Nano verification — pending
 
@@ -61,7 +72,7 @@ Never infer a successful private model call from scripted text, a compile result
 
 ## Authorized cloud story verification — pending
 
-Cloud story and image flags default off. Actual requests require the owner's authorization and their separate in-app consent. Verify the selected model's project access/quota; this guide does not authorize billing.
+Previous emulator runs verified real cloud scene generation and local recovery with a test double for the phone-side decision. The complete Nano-to-cloud flow on a phone remains pending. Cloud story and image flags default off. Actual requests require the owner's authorization and their separate in-app consent. Verify the selected model's project access/quota; this guide does not authorize billing.
 
 For an approved story test, build using '-PenableCloud=true', install on the selected device, select real AI mode and meet the user-controlled story/horror/stage conditions. A manual abstract story request tests the cloud path; then record the complete jealousy scenario with genuine Nano and cloud calls. Confirm the abstract payload contract and the local validator, unique execution, bounded duration, consent revocation and recovery.
 
@@ -69,7 +80,7 @@ Image generation remains a separate optional test. Do not enable '-PenableAvatar
 
 ## Auxiliary features and submission access
 
-Local Android STT/TTS and UsageStats were tested during development, with the limits described in the source reports. Speech policy approval is pending; the core demo [script](DEMO_SCRIPT_EN.md) excludes voice and unsupported claims. This omission alone is not a ruling on the submitted app.
+Local Android STT/TTS and UsageStats were tested during development, with the limits described in the source reports. Organizer confirmation is pending for Android speech and face detection, ML Kit OCR and image labeling, and OpenCV face models. The core demo [script](DEMO_SCRIPT_EN.md) excludes voice. The eligibility question applies to the submitted build.
 
 Before publication, finish the license/rights review, public repository access, signed/authorized testing route and actual reproduction instructions. Judges may evaluate from the video; make the core hybrid behavior visible. Do not claim this draft already supplies public judging access.
 

@@ -144,6 +144,8 @@ fun AvatarQuestionnaireContent(state:AvatarCreationState,cloudAvailable:Boolean,
                 if(state.notice!=AvatarNotice.NONE) Text(when(state.notice) {
                     AvatarNotice.CONSENT_REQUIRED->t("외형 취향 전송을 먼저 허용해 주세요.","Allow sending appearance choices first.")
                     AvatarNotice.SETUP_REQUIRED->t("이미지 생성 연결을 확인해 주세요.","Check the image generation connection.")
+                    AvatarNotice.DIRECTION_FAILED->t("감독의 연출안을 받지 못했어요.","The director could not provide a usable idea.")
+                    AvatarNotice.DIRECTED_IMAGE_FAILED->t("연출안은 준비됐지만 초상화를 완성하지 못했어요.","The idea was ready, but the portrait could not be completed.")
                     AvatarNotice.GENERATION_FAILED->t("완성하지 못한 후보가 있어요. 완성된 모습을 고르거나 다시 만들 수 있어요.","Some portraits could not be created. Choose a completed one or generate a new set.")
                     AvatarNotice.STORAGE_FAILED->t("선택을 저장하지 못했어요. 다시 시도해 주세요.","Could not save your choice. Please try again.")
                     AvatarNotice.CANCELLED->t("생성을 중단했어요. 원할 때 다시 시작할 수 있어요.","Generation stopped. You can start again when ready.")

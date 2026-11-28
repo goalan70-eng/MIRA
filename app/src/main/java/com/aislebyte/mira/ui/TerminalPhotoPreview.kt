@@ -25,19 +25,20 @@ import java.io.IOException
 
 /** Only the temporary presentation uses this small grid. OCR receives the picked URI. */
 @Composable
-internal fun TerminalPhotoPreview(uri: Uri, t: MiraCopy) = key(uri) {
+internal fun ChatPhotoPreview(uri: Uri, t: MiraCopy, terminal: Boolean) = key(uri, terminal) {
     val resolver = LocalContext.current.contentResolver
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
-    LaunchedEffect(resolver, uri) {
+    LaunchedEffect(resolver, uri, terminal) {
         bitmap = try {
-            decodeLocalImage(resolver, uri, maxEdge = 48).asImageBitmap()
+            decodeLocalImage(resolver, uri, maxEdge = if (terminal) 48 else 768).asImageBitmap()
         } catch (_: IOException) { null }
           catch (_: SecurityException) { null }
           catch (_: IllegalArgumentException) { null }
         failed = bitmap == null
     }
+    val quality = if (terminal) FilterQuality.None else FilterQuality.Low
     val grid = bitmap
     val label = t("첨부 사진 미리보기", "Attached photo preview")
     Box(Modifier.padding(vertical = 4.dp).size(width = 88.dp, height = 60.dp)
@@ -46,7 +47,7 @@ internal fun TerminalPhotoPreview(uri: Uri, t: MiraCopy) = key(uri) {
             onClickLabel = t("크게 보기", "Enlarge preview")) { expanded = true }),
         contentAlignment = Alignment.Center) {
         if (grid != null) Image(grid, label, Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+            contentScale = ContentScale.Fit, filterQuality = quality)
         else if (failed) Text(t("미리보기 없음", "No preview"), style = MaterialTheme.typography.labelSmall,
             color = MiraPalette.Muted)
         else Icon(MiraIcons.Image, null, Modifier.size(18.dp), tint = MiraPalette.Muted)
@@ -57,7 +58,7 @@ internal fun TerminalPhotoPreview(uri: Uri, t: MiraCopy) = key(uri) {
         text = {
             Image(grid, label, Modifier.fillMaxWidth().heightIn(max = 320.dp)
                 .aspectRatio(grid.width.toFloat() / grid.height).testTag("terminal_photo_detail"),
-                contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+                contentScale = ContentScale.Fit, filterQuality = quality)
         },
         confirmButton = { TextButton({ expanded = false }, modifier = Modifier.testTag("terminal_photo_close")) {
             Text(t("닫기", "Close"))

@@ -1,6 +1,6 @@
 # MIRA — 실제 증거 체크리스트
 
-현재 실제 Firebase 모델·토큰 교환·서버 적용·S25+ 실행 증거는 없습니다. 아래는 다음 시험의 기록 양식이며 실제 실행 결과가 아닙니다.
+Firebase 클라우드 장면·게임 생성과 에뮬레이터 디버그 App Check 토큰 교환 기록을 확보했습니다. 실기기 Nano 4, Play Integrity, 서버 강제 적용, 최종 제출 빌드의 결합 실행은 미검증입니다.
 
 ## 기록 원칙
 
@@ -15,12 +15,12 @@
 | ID | 실행할 확인 | 보관할 안전한 근거 | 현재 |
 |---|---|---|---|
 | F01 | 실제 Android 설정과 프로젝트 일치 | 키를 제외한 로컬 검사 결과, 앱 초기화 | 대기 |
-| A01 | 설치별 App Check 토큰 교환 | opt-in 검사 성공 boolean·소요 시간, 토큰 원문 제외 | 대기 |
+| A01 | 설치별 App Check 토큰 교환 | opt-in 검사 성공 boolean·소요 시간, 토큰 원문 제외 | 디버그 교환 기록 확보. 운영 Play Integrity 대기 |
 | A02 | AI Logic의 서버 App Check 적용 | 콘솔 제품/정책 상태와 확인 일시; secret 없는 화면 | 대기 |
 | N01 | 실제 Nano 4·Firebase AI Logic | 모델 버전 확인 방법·결과, 빌드/SDK·실제 ON_DEVICE 성공 | 대기 |
 | N02 | 영어 응답과 출처 있는 기억 회상 | 공개 합성 진술에 대한 판정·지연; 공개 영상용 장면 별도 검토 | 대기 |
 | N03 | 중간 동의/단계 변경과 취소 | 오래된 응답 거부·중복 없음·민감 대화 cloud fallback 없음 | 대기 |
-| C01 | 승인된 실제 클라우드 서사 | stage/emotion/intensity/sequence 계약, structured proposal 판정·소요 시간 | 대기 |
+| C01 | 승인된 실제 클라우드 서사 | stage/emotion/intensity/sequence 계약, structured proposal 판정·소요 시간 | [에뮬레이터 실측](CLOUD_DIRECTOR_LIVE_CHECK.md) |
 | I01 | 질투 장면 전체 | 정상 답변·로컬 검증·로컬 반응·표정/Unicode/정지·정상 복구·계속 대화 | 대기 |
 | I02 | 접근성·중간 철회 | 즉시 복구·퇴장·감소된 모션·기억 삭제 가능 | 플랫폼 시험 이력만 있음 |
 | S01 | 게시한 소스·라이선스 | 실제 공개 URL, 소스/자산/실행 안내, 라이선스 검토 | 대기 |
@@ -30,7 +30,7 @@ App Check 토큰 교환은 AI Logic 서버 정책을 증명하지 않으며, 실
 
 ## 로컬 준비로 이미 확인된 범위
 
-core 98개·앱 debug/release 각 99개의 기록, 전체 에뮬레이터 68개 중 67개 통과·설치 관리 1개 skip, 큰 글씨 8/8은 [이전 수정 보고서](FIVE_REVIEW_FIXES.md)에 있습니다. 이후 branding·App Check 검사 추가는 빌드/컴파일로 구분합니다. Android 한국어 음성은 합성 PCM·설치 엔진의 증거이며 N01/N02를 대체하지 않습니다.
+최근 에뮬레이터 기능별 결과와 실패 후 재검사 범위는 [11월 28일 검증 기록](FEATURE_VERIFICATION_2026-11-28.md)에 있습니다. 한국어 음성은 합성 PCM을 설치된 Android 음성 엔진으로 처리한 기록입니다.
 
 ## 메타데이터와 공개 확인
 

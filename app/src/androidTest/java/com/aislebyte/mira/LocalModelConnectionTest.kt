@@ -131,6 +131,8 @@ class LocalModelConnectionTest {
             }
             report { putBoolean("local_dialogue_scenario_verified", true) }
             val plan = ScenePlan(SceneStyle.ECHO, listOf(SceneStep(SceneEffect.PAUSE, 600), SceneStep(SceneEffect.AVATAR_FREEZE, 600)))
+            val director = requireNotNull(SceneRules.context(DirectorPreferences(enabled = true, reducedMotion = false), 1, EventTrigger.CHAT))
+            val draft = StoryProposal(EventType.DIRECTED_SCENE, SceneRules.playbackDuration(plan), 1, plan)
             val scenarios = mapOf(
                 SceneUse.PLAY to ("잡담 끝! 지금 가벼운 연출 하나 보여줘." to "좋아, 잠깐 쉬어 가자."),
                 SceneUse.HOLD to ("연출은 보고 싶어. 지금 일정 입력 중이니까 끝난 뒤에 하자." to "일정부터 마무리하자."),
@@ -138,8 +140,9 @@ class LocalModelConnectionTest {
             )
             val matched = scenarios.map { (expected, exchange) ->
                 val actual = withTimeout(90_000) { app.localEngine.sceneVerdict(PrivateSceneContext(plan, exchange.first, exchange.second, false)) }
-                report { putString("scene_expected_${expected.name}", actual?.name ?: "NO_VALID_LOCAL_VERDICT") }
-                actual == expected
+                val verified = actual?.takeIf { it.use != SceneUse.PLAY || it.stage(draft, director) != null }?.use
+                report { putString("scene_expected_${expected.name}", verified?.name ?: "NO_VALID_LOCAL_VERDICT") }
+                verified == expected
             }
             assertTrue("Local decisions did not match all synthetic Korean scenarios", matched.all { it })
         }

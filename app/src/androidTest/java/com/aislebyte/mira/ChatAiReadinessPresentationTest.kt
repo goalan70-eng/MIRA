@@ -21,16 +21,20 @@ class ChatAiReadinessPresentationTest {
     @Test fun actionsFollowReadinessAndRequireATap() {
         val status = mutableStateOf(Availability.NOT_CONFIGURED)
         val checking = mutableStateOf(true)
+        val replyFailed = mutableStateOf(false)
         val actions = mutableListOf<String>()
         compose.setContent {
             MiraTheme(AppearanceSettings()) {
                 ChatAiReadiness(status.value, checking.value, MiraCopy(false),
-                    { actions += "download" }, { actions += "retry" }, { actions += "diagnostics" })
+                    { actions += "download" }, { actions += "retry" }, { actions += "diagnostics" }, demo = { actions += "demo" },
+                    unanswered = replyFailed.value, replyFailed = replyFailed.value)
             }
         }
         compose.onNodeWithText("Checking on-device AI…").assertIsDisplayed()
         compose.onNodeWithTag("chat_ai_diagnostics").assertDoesNotExist()
+        compose.onNodeWithTag("chat_ai_try_demo").assertDoesNotExist()
         compose.runOnIdle { checking.value = false }
+        compose.onNodeWithText("Try chat with scripted replies").performClick()
         compose.onNodeWithTag("chat_ai_diagnostics").performClick()
         compose.runOnIdle { status.value = Availability.DOWNLOADABLE }
         compose.onNodeWithTag("chat_ai_download").performClick()
@@ -40,6 +44,9 @@ class ChatAiReadinessPresentationTest {
         compose.onNodeWithTag("chat_ai_retry").performClick()
         compose.runOnIdle { status.value = Availability.AVAILABLE }
         compose.onNodeWithTag("chat_ai_readiness").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf("diagnostics", "download", "retry"), actions) }
+        compose.runOnIdle { replyFailed.value = true }
+        compose.onNodeWithText("On-device AI couldn’t answer this message.").assertIsDisplayed()
+        compose.onNodeWithText("Try a scripted reply to this message").performClick()
+        compose.runOnIdle { assertEquals(listOf("demo", "diagnostics", "download", "retry", "demo"), actions) }
     }
 }

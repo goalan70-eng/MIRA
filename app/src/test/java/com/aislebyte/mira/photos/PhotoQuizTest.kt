@@ -30,6 +30,31 @@ class PhotoQuizTest {
     private val date = LocalDate.of(2024, 2, 29)
     private val seoul = QuizPhoto("seoul", date, 37.5665, 126.9780)
 
+    @Test fun directorMayOnlyChooseFocusAndNumberOfOptions() {
+        assertEquals(9, PhotoQuizRules.wireChoices.distinct().size)
+        for (focus in QuizFocus.entries) for (n in 2..4) {
+            val rule = PhotoQuizRules(focus, n)
+            assertEquals(rule, PhotoQuizRules.parse("\"${focus.name}_$n\""))
+            val q = buildPhotoQuiz(listOf(seoul), false, Random(8), rule).single()
+            assertEquals(n, q.choices.distinct().size)
+            assertEquals(1, q.choices.count { it == q.answer })
+            assertEquals(focus != QuizFocus.DATE, q.answer.contains("Seoul"))
+            assertEquals(focus != QuizFocus.PLACE, q.answer.contains("2024"))
+        }
+        for (bad in listOf(null, "PLACE_3", "\"DATE_5\"", "{\"score\":8}", "\"DATE_2\"\n\"UPLOAD\""))
+            assertNull(PhotoQuizRules.parse(bad))
+    }
+
+    @Test fun dateOrLocationPreferencesCannotInventMissingMetadata() {
+        val noLocation = seoul.copy(latitude = null, longitude = null)
+        val dateQuestion = buildPhotoQuiz(listOf(noLocation), false, rules = PhotoQuizRules(QuizFocus.PLACE, 2)).single()
+        assertTrue(dateQuestion.answer.contains("2024"))
+        assertEquals(2, dateQuestion.choices.size)
+        val placeQuestion = buildPhotoQuiz(listOf(seoul.copy(date = null)), false, rules = PhotoQuizRules(QuizFocus.DATE, 3)).single()
+        assertTrue(placeQuestion.answer.contains("Seoul"))
+        assertTrue(buildPhotoQuiz(listOf(noLocation.copy(date = null)), true).isEmpty())
+    }
+
     @Test fun combinedQuestionRequiresBothRecordedFacts() {
         for (ko in listOf(true, false)) {
             val question = buildPhotoQuiz(listOf(seoul), ko, Random(1)).single()

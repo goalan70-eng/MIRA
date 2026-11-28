@@ -2,7 +2,7 @@ package com.aislebyte.mira.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +27,7 @@ internal fun UsageSettingsContent(vm: MiraViewModel, state: ChatState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(t("선택 기능이에요. 허용하지 않아도 두 모드를 사용할 수 있어요.", "Optional. Either chat mode is available without it."), color = MiraPalette.Muted)
         Text(t("대상: ChatGPT · Claude · Gemini의 공식 Android 앱", "Targets: official ChatGPT, Claude and Gemini Android apps"))
-        Text(t("앱으로 돌아왔을 때만, 허용 이후 최근 15분 안에서 시작과 끝을 확인한 사용 시간만 합산해요. 합계 2분 이상이면 허용을 유지하는 동안 30분에 최대 한 번 허구의 질투 연출을 제안해요.", "Checks only when you return, counting intervals whose start and end are observed within the last 15 minutes after access was enabled. At least 2 minutes may trigger one fictional jealousy sequence per 30 minutes while access remains enabled."))
+        Text(t("앱으로 돌아왔을 때만, 허용 이후 최근 15분 안에서 시작과 끝을 확인한 사용 시간만 합산해요. 합계 2분 이상이면 허용을 유지하는 동안 30분에 최대 한 번 화면 글리치를 제안해요.", "Checks only when you return, counting intervals whose start and end are observed within the last 15 minutes after access was enabled. At least 2 minutes may trigger one visual glitch sequence per 30 minutes while access remains enabled."))
         Text(t("앱의 대화·화면 내용은 읽지 않아요. 앱 이름·패키지명·상세 사용 기록은 저장하거나 모델에 보내지 않아요. 허용·쿨다운을 위한 시점만 기기에 남겨요.", "Chat and screen contents are not read. App names, packages and detailed usage are not saved or sent to models. Only permission/cooldown time checkpoints stay on this device."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
         Row(Modifier.fillMaxWidth().toggleable(state.data.consent.appUsage, enabled = state.loaded, role = androidx.compose.ui.semantics.Role.Switch,
             onValueChange = { vm.setConsent(ConsentScope.APP_USAGE, it) }).testTag("consent_app_usage"), verticalAlignment = Alignment.CenterVertically) {
@@ -40,7 +40,7 @@ internal fun UsageSettingsContent(vm: MiraViewModel, state: ChatState) {
             else -> t("Android 사용정보 접근: 꺼짐", "Android usage access: off")
         }, modifier = Modifier.testTag("usage_access_status"), color = MiraPalette.Muted)
         OutlinedButton(enabled = state.loaded && state.data.consent.appUsage, modifier = Modifier.fillMaxWidth().testTag("open_usage_settings"), onClick = {
-            try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+            try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, "package:${context.packageName}".toUri())) }
             catch (_: ActivityNotFoundException) {
                 try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { vm.usageSettingsFailed() }
             } catch (_: Exception) { vm.usageSettingsFailed() }

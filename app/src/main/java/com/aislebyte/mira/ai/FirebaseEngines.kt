@@ -76,13 +76,12 @@ class FirebasePrivateDialogueEngine(private val configured: () -> Boolean) : Pri
         } catch (c: CancellationException) { throw c }
         catch (_: Exception) { DialogueResult.Unavailable(Availability.FAILED) }
     }
-    override suspend fun chooseScene(context: PrivateSceneContext): SceneUse =
-        sceneVerdict(context) ?: SceneUse.SKIP
+    override suspend fun chooseScene(context: PrivateSceneContext): ScenePerformance =
+        sceneVerdict(context) ?: ScenePerformance(SceneUse.SKIP)
 
-    internal suspend fun sceneVerdict(context: PrivateSceneContext): SceneUse? = inference.withLock {
+    internal suspend fun sceneVerdict(context: PrivateSceneContext): ScenePerformance? = inference.withLock {
         if (status() != Availability.AVAILABLE) return@withLock null
-        val token = localText(context.prompt())?.trim()
-        SceneUse.entries.firstOrNull { it.name == token }
+        ScenePerformance.parse(localText(context.prompt()))
     }
 
     /** Both game design and in-game questions share the private on-device inference lock. */
@@ -154,7 +153,8 @@ class FirebasePrivateDialogueEngine(private val configured: () -> Boolean) : Pri
 }
 
 /** Only an allowlisted typed payload can cross this interface. No chat/memory store is available. */
-class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, private val modelName: String) : AbstractStoryPlanner {
+class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, private val modelName: String,
+    private val trial: DirectorDraftTrial? = null) : AbstractStoryPlanner {
     private val model by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName,
@@ -162,43 +162,48 @@ class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, privat
             generationConfig = generationConfig {
                 maxOutputTokens = 128
                 responseMimeType = "application/json"
-                responseSchema = Schema.obj(mapOf("type" to Schema.enumeration(listOf("JEALOUS_GLITCH")), "durationMs" to Schema.integer(), "intensity" to Schema.integer()))
+                responseSchema = Schema.obj(mapOf("type" to Schema.enumeration(listOf("DISPLAY_GLITCH")), "durationMs" to Schema.integer(), "intensity" to Schema.integer()))
             },
         )
     }
     private fun sceneModel(director: DirectorContext): com.google.firebase.ai.GenerativeModel {
-        val cues = director.effects.flatMap { effect -> SceneFace.entries.map { face -> CloudStoryboard.cue(effect, face) } }
-        val lastOpeners = director.recentOrders.mapNotNull { it.firstOrNull() }
-        val fresh = director.effects.filter { it !in lastOpeners }.ifEmpty { director.effects.toList() }
-        val openings = fresh.shuffled().take(4).flatMap { effect -> SceneFace.entries.map { CloudStoryboard.cue(effect, it) } }
-        val requiredCue = Schema.enumeration(cues)
-        val optionalCue = Schema.enumeration(cues + "NONE")
-        val layers = if (SceneEffect.ATMOSPHERE in director.effects) BackdropBeat.entries.map { it.name } else listOf("NONE")
-        val canMoveGlyph = director.intensityLimit == 2 && SceneEffect.TEXT_GLITCH in director.effects
-        fun optionalChoices(values: List<String>, enabled: Boolean) =
-            Schema.enumeration(if (enabled) values + "NONE" else listOf("NONE"))
-        val optional = CloudStoryboard.optionalFieldsFor(director)
-        val fields = mapOf(
-            "glyph" to optionalChoices(SceneGlyph.entries.map { it.name }, canMoveGlyph),
-            "origin" to optionalChoices(CloudStoryboard.glyphPoints, canMoveGlyph),
-            "arrival" to optionalChoices(CloudStoryboard.glyphPoints, canMoveGlyph),
-            "arrivalAction" to optionalChoices(listOf("DIM"), canMoveGlyph && SceneEffect.ATMOSPHERE in director.effects),
+        val directions = mapOf(
             "style" to Schema.enumeration(director.styles.map { it.name }),
             "delivery" to Schema.enumeration(SceneDelivery.entries.map { it.name }),
-            "pace" to Schema.enumeration(ScenePace.entries.map { it.name }),
-            "opening" to Schema.enumeration(openings), "middle" to optionalCue, "accent" to optionalCue, "ending" to requiredCue,
-            "emphasis" to Schema.enumeration(BackdropBeat.entries.map { it.name }),
-            "backdrop" to Schema.enumeration(layers), "motif" to Schema.string(),
-        ).filterKeys { it !in CloudStoryboard.optionalFields || it in optional }
+        )
+        val schema = if (CloudStoryboard.usesCueSlots(director)) {
+            val cue = Schema.enumeration(CloudStoryboard.slotChoices(director))
+            Schema.obj(directions + mapOf(
+                "opening" to cue, "middle" to cue, "accent" to cue, "ending" to cue,
+                "pace" to Schema.enumeration(ScenePace.entries.map { it.name }),
+            ), listOf("middle", "accent"))
+        } else programSchema(director, directions)
         return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName,
             onDeviceConfig = OnDeviceConfig(mode = InferenceMode.ONLY_IN_CLOUD),
             generationConfig = generationConfig {
                 maxOutputTokens = 1024
                 responseMimeType = "application/json"
-                responseSchema = Schema.obj(fields, optional)
+                responseSchema = schema
             },
         )
+    }
+
+    private fun programSchema(director: DirectorContext, directions: Map<String, Schema>): Schema {
+        val layers = if (SceneEffect.ATMOSPHERE in director.effects) BackdropBeat.entries.map { it.name } else listOf("NONE")
+        val canMoveGlyph = director.intensityLimit == 2 && SceneEffect.TEXT_GLITCH in director.effects
+        fun optionalChoices(values: List<String>, enabled: Boolean) =
+            Schema.enumeration(if (enabled) values + "NONE" else listOf("NONE"))
+        val optional = CloudStoryboard.programOptions(director)
+        val fields = directions + mapOf(
+            "glyph" to optionalChoices(SceneGlyph.entries.map { it.name }, canMoveGlyph),
+            "origin" to optionalChoices(CloudStoryboard.glyphPoints, canMoveGlyph),
+            "arrival" to optionalChoices(CloudStoryboard.glyphPoints, canMoveGlyph),
+            "arrivalAction" to optionalChoices(listOf("DIM"), canMoveGlyph && SceneEffect.ATMOSPHERE in director.effects),
+            "program" to Schema.string(),
+            "backdrop" to Schema.enumeration(layers), "motif" to Schema.string(), "motion" to Schema.string(), "layers" to Schema.string(), "route" to Schema.string(),
+        ).filterKeys { it !in CloudStoryboard.optionalFields || it in optional }
+        return Schema.obj(fields, optional)
     }
 
     override suspend fun propose(context: AbstractStoryContext) = propose(context) { true }
@@ -211,17 +216,22 @@ class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, privat
         }
         val director = context.director
         if (director == null) {
-            val response = model.generateContent("Propose one fictional reversible in-app visual event. Use type JEALOUS_GLITCH, durationMs 1500..3000, intensity 1..2, never above input intensity. Abstract state: ${context.toCloudWire()}")
+            val response = model.generateContent("Propose one fictional reversible in-app visual event. Use type DISPLAY_GLITCH, durationMs 1500..3000, intensity 1..2, never above input intensity. Abstract state: ${context.toCloudWire()}")
             return response.text?.let(StrictStoryParser::parse)?.takeIf { it.type == EventType.JEALOUS_GLITCH }
         }
         try {
-            val response = sceneModel(director).generateContent(SceneDirectorPrompt.build(context))
+            val planner = sceneModel(director)
+            val prompt = SceneDirectorPrompt.build(context)
+            val response = planner.generateContent(prompt)
             val candidate = response.candidates.firstOrNull()
             if (candidate == null || candidate.finishReason != FinishReason.STOP) {
                 android.util.Log.i("MiraDirector", "NO_COMPLETE_CANDIDATE reason=${candidate?.finishReason?.name ?: "NONE"}")
                 return null
             }
-            val result = CloudStoryboard.compile(response.text, director)
+            val result = CloudStoryboard.compileWithCorrection(response.text, director, { configured() && stillCurrent() }, trial) { hint ->
+                val corrected = planner.generateContent("$prompt\n$hint")
+                if (corrected.candidates.firstOrNull()?.finishReason == FinishReason.STOP) corrected.text else null
+            }
             android.util.Log.i("MiraDirector", result.status.name)
             val draft = result.proposal ?: return null
             if (!configured() || !stillCurrent()) return null
@@ -239,8 +249,9 @@ class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, privat
             val verdict = reviewer.generateContent(GlitchReview.prompt(draft, director, options.keys))
             if (verdict.candidates.firstOrNull()?.finishReason != FinishReason.STOP) return null
             val choice = GlitchReview.readChoice(verdict.text, options.keys) ?: return null
+            trial?.reviewChoice = choice
             android.util.Log.i("MiraDirectorReview", choice)
-            return options[choice]
+            return options[choice].takeIf { configured() && stillCurrent() }
         } catch (cancelled: CancellationException) {
             android.util.Log.i("MiraDirector", "CANCELLED_OR_TIMED_OUT")
             throw cancelled

@@ -2,6 +2,7 @@ package com.aislebyte.mira.avatar
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
@@ -70,7 +71,7 @@ object AvatarFaceCropper {
     }
 
     private fun circularCrop(bitmap: Bitmap, bounds: Rect): Bitmap {
-        val output = Bitmap.createBitmap(OUTPUT, OUTPUT, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(OUTPUT, OUTPUT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         canvas.drawCircle(OUTPUT / 2f, OUTPUT / 2f, OUTPUT / 2f, paint)
@@ -113,7 +114,7 @@ object AvatarFaceCropper {
         val width = ((bitmap.width * scale).toInt() / 2 * 2).coerceAtLeast(2)
         val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
         if (width < 32 || height < 32) return null
-        val input = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+        val input = createBitmap(width, height, Bitmap.Config.RGB_565)
         return try {
             Canvas(input).drawBitmap(bitmap, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
             val faces = arrayOfNulls<FaceDetector.Face>(5)

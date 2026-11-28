@@ -22,9 +22,18 @@ android {
         buildConfigField("boolean", "COMPETITION_ENGLISH", providers.gradleProperty("competitionEnglish").getOrElse("false").toBooleanStrict().toString())
         // Explicit build-time authorization is required before the app can invoke cloud planning.
         buildConfigField("boolean", "CLOUD_ENABLED", providers.gradleProperty("enableCloud").orNull?.toBooleanStrictOrNull()?.toString() ?: "false")
+        buildConfigField("boolean", "GAME_CLOUD_ENABLED", providers.gradleProperty("enableGameCloud").orNull?.toBooleanStrictOrNull()?.toString() ?: "false")
         buildConfigField("boolean", "AVATAR_CLOUD_ENABLED", providers.gradleProperty("enableAvatarCloud").orNull?.toBooleanStrictOrNull()?.toString() ?: "false")
         buildConfigField("String", "AVATAR_CLOUD_MODEL", "\"gemini-nano-banana-2.1\"")
         buildConfigField("String", "CLOUD_MODEL", "\"gemini-3.5-flash-lite\"")
+    }
+    splits {
+        abi {
+            isEnable = providers.gradleProperty("splitTestApksByAbi").getOrElse("false").toBooleanStrict()
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }

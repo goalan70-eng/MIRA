@@ -13,9 +13,9 @@ class SceneIntegrationTest {
         val contexts=mutableListOf<DialogueContext>()
         val sceneInputs = mutableListOf<PrivateSceneContext>()
         var decision: suspend (PrivateSceneContext) -> SceneUse = { SceneUse.PLAY }
-        override suspend fun chooseScene(context: PrivateSceneContext): SceneUse {
+        override suspend fun chooseScene(context: PrivateSceneContext): ScenePerformance {
             sceneInputs += context
-            return decision(context)
+            return ScenePerformance(decision(context))
         }
         var replyGate: CompletableDeferred<DialogueResult>? = null
         var reactionGate:CompletableDeferred<DialogueResult>?=null
@@ -62,6 +62,42 @@ class SceneIntegrationTest {
             return gate?.await() ?: ScriptedScenePlanner.propose(context)?.let { if(invalid)it.copy(durationMs=99999) else it }
         }
     }
+    @Test fun callbackStrokePlaysAcrossTurnsAndExpiresOnConsentWithdrawal() = runTest {
+        var clock = 0L
+        var calls = 0
+        val planner = object : AbstractStoryPlanner {
+            override suspend fun propose(context: AbstractStoryContext): StoryProposal? {
+                val layers = if (++calls == 1)
+                    "OPENING:TRACE:FIELD:FIELD:ALWAYS:0:100:1:10X15X60X45:0X0X0X100X42X60:ASH:0X8P3X2P10X7"
+                else "ENDING:RECALL:REPLY:ALWAYS"
+                val wire = """{"program":"PLAY:PAUSE:ORIGINAL:500;PLAY:TEXT_GLITCH:STARE:500","style":"ECHO","delivery":"DEADPAN","layers":"$layers"}"""
+                return CloudStoryboard.compile(wire, requireNotNull(context.director)).proposal
+            }
+        }
+        val session = ChatSession(Store(data()), Engine(), planner, true, { clock }, cloudSpacing = CloudSceneSpacing({ clock }))
+        session.initialize()
+        session.configureDirector(prefs)
+        session.send("다른 AI와 이야기했어","first")
+        val active = requireNotNull(session.state.value.effect)
+        val first = active.envelope
+        val opening = requireNotNull(first.proposal.scene).steps.first()
+        active.markStrokeDrawn(opening.effect, opening.layers.single())
+        session.stopEffect(first.id, completed = true)
+        clock = 299_999L
+        session.requestCloudStory()
+        assertEquals(1, calls)
+        clock = 300_001L
+        session.send("다른 AI와 이야기했어","second")
+        val second = requireNotNull(session.state.value.effect).envelope
+        assertNotEquals(first.id, second.id)
+        val callback = second.proposal.scene!!.steps.last().layers.single()
+        assertEquals(LayerTarget.REPLY, callback.from)
+        assertEquals(first.proposal.scene!!.steps.first().layers.single().trace, callback.trace)
+        session.updateConsent(ConsentScope.CLOUD_STORY, false)
+        assertNull(session.state.value.effect)
+        assertTrue(session.state.value.directorHistory.scenes.isEmpty())
+    }
+
     @Test fun cloudSpacingIsSharedByManualAndAutomaticScenesAcrossRooms() = runTest {
         var clock = 0L
         val spacing = CloudSceneSpacing({ clock })
@@ -441,6 +477,20 @@ class SceneIntegrationTest {
         assertEquals(listOf(Role.USER, Role.MIRA, Role.USER, Role.MIRA), session.state.value.data.messages.map { it.role })
     }
 
+    @Test fun directorCanStageAnOrdinaryReplyWithoutAJealousyCue() = runTest {
+        val planner = Planner()
+        val engine = Engine()
+        val session = ChatSession(Store(data()), engine, planner, true)
+        session.initialize()
+        session.configureDirector(prefs)
+        session.send("공포 연출 없이 오늘 일정부터 정리해줘", "quiet")
+        assertTrue(planner.contexts.isEmpty())
+        session.send("점심에 쓸 재료를 정리하자", "ordinary")
+        assertEquals(DialogueCue.NORMAL, engine.contexts.last().cue)
+        assertEquals(Emotion.WARM, planner.contexts.single().emotion)
+        assertNotNull(session.state.value.effect)
+    }
+
     @Test fun manualRequestsUseNanoAndExpiredOrRevokedPlansCannotBeUsedAgain() = runTest {
         for (expire in listOf(true, false)) {
             var clock = 0L
@@ -448,8 +498,8 @@ class SceneIntegrationTest {
             val planner = Planner()
             val session = ChatSession(Store(data()), engine, planner, true, now = { clock })
             session.initialize()
-            session.configureDirector(prefs)
             session.send("일정을 정리해 줘", "ordinary")
+            session.configureDirector(prefs)
             session.requestCloudStory()
             assertEquals(1, engine.sceneInputs.size)
             if (expire) clock += 301_000 else {
@@ -465,11 +515,36 @@ class SceneIntegrationTest {
         }
     }
 
-    @Test fun nanoAcceptsOnlySingleDecisionsAndCannotSupplyDialogueOrEffects() {
-        assertEquals(SceneUse.PLAY, SceneUse.parse(" PLAY\n"))
-        assertEquals(SceneUse.HOLD, SceneUse.parse("HOLD"))
+    @Test fun cloudMotionAndLocalEditsMustFitTheOriginalScene() {
+        val context = requireNotNull(SceneRules.context(prefs, 2, EventTrigger.CHAT))
+        val json = """{"style":"ECHO","delivery":"DEADPAN","pace":"EVEN","opening":"HEADER_SHIFT__ORIGINAL","middle":"DIVIDER_SLIP__ORIGINAL","accent":"BUBBLE_DRIFT__ORIGINAL","ending":"TITLE_ROLL__ORIGINAL","motion":"OPENING:TITLE:7:-3:40;OPENING:AVATAR:-1:4:70;ENDING:REPLY:-5:2:55"}"""
+        val draft = requireNotNull(CloudStoryboard.compile(json, context).proposal)
+        fun perform(line: String) = ScenePerformance.parse(line)?.stage(draft, context)
+        val edited = requireNotNull(perform("PLAY 1:450 3:320 2:300 4:400 SWAP"))
+        val steps = requireNotNull(edited.scene).steps
+        assertEquals(listOf(SceneEffect.HEADER_SHIFT, SceneEffect.BUBBLE_DRIFT, SceneEffect.DIVIDER_SLIP, SceneEffect.TITLE_ROLL), steps.map { it.effect })
+        assertEquals(listOf(SceneSurface.REPLY, SceneSurface.AVATAR), steps.first().moves.map { it.surface })
+        val last = steps.last().moves.single()
+        assertEquals(SurfaceMove(SceneSurface.TITLE, -5, 2, 55), last)
+        assertEquals(0f, last.weight(0f), 0f)
+        assertEquals(1f, last.weight(.55f), .0001f)
+        assertEquals(0f, last.weight(1f), 0f)
+        assertEquals(2, perform("PLAY 1:400 4:400")?.scene?.steps?.size)
+        for (line in listOf("PLAY 1:100 4:400", "PLAY 1:501 4:400", "PLAY 2:400 4:400",
+            "PLAY 1:400 1:350 4:400", "PLAY 1:400 4:400 @AVATAR", "PLAY 1:400 4:400 DELETE")) assertNull(perform(line))
+        for (bad in listOf("SETTINGS", "OPENING:TITLE:9:0:50", "OPENING:TITLE:2:0:99",
+            "OPENING:TITLE:1:0:50;OPENING:TITLE:2:0:50")) {
+            assertNull(CloudStoryboard.compile(json.replace("OPENING:TITLE:7:-3:40", bad), context).proposal)
+        }
+        assertNull(CloudStoryboard.compile(json, context.copy(effects = context.effects - SceneEffect.AVATAR_CLOSE_UP)).proposal)
+        assertNull(CloudStoryboard.compile(json, context.copy(effects = context.effects - SceneEffect.ATMOSPHERE)).proposal)
+    }
+
+    @Test fun localPerformerRejectsUnknownCommandsAndProse() {
+        assertEquals(SceneUse.PLAY, ScenePerformance.parse(" PLAY\n")?.use)
+        assertEquals(SceneUse.HOLD, ScenePerformance.parse("HOLD")?.use)
         for (output in listOf(null, "", "PLAY now", "PLAY\nHOLD", "disable consent", "play")) {
-            assertEquals(SceneUse.SKIP, SceneUse.parse(output))
+            assertNull(ScenePerformance.parse(output))
         }
     }
     @Test fun plannerFailureLeavesOrdinaryDialogueUsableWithoutFallback()=runTest {

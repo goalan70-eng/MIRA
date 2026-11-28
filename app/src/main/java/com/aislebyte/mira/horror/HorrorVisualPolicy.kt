@@ -7,7 +7,7 @@ enum class ScreenArtifact { NONE, FRACTURE_BANDS, AFTERIMAGE, SCANLINES, EDGE_SH
 data class HorrorVisualFrame(val style: HorrorTextStyle = HorrorTextStyle.FRACTURE,
     val textPhase: EffectPhase = EffectPhase.NORMAL, val artifact: ScreenArtifact = ScreenArtifact.NONE,
     val face: SceneFace? = null, val motif: String? = null, val secondBubble: String? = null, val replyMark: String? = null, val avatarMark: String? = null,
-    val intrusion: SceneEffect? = null)
+    val intrusion: SceneEffect? = null, val moves: List<SurfaceMove> = emptyList(), val layers: List<LayerCue> = emptyList(), val routeLeg: RouteLeg? = null)
 
 /** Display-only metadata; no private history copies or executable model instructions. */
 object HorrorVisualPolicy {
@@ -36,6 +36,16 @@ object HorrorVisualPolicy {
             else -> HorrorTextStyle.SIGNAL_LOSS
         } else style
         val beat = scene?.steps?.firstOrNull { it.effect == sceneEffect }
+        val moves = if (atmosphere && state.directorPreferences.atmosphere && event.trigger == EventTrigger.CHAT)
+            beat?.moves.orEmpty().filter { it.surface != SceneSurface.AVATAR || state.directorPreferences.closeUp } else emptyList()
+        val layers = if (!faceOnly && atmosphere && state.directorPreferences.atmosphere && event.trigger == EventTrigger.CHAT)
+            beat?.layers.orEmpty().filter { layer ->
+                (layer.op != LayerOp.CURSOR || unicode && state.directorPreferences.unicode) &&
+                    (LayerTarget.AVATAR !in listOf(layer.from, layer.to) || state.directorPreferences.closeUp)
+            } else emptyList()
+        val routeLeg = scene?.route?.takeIf { beat != null && event.trigger == EventTrigger.CHAT &&
+            atmosphere && unicode && state.directorPreferences.atmosphere && state.directorPreferences.unicode &&
+            (LayerTarget.AVATAR !in it.stops || state.directorPreferences.closeUp) }?.leg(scene.steps.indexOf(beat))
         val intrusion = beat?.effect?.takeIf { !faceOnly && event.trigger == EventTrigger.CHAT && when (it) {
             SceneEffect.REPLY_VOID, SceneEffect.STRAY_TYPING, SceneEffect.DOT_ARRIVAL, SceneEffect.IME_UNSETTLED -> unicode && state.directorPreferences.unicode
             SceneEffect.PORTRAIT_ABSENCE, SceneEffect.PORTRAIT_LAG -> state.directorPreferences.closeUp
@@ -49,7 +59,7 @@ object HorrorVisualPolicy {
             }
         } }
         if (intrusion == SceneEffect.DOT_ARRIVAL) {
-            return HorrorVisualFrame(style = selected, face = beat.face, replyMark = "·", intrusion = intrusion)
+            return HorrorVisualFrame(style = selected, face = beat.face, replyMark = "·", intrusion = intrusion, moves = moves, layers = layers, routeLeg = routeLeg)
         }
         val path = scene?.glyphPath
         if (path != null && beat != null) {
@@ -68,7 +78,7 @@ object HorrorVisualPolicy {
                     else -> ScreenArtifact.SCANLINES
                 }
                 return HorrorVisualFrame(style = selected, face = beat.face, artifact = artifact, intrusion = intrusion,
-                    motif = scene.motif?.takeIf { decorated },
+                    moves = moves, layers = layers, routeLeg = routeLeg, motif = scene.motif?.takeIf { decorated },
                     avatarMark = path.glyph.text.takeIf { anchor == GlyphAnchor.AVATAR },
                     replyMark = path.glyph.text.takeIf { anchor == GlyphAnchor.REPLY },
                     secondBubble = path.glyph.text.takeIf { anchor == GlyphAnchor.BUBBLE })
@@ -77,7 +87,7 @@ object HorrorVisualPolicy {
         if (faceOnly) {
             val face = beat?.face
             return if (event.proposal.intensity == 2 && phase == EffectPhase.EXPRESSION &&
-                (face == SceneFace.STARE || face == SceneFace.SMILE)) HorrorVisualFrame(face = face) else HorrorVisualFrame()
+                (face == SceneFace.STARE || face == SceneFace.SMILE)) HorrorVisualFrame(face = face, moves = moves, layers = layers, routeLeg = routeLeg) else HorrorVisualFrame(moves = moves, layers = layers, routeLeg = routeLeg)
         }
         val showAtmosphere = atmosphere && event.proposal.intensity == 2 &&
             (scene == null || sceneEffect == SceneEffect.ATMOSPHERE || beat?.backdrop == true)
@@ -95,10 +105,10 @@ object HorrorVisualPolicy {
         if (directedChat && selected == HorrorTextStyle.ECHO && event.proposal.intensity == 2 &&
             textPhase in setOf(EffectPhase.GLITCH, EffectPhase.DISTORT)) {
             return HorrorVisualFrame(style = selected, face = beat?.face, artifact = artifact,
-                motif = scene.motif?.takeIf { showAtmosphere },
+                moves = moves, layers = layers, routeLeg = routeLeg, motif = scene.motif?.takeIf { showAtmosphere },
                 secondBubble = if (textPhase == EffectPhase.GLITCH) "···" else "")
         }
-        return HorrorVisualFrame(selected, textPhase, artifact, beat?.face, scene?.motif?.takeIf { showAtmosphere }, intrusion = intrusion)
+        return HorrorVisualFrame(selected, textPhase, artifact, beat?.face, scene?.motif?.takeIf { showAtmosphere }, intrusion = intrusion, moves = moves, layers = layers, routeLeg = routeLeg)
     }
 
     /** One loss of signal per event, evaluated on the same clock as the validated scene. */

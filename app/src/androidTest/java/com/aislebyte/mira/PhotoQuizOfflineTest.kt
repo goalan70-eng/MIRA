@@ -1,5 +1,12 @@
 package com.aislebyte.mira
 
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.rememberCoroutineScope
+import com.aislebyte.mira.photos.PhotoQuizRules
+import com.aislebyte.mira.photos.QuizFocus
+import com.aislebyte.mira.ui.MiraCopy
+import com.aislebyte.mira.ui.PhotoQuizPanel
+import com.aislebyte.mira.ui.PhotoQuizProgress
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
@@ -245,6 +252,46 @@ class PhotoQuizOfflineTest {
             val question = buildPhotoQuiz(listOf(photo), true).single()
             assertEquals(4, question.choices.distinct().size)
             assertFalse(question.answer.contains("서울"))
+        } finally { resolver.delete(source, null, null) }
+    }
+
+    @Test fun directorChoosesRulesBeforePhotosAndNeverReceivesAnswersOrResults() {
+        offline()
+        assumeTrue("Run with full access in a test gallery", personPhotoGalleryAccess(app) == PersonPhotoGalleryAccess.FULL)
+        val source = fixture("IMG-rule-" + UUID.randomUUID().toString().take(8) + ".jpg")
+        val progress = PhotoQuizProgress("1")
+        var calls = 0
+        try {
+            compose.runOnIdle {
+                compose.activity.setContent {
+                    PhotoQuizPanel(MiraCopy(false), progress, rememberCoroutineScope(), {}, suggestRules = {
+                        calls++
+                        PhotoQuizRules(QuizFocus.PLACE, 2)
+                    })
+                }
+            }
+            fun click(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(0, calls) }
+            click("quiz_request_rules")
+            compose.onNodeWithTag("quiz_active_rules").assertTextEquals("Places first · 2 choices")
+            compose.onNodeWithTag("quiz_location").assertIsOff()
+            click("quiz_random")
+            compose.waitUntil(20_000) { progress.round.value != null }
+            compose.onNodeWithTag("quiz_option_2").assertDoesNotExist()
+            compose.onNodeWithTag("quiz_request_rules").assertDoesNotExist()
+            val q = compose.runOnIdle { progress.round.value!!.questions.single().question }
+            assertNull(q.photo.latitude)
+            assertTrue(q.prompt.contains("capture date"))
+            assertEquals(2, q.choices.size)
+            click("quiz_option_" + q.choices.indexOf(q.answer))
+            click("quiz_next")
+            compose.onNodeWithTag("quiz_result").assertTextContains("1 of 1", substring = true)
+            click("quiz_restart")
+            click("quiz_option_" + q.choices.indexOfFirst { it != q.answer })
+            click("quiz_next")
+            compose.onNodeWithTag("quiz_result").assertTextContains("0 of 1", substring = true)
+            click("quiz_reselect")
+            compose.runOnIdle { assertEquals(1, calls) }
         } finally { resolver.delete(source, null, null) }
     }
 

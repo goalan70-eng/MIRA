@@ -32,6 +32,29 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class AvatarPanelTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun directorRequiresConsentAndConfirmationForTheCurrentlySelectedSyntheticPortrait() {
+        val image = AvatarImage(byteArrayOf(1), cloudGenerated = true)
+        var state by mutableStateOf(AvatarCreationState(loaded = true, active = image))
+        val requested = mutableListOf<AvatarImage>()
+        compose.setContent { MiraTheme(AppearanceSettings()) {
+            com.aislebyte.mira.ui.DirectedPortraitControl(state, true) { requested += it }
+        } }
+        val start = compose.onNodeWithTag("avatar_directed_portrait")
+        val confirm = compose.onNodeWithTag("avatar_directed_confirm")
+        start.assertIsNotEnabled()
+        compose.runOnIdle { state = state.copy(consent = true) }
+        start.performClick()
+        compose.onNodeWithText("취소").performClick()
+        compose.runOnIdle { assertTrue(requested.isEmpty()) }
+        start.performClick()
+        confirm.performClick()
+        compose.runOnIdle {
+            assertSame(image, requested.single())
+            state = state.copy(active = image.copy(cloudGenerated = false))
+        }
+        start.assertDoesNotExist()
+    }
+
     @Test fun syntheticGenerationPreviewsThenExplicitlyAppliesAndPersists() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "avatar-panel-${UUID.randomUUID()}")

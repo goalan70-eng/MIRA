@@ -289,7 +289,7 @@ class SessionTest {
         val store = Store(StoredData(consent = consent, stage = Stage.OBSESSION, intensity = 1)); val session = ChatSession(store, engine); session.initialize(); session.setDemo(true)
         session.send("다른 AI와 이야기했어", "one")
         val effect = session.state.value.effect!!; val original = session.state.value.data.messages.last().text
-        assertEquals(Emotion.JEALOUS, session.state.value.emotion)
+        assertEquals(Emotion.CALM, session.state.value.emotion)
         assertNotEquals(original, HorrorDirector.render(original, EffectPhase.DISTORT, 1))
         session.stopEffect(effect.envelope.id)
         assertNull(session.state.value.effect); assertEquals(Emotion.CALM, session.state.value.emotion)

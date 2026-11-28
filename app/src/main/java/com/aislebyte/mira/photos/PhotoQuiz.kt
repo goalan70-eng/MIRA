@@ -63,6 +63,7 @@ internal fun buildPhotoQuiz(
     photos: List<QuizPhoto>,
     ko: Boolean,
     random: Random = Random.Default,
+    rules: PhotoQuizRules = PhotoQuizRules(),
 ): List<QuizQuestion> {
     val questions = mutableListOf<QuizQuestion>()
     val included = mutableSetOf<String>()
@@ -73,14 +74,14 @@ internal fun buildPhotoQuiz(
         if (label == null && dates == null) continue
         val choices: List<String>
         val prompt: String
-        if (label != null && dates != null) {
+        if (label != null && dates != null && rules.focus == QuizFocus.MIXED) {
             choices = listOf(
                 label[0] + " · " + dates[0], label[0] + " · " + dates[1],
                 label[1] + " · " + dates[0], label[1] + " · " + dates[1],
             )
             prompt = if (ko) "이 사진은 어느 지역 근처에서, 언제 찍었을까요?"
                 else "Which nearby place and date match this photo?"
-        } else if (label != null) {
+        } else if (label != null && (dates == null || rules.focus == QuizFocus.PLACE)) {
             choices = label
             prompt = if (ko) "사진을 찍은 곳에서 가장 가까운 지역은 어디일까요?"
                 else "Which of these places is closest to where you took this photo?"
@@ -93,7 +94,9 @@ internal fun buildPhotoQuiz(
                 else "The recorded GPS location is near $it." },
             dates?.first()?.let { if (ko) "기록된 촬영 날짜는 ${it}이에요." else "The recorded capture date is $it." },
         ).joinToString(" ")
-        questions += QuizQuestion(photo, prompt, choices.shuffled(random), choices.first(), explanation)
+        val candidates = if (choices.size <= rules.options) choices else
+            listOf(choices.first()) + choices.drop(1).shuffled(random).take(rules.options - 1)
+        questions += QuizQuestion(photo, prompt, candidates.shuffled(random), choices.first(), explanation)
         included += photo.id
     }
     return questions.shuffled(random)

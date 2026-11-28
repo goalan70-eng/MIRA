@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -136,7 +137,7 @@ internal fun PersonPhotoCleanupPanel(
     var filterDraft by editor.filterDraft
     var albums by remember { mutableStateOf<List<PersonPhotoAlbum>?>(null) }
     var albumLoadFailed by remember { mutableStateOf(false) }
-    var albumRefresh by remember { mutableStateOf(0) }
+    var albumRefresh by remember { mutableIntStateOf(0) }
     var permissionDenied by editor.permissionDenied
     var reviewed by editor.reviewed
     var selected by editor.selected

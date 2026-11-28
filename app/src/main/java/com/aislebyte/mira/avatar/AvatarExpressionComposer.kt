@@ -1,6 +1,7 @@
 package com.aislebyte.mira.avatar
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -30,7 +31,7 @@ internal object AvatarExpressionComposer {
                 target.offset(face.x - x * scale, face.y - y * scale)
             }
         }
-        val aligned = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val aligned = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val editedPixels = try {
             Canvas(aligned).drawBitmap(edited, bounds, target, Paint(Paint.FILTER_BITMAP_FLAG))
             pixelsOf(aligned)

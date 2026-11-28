@@ -98,9 +98,15 @@ foreach ($item in @(
 }
 $appCheck = Read-Field $verification 'app_check_runtime'
 if ($null -eq $appCheck) { $appCheck = Read-Field $verification 'implementation_review.appcheck' }
-if ((Is-True (Read-Field $appCheck 'real_token_exchange_verified')) -and (Is-True (Read-Field $appCheck 'server_enforcement_verified'))) {
+$tokenExchangeVerified = Is-True (Read-Field $appCheck 'real_token_exchange_verified')
+$serverEnforcementVerified = Is-True (Read-Field $appCheck 'server_enforcement_verified')
+if ($tokenExchangeVerified -and $serverEnforcementVerified) {
     Add-Check 'app_check_runtime' 'REVIEW' '보고서에 App Check 성공 표시가 있습니다. 실제 토큰 교환·서버 적용 증거를 검토하세요.'
-} else { Add-Check 'app_check_runtime' 'UNVERIFIED' '제공자 컴파일과 실제 토큰 교환·서버 적용은 다릅니다. 실제 구성을 확인해야 합니다.' }
+} elseif ($tokenExchangeVerified) {
+    Add-Check 'app_check_runtime' 'UNVERIFIED' '토큰 교환 기록이 있습니다. Firebase AI Logic 서버 강제 적용은 아직 확인되지 않았습니다.'
+} else {
+    Add-Check 'app_check_runtime' 'UNVERIFIED' '실제 App Check 토큰 교환과 Firebase AI Logic 서버 강제 적용 증거를 확인하세요.'
+}
 $repository = Read-Field $manifest 'public_repository_url'
 if ($null -eq $repository -or $repository -ceq '') { Add-Check 'public_repository' 'MISSING' '공개 GitHub/GitLab 저장소 URL이 없습니다.' }
 elseif (!(Is-PublicUrlShape $repository 'repository')) { Add-Check 'public_repository' 'INVALID' '저장소 URL 형식·호스트·HTTPS 또는 자격정보 포함 여부를 확인하세요. 값은 출력하지 않습니다.' }
@@ -119,7 +125,14 @@ if (Test-Path -LiteralPath (Join-Path $projectDirectory 'docs/BUILD_PERIOD_DISCL
     $disclosureStatus = if (Is-True (Read-Field $manifest 'existing_work_disclosure_reviewed')) { 'REVIEW' } else { 'DRAFT' }
     Add-Check 'existing_work_disclosure' $disclosureStatus '기존 작업·대회 기간 변경 요약 초안이 있습니다. 작성 시점·권리·포함 내역은 수동 검토해야 합니다.'
 } else { Add-Check 'existing_work_disclosure' 'MISSING' '기존 작업과 대회 기간 중 변경 요약을 영문으로 준비하세요.' }
-Add-Check 'speech_rules' 'UNVERIFIED' '로컬 STT/TTS 보조 추론 허용 범위는 주최측 확인이 남았습니다. 기존 Android 음성 경로도 포함합니다.'
+$auxiliaryRules = Read-Field $verification 'auxiliary_inference_rules'
+if ((Is-True (Read-Field $auxiliaryRules 'organizer_confirmation_received')) -and
+    (Is-True (Read-Field $auxiliaryRules 'covers_submitted_build')) -and
+    (Has-Text (Read-Field $auxiliaryRules 'evidence_reference'))) {
+    Add-Check 'speech_rules' 'REVIEW' '주최측 확인 기록이 있습니다. 실제 답변의 적용 범위와 제출 APK의 보조 추론 경로를 대조하세요.'
+} else {
+    Add-Check 'speech_rules' 'UNVERIFIED' 'Android STT/TTS·얼굴 탐지, ML Kit OCR·이미지 라벨링, OpenCV 얼굴 모델의 허용 범위는 주최측 확인이 남았습니다.'
+}
 $voice = Read-Report 'docs/korean-voice-results.json'
 if ((Is-True (Read-Field $voice 'real_korean_stt_recognition_verified')) -and (Is-True (Read-Field $voice 'real_korean_tts_synthesis_verified')) -and
     ((Read-Field $voice 'android_instrumentation.tests') -eq 7) -and ((Read-Field $voice 'android_instrumentation.failures') -eq 0) -and

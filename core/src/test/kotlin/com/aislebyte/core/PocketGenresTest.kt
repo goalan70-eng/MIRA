@@ -23,7 +23,7 @@ class PocketGenresTest {
 
     @Test fun rejectsSwappedGenresOutOfBoundsAndAlreadySolvedPuzzles() {
         fun raw(id: String, digits: String) = "$id\nMoon\nRover|Base\n$digits"
-        for (genre in PocketGenre.entries.filter { it != PocketGenre.ESCAPE }) {
+        for (genre in PocketGenre.entries.filter { it !in setOf(PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY) }) {
             assertNotNull(parseArcadeDesign(genre, raw(genre.name, if (genre == PocketGenre.LIGHTS) "123456" else "112233")))
             assertNull(parseArcadeDesign(genre, raw("OTHER", "123123")))
             assertNull(parseArcadeDesign(genre, raw(genre.name, "000000")))

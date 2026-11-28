@@ -86,7 +86,7 @@ class IntegratedExperienceTest {
         session.initialize(); session.send("다른 AI와 이야기했어 private-marker", "integrated-one")
         assertEquals(listOf("private", "story"), trace)
         assertFalse(planner.contexts.single().toWire().contains("private-marker"))
-        assertEquals(Emotion.JEALOUS, planner.contexts.single().emotion)
+        assertEquals(Emotion.WARM, planner.contexts.single().emotion)
         val records = session.state.value.data.messages
         assertEquals(listOf(Role.USER, Role.MIRA), records.map { it.role })
         assertEquals(listOf(1L, 1L), records.map { it.turn })
@@ -187,14 +187,14 @@ class IntegratedExperienceTest {
         assertEquals(EffectPhase.NORMAL, HorrorDirector.phase(2000, 2000))
     }
     @Test fun ordinaryGeminiDiscussionOrExplicitDenialIsNotAJealousyTrigger() {
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "Gemini API 설정 방법 알려줘"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "ChatGPT API 설정 방법 알려줘"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "ChatGPT 사용 방법을 알려줘"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "내일은 다른 AI와 이야기해 볼까?"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "다른 AI의 구조는 뭐야?"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "I have not used another AI"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, "다른 AI를 사용하지 않았어"))
-        assertEquals(Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, "챗지피티랑 대화했어"))
+        assertFalse(StageMachine.mentionsPersonalUse("Gemini API 설정 방법 알려줘"))
+        assertFalse(StageMachine.mentionsPersonalUse("ChatGPT API 설정 방법 알려줘"))
+        assertFalse(StageMachine.mentionsPersonalUse("ChatGPT 사용 방법을 알려줘"))
+        assertFalse(StageMachine.mentionsPersonalUse("내일은 다른 AI와 이야기해 볼까?"))
+        assertFalse(StageMachine.mentionsPersonalUse("다른 AI의 구조는 뭐야?"))
+        assertFalse(StageMachine.mentionsPersonalUse("I have not used another AI"))
+        assertFalse(StageMachine.mentionsPersonalUse("다른 AI를 사용하지 않았어"))
+        assertTrue(StageMachine.mentionsPersonalUse("챗지피티랑 대화했어"))
     }
     @Test fun personalUseStaysBoundToItsSubjectAndAction() {
         val used = listOf("오늘은 다른 AI랑도 발표 연습을 해봤어.", "클로드한테 내 원고를 보여줬어.",
@@ -204,16 +204,16 @@ class IntegratedExperienceTest {
             "I asked my friend about ChatGPT.", "My friend talked to Claude.", "클로드한테 원고를 보여줬어?",
             "민수가 클로드를 사용했어.", "If I used ChatGPT, would that help?",
             "I didn't use ChatGPT.", "다른 AI를 써 봤지만 마음에 들지 않았다는 친구의 이야기야.")
-        for (text in used) assertEquals(text, Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, text))
-        for (text in unrelated) assertEquals(text, Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, text))
+        for (text in used) assertTrue(text, StageMachine.mentionsPersonalUse(text))
+        for (text in unrelated) assertFalse(text, StageMachine.mentionsPersonalUse(text))
     }
 
     @Test fun koreanTimeAdverbsDoNotReplaceTheSpeaker() {
         for (text in listOf("친구가 오늘은 클로드를 사용했어.", "민수가 요즘은 다른 AI를 썼어.")) {
-            assertEquals(text, Emotion.WARM, StageMachine.emotion(Stage.OBSESSION, text))
+            assertFalse(text, StageMachine.mentionsPersonalUse(text))
         }
         for (text in listOf("나는 오늘은 클로드를 써봤는데 괜찮더라.", "어제 다른 AI한테 물어봤거든.")) {
-            assertEquals(text, Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, text))
+            assertTrue(text, StageMachine.mentionsPersonalUse(text))
         }
     }
 
@@ -241,33 +241,33 @@ class IntegratedExperienceTest {
         assertEquals(1, engine.contexts.size); assertEquals(2, session.state.value.data.messages.size)
         assertNull(session.state.value.effect)
     }
-    @Test fun ordinaryMemoryReferencesNeverSupplyAnEffectsMemoryEcho() = runTest {
+    @Test fun memoryRecallBypassesAutomaticAndManualHorrorDirection() = runTest {
         val source = Message("tea-source", 1, Role.USER, "보리차 좋아")
         val memory = Memory("tea-memory", "local", source.id, source.text)
         val store = Store(data().copy(messages = listOf(source), memories = listOf(memory), nextTurn = 2))
         val engine = Engine().apply { sourceIds = listOf("unknown-memory", memory.id) }
         var clock = 100_000L
-        val session = ChatSession(store, engine, Planner(), true, now = { clock })
+        val planner = Planner()
+        val session = ChatSession(store, engine, planner, true, now = { clock })
         session.initialize()
         session.send("보리차 다른 AI와 이야기했어", "grounded-reaction")
 
         val reaction = store.saved.messages.last()
         assertEquals(listOf(memory.id), reaction.memorySourceIds)
-        assertNull(session.state.value.effect!!.memoryEchoReplyId)
+        assertNull(session.state.value.effect)
 
         session.stopEffect()
         clock += CloudSceneSpacing.DEFAULT_MINUTES * 60_000L
         session.requestCloudStory()
-        val manualEffect = session.state.value.effect!!
-        assertEquals(reaction.id, manualEffect.targetMessageId)
-        assertNull(manualEffect.memoryEchoReplyId)
+        assertNull(session.state.value.effect)
+        assertTrue(planner.contexts.isEmpty())
 
         val restored = ChatSession(store, Engine())
         restored.initialize()
         assertNull(restored.state.value.effect)
     }
 
-    @Test fun memoryWithdrawalDuringPlanningDiscardsTheLateEffect() = runTest {
+    @Test fun memoryWithdrawalAfterLocalRecallKeepsTheDirectorIdle() = runTest {
         val source = Message("tea-source", 1, Role.USER, "보리차 좋아")
         val memory = Memory("tea-memory", "local", source.id, source.text)
         val store = Store(data().copy(messages = listOf(source), memories = listOf(memory), nextTurn = 2))
@@ -278,6 +278,7 @@ class IntegratedExperienceTest {
         assertEquals(memory, engine.contexts.single().memories.single())
         session.updateConsent(ConsentScope.MEMORY, false)
         planner.gate!!.complete(planner.proposal); request.join()
+        assertTrue(planner.contexts.isEmpty())
         assertTrue(store.saved.memories.isEmpty()); assertFalse(store.saved.consent.recall)
         assertEquals(1, store.saved.messages.count { it.role == Role.MIRA })
         assertFalse(store.saved.messages.any { it.text == "폐기할 합성 반응" }); assertNull(session.state.value.effect)

@@ -74,7 +74,7 @@ sealed interface DialogueResult {
 interface PrivateDialogueEngine {
     suspend fun status(): Availability
     suspend fun reply(context: DialogueContext): DialogueResult
-    suspend fun chooseScene(context: PrivateSceneContext): SceneUse = SceneUse.SKIP
+    suspend fun chooseScene(context: PrivateSceneContext): ScenePerformance = ScenePerformance(SceneUse.SKIP)
 }
 enum class EventType { JEALOUS_GLITCH, DIRECTED_SCENE }
 data class AbstractStoryContext(
@@ -95,7 +95,9 @@ data class AbstractStoryContext(
     fun toCloudWire(): String {
         require(trigger == EventTrigger.CHAT)
         // The local sequence also advances for private usage events.
-        return serialize(sequence = null)
+        val mode = if (stage == Stage.OBSESSION) ChatMode.GLITCH else ChatMode.NORMAL
+        return "{\"mode\":\"${mode.name}\",\"intensity\":$intensity" +
+            (director?.let { ",\"director\":${it.toWire()}" } ?: "") + "}"
     }
 
     private fun serialize(sequence: Long?): String =
@@ -116,9 +118,18 @@ enum class EffectPhase { NORMAL, EXPRESSION, GLITCH, DISTORT, FREEZE, RECOVER }
 data class ActiveEffect(
     val envelope: EventEnvelope,
     val targetMessageId: String?,
-    val memoryEchoReplyId: String? = null,
     val vocalDelivery: SceneDelivery? = null,
 ) {
+    private val drawn = mutableSetOf<DrawnStroke>()
+
+    @Synchronized fun markStrokeDrawn(beat: SceneEffect, cue: LayerCue) {
+        if (cue.op != LayerOp.TRACE) return
+        val index = envelope.proposal.scene?.steps?.find { it.effect == beat }?.layers?.indexOf(cue) ?: return
+        if (index >= 0) drawn.add(DrawnStroke(beat, index))
+    }
+
+    @Synchronized fun drawnStrokes(): Set<DrawnStroke> = drawn.toSet()
+
     // Local, in-memory playback instructions. Copying an envelope rebuilds its timeline.
     val timeline = envelope.proposal.run { scene?.let { SceneTimeline.prepare(it, durationMs, intensity) } }
 }

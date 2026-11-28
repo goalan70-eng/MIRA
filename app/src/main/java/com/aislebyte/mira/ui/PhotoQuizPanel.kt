@@ -54,6 +54,8 @@ import com.aislebyte.mira.photos.PersonPhotoGalleryAccess
 import com.aislebyte.mira.photos.personPhotoGalleryAccess
 import com.aislebyte.mira.photos.personPhotoGalleryPermissions
 import com.aislebyte.mira.photos.randomQuizPhotos
+import com.aislebyte.mira.photos.PhotoQuizRules
+import com.aislebyte.mira.photos.QuizFocus
 import com.aislebyte.mira.photos.QuizQuestion
 import com.aislebyte.mira.photos.nearbyQuizPlace
 import com.aislebyte.mira.photos.buildPhotoQuiz
@@ -88,6 +90,7 @@ internal suspend fun prepareQuiz(
     ko: Boolean,
     questionCount: Int = MAX_QUIZ_QUESTIONS,
     classificationTimeoutMs: Long = 15_000,
+    rules: PhotoQuizRules = PhotoQuizRules(),
     classify: (ImageLabeler, Bitmap) -> Task<Boolean> = { labeler, bitmap ->
         labeler.process(InputImage.fromBitmap(bitmap, 0)).continueWith(inlineExecutor) { labels ->
             isTravelQuizScene(labels.result.map { it.text to it.confidence })
@@ -159,7 +162,7 @@ internal suspend fun prepareQuiz(
             }
         }
     }
-    val questions = buildPhotoQuiz(photos, ko).map { PicturedQuestion(it, previews.getValue(it.photo.id)) }
+    val questions = buildPhotoQuiz(photos, ko, rules = rules).map { PicturedQuestion(it, previews.getValue(it.photo.id)) }
     QuizRound(
         questions = questions,
         requested = questionCount,
@@ -176,6 +179,7 @@ internal suspend fun prepareQuiz(
 
 // Private round data lives only in the room's memory until the dialog closes.
 internal class PhotoQuizProgress(val initialCount: String = "5") {
+    val rules = mutableStateOf<PhotoQuizRules?>(null)
     val round = mutableStateOf<QuizRound?>(null)
     val index = mutableIntStateOf(0)
     val picked = mutableStateOf<String?>(null)
@@ -186,9 +190,12 @@ internal class PhotoQuizProgress(val initialCount: String = "5") {
 }
 
 @Composable
-internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kotlinx.coroutines.CoroutineScope, onClose: () -> Unit) {
+internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kotlinx.coroutines.CoroutineScope, onClose: () -> Unit,
+    suggestRules: (suspend () -> PhotoQuizRules?)? = null) {
     val context = LocalContext.current.applicationContext
     var round by progress.round
+    var rules by progress.rules
+    var requestingRules by remember(progress) { mutableStateOf(false) }
     var index by progress.index
     var picked by progress.picked
     var countText by rememberSaveable { mutableStateOf(progress.initialCount) }
@@ -200,6 +207,20 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
     var awaitingPicker by rememberSaveable { mutableStateOf(false) }
     var loading by progress.loading
     var notice by progress.notice
+
+    if (requestingRules) LaunchedEffect(progress) {
+        val proposal = try {
+            kotlinx.coroutines.withTimeoutOrNull(15_000) { suggestRules?.invoke() }
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { null }
+        ensureActive()
+        if (requestingRules) {
+            if (proposal == null) notice = t("규칙을 받지 못했어요. 현재 규칙으로 계속할 수 있어요.",
+                "Couldn't get new rules. You can play with the current rules.")
+            else rules = proposal
+            requestingRules = false
+        }
+    }
 
     val dateOnly = t("사진 위치 권한을 사용할 수 없어 촬영일로 퀴즈를 만들어요.",
         "Photo location access is unavailable. The quiz will use capture dates.")
@@ -216,7 +237,8 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
         photos: suspend () -> List<Uri>,
     ) {
         val count = questionCount ?: return
-        if (loading) return
+        if (loading || requestingRules) return
+        val roundRules = rules ?: PhotoQuizRules()
         if (notice != dateOnly) notice = ""
         val permitted = includeLocation && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -227,7 +249,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
         loading = true
         progress.preparation = scope.launch {
             try {
-                val prepared = prepareQuiz(context, photos(), overLimit, permitted, t.ko, count)
+                val prepared = prepareQuiz(context, photos(), overLimit, permitted, t.ko, count, rules = roundRules)
                 round = prepared.copy(unusable = prepared.unusable + unreadableSelections)
                 index = 0
                 picked = null
@@ -296,7 +318,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                         if (current == null) {
                             Text(t("여행 사진을 고르거나 갤러리에서 무작위로 찾아보세요. 기기에서 바다·산·유적지 같은 풍경을 찾아 최대 ${MAX_QUIZ_QUESTIONS}문제를 내요. 닫으면 사진 선택과 점수를 지워요.",
                                 "Choose travel photos or draw from your allowed gallery. MIRA looks for scenery such as beaches, mountains and landmarks on your device, for up to $MAX_QUIZ_QUESTIONS questions. Closing clears the selection and score."))
-                            val controlsEnabled = !loading && !awaitingPermission && !awaitingPicker && !awaitingGallery
+                            val controlsEnabled = !requestingRules && !loading && !awaitingPermission && !awaitingPicker && !awaitingGallery
                             OutlinedTextField(value = countText, onValueChange = { countText = it }, singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("quiz_question_count"), enabled = controlsEnabled,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -356,6 +378,33 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                                 }
                             }, enabled = controlsEnabled && questionCount != null, modifier = Modifier.testTag("quiz_random")) {
                                 Text(t("허용한 갤러리에서 무작위로 풀기", "Play with random photos from allowed gallery"))
+                            }
+                            if (suggestRules != null) {
+                                Text(t("Gemini는 문제 유형과 보기 수만 정해요. 사진, 촬영 정보, 정답, 점수는 기기에 남아요.",
+                                    "Gemini can pick the question type and number of choices. Photos, capture details, answers and scores stay on this device."),
+                                    style = MaterialTheme.typography.bodySmall)
+                                rules?.let { rule ->
+                                    val focus = when (rule.focus) {
+                                        QuizFocus.DATE -> t("날짜 우선", "Dates first")
+                                        QuizFocus.PLACE -> t("장소 우선", "Places first")
+                                        QuizFocus.MIXED -> t("날짜와 장소", "Dates and places")
+                                    }
+                                    Text(t("$focus · 보기 ${rule.options}개", "$focus · ${rule.options} choices"),
+                                        Modifier.testTag("quiz_active_rules"))
+                                }
+                                if (requestingRules) {
+                                    TextButton({ requestingRules = false }, Modifier.testTag("quiz_cancel_rules")) {
+                                        Text(t("규칙 요청 취소", "Cancel rule request"))
+                                    }
+                                } else {
+                                    OutlinedButton({ notice = ""; requestingRules = true }, enabled = controlsEnabled,
+                                        modifier = Modifier.testTag("quiz_request_rules")) {
+                                        Text(t("Gemini에게 규칙 맡기기", "Let Gemini choose the rules"))
+                                    }
+                                    if (rules != null) TextButton({ rules = null; notice = "" }, enabled = controlsEnabled) {
+                                        Text(t("기본 규칙 사용", "Use default rules"))
+                                    }
+                                }
                             }
                             if (loading) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())

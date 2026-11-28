@@ -21,14 +21,23 @@ class AutomaticSceneDirectorUiTest {
     private val vm get()=ViewModelProvider(compose.activity)[MiraViewModel::class.java]
     private val app get()=compose.activity.application as MiraApplication
     private var oldMotion:Boolean?=null
+    private var oldTerminal:Boolean?=null
     private fun ready() { compose.waitUntil(10_000) { vm.state.value.loaded && compose.activity.hasWindowFocus() } }
     @After fun restore() {
         compose.runOnUiThread { vm.setAutoDirector(false);vm.setHorrorAtmosphere(false);vm.setHorrorNotifications(false) }
+        oldTerminal?.let { runBlocking { app.appearanceStore.setTerminalChat(it) } }
         oldMotion?.let { runBlocking { app.appearanceStore.setReduceMotion(it) } }
     }
     private fun configure(reduced:Boolean=false) {
         ready();oldMotion=app.appearanceStore.state.value.reduceMotion
-        runBlocking { app.appearanceStore.setReduceMotion(reduced) }
+        val layout = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("portraitLayout")
+        runBlocking {
+            if (layout != null) {
+                oldTerminal = app.appearanceStore.state.value.terminalChat
+                app.appearanceStore.setTerminalChat(layout == "terminal")
+            }
+            app.appearanceStore.setReduceMotion(reduced)
+        }
         compose.runOnUiThread { vm.setDemo(true) }
         if(vm.state.value.data.stage==Stage.ASSISTANT) {
             compose.runOnUiThread { vm.setStage(Stage.COMPANION) }
@@ -39,7 +48,7 @@ class AutomaticSceneDirectorUiTest {
         compose.runOnUiThread { vm.setHorrorTextStyle(HorrorTextStyle.ECHO);vm.setHorrorUnicode(true);vm.setHorrorAtmosphere(true);vm.setAutoDirector(true) }
         compose.waitUntil(5000) { vm.state.value.directorPreferences.let { it.enabled && it.atmosphere && it.reducedMotion==reduced } }
     }
-    private fun send(text:String="다른 AI와 이야기했어") {
+    private fun send(text:String="주말에 읽을 짧은 책을 추천해줘") {
         compose.onNodeWithTag("chat_input").performTextInput(text)
         compose.onNodeWithTag("chat_input").performImeAction()
     }
@@ -73,6 +82,58 @@ class AutomaticSceneDirectorUiTest {
         assertEquals(original.size,original.map { it.id }.toSet().size)
         assertFalse(vm.state.value.directorHistory.interrupted)
     }
+    // Capture short beats during drawing; a synchronized test-tree query may wait until the whole scene is idle.
+    private fun observeScene(first: String, second: String, send: () -> Unit): List<Message> {
+        val seen = mutableListOf<Set<String>>()
+        val watched = setOf(first, second)
+        val bounds = mutableMapOf<String, androidx.compose.ui.geometry.Rect>()
+        val captureEcho = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureEcho") == "true"
+        val capture = java.util.concurrent.CompletableFuture<android.graphics.Bitmap>()
+        val watcher = compose.runOnUiThread {
+            val window = compose.activity.window
+            DrawnTags(window.decorView) { tags ->
+                val visible = tags.keys.intersect(watched)
+                if (visible.isNotEmpty() && seen.lastOrNull() != visible) {
+                    seen += visible
+                    for (tag in visible) bounds[tag] = tags.getValue(tag)
+                    if (captureEcho && "horror_empty_bubble" in visible) {
+                        window.decorView.postOnAnimation {
+                            val bitmap = android.graphics.Bitmap.createBitmap(window.decorView.width, window.decorView.height,
+                                android.graphics.Bitmap.Config.ARGB_8888)
+                            android.view.PixelCopy.request(window, bitmap, { result ->
+                                if (result == android.view.PixelCopy.SUCCESS) capture.complete(bitmap)
+                                else { bitmap.recycle(); capture.completeExceptionally(IllegalStateException("PixelCopy result $result")) }
+                            }, android.os.Handler(android.os.Looper.getMainLooper()))
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            compose.runOnUiThread(send)
+            compose.waitUntil(8000) { vm.state.value.effect != null }
+            val records = vm.state.value.data.messages
+            compose.waitUntil(8000) { vm.state.value.effect == null }
+            assertEquals(listOf(setOf(first), setOf(second)), compose.runOnUiThread { seen.toList() })
+            val (from, to) = compose.runOnUiThread { bounds.getValue(first) to bounds.getValue(second) }
+            if (second == "director_mark_bubble") assertTrue("Cursor should move below the reply: $from, $to", to.center.y > from.center.y)
+            else {
+                assertEquals("Typing and empty bubble must retain the same footprint", from.size, to.size)
+                if (captureEcho) {
+                    val bitmap = capture.get(3, java.util.concurrent.TimeUnit.SECONDS)
+                    try {
+                        java.io.File(app.cacheDir, "echo-preview.png").outputStream().use {
+                            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    } finally { bitmap.recycle() }
+                }
+            }
+            for (tag in watched) compose.onNodeWithTag(tag, useUnmergedTree = true).assertDoesNotExist()
+            return records
+        } finally {
+            compose.runOnUiThread { watcher.close() }
+        }
+    }
     @Test fun directorMovesACursorBetweenSurfacesAndRestoresTheChat() {
         configure()
         compose.runOnUiThread { vm.setHorrorTextStyle(HorrorTextStyle.SIGNAL_LOSS) }
@@ -80,15 +141,7 @@ class AutomaticSceneDirectorUiTest {
         val input = compose.onNodeWithTag("chat_input")
         input.performClick().performTextInput("draft")
         compose.waitForIdle()
-        compose.runOnUiThread { vm.send("다른 AI와 이야기했어") }
-        fun visible(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-        compose.waitUntil(5000) { visible("director_mark_reply") }
-        val records = vm.state.value.data.messages
-        compose.onNodeWithTag("director_mark_bubble").assertDoesNotExist()
-        compose.waitUntil(5000) { visible("director_mark_bubble") }
-        compose.onNodeWithTag("director_mark_reply").assertDoesNotExist()
-        compose.waitUntil(5000) { vm.state.value.effect == null }
-        compose.onNodeWithTag("director_mark_bubble").assertDoesNotExist()
+        val records = observeScene("director_mark_reply", "director_mark_bubble") { vm.send("다른 AI와 이야기했어") }
         compose.onNodeWithTag("signal_loss_shade").assertDoesNotExist()
         input.assertIsFocused().assertTextContains("draft")
         assertEquals(records, vm.state.value.data.messages)
@@ -118,22 +171,7 @@ class AutomaticSceneDirectorUiTest {
         // IME animations can outlast the short typing beat while Compose waits for idle.
         // Begin observing at submission. The other path tests above use the composer itself.
         val previous = vm.state.value.data.messages.size
-        compose.runOnUiThread { vm.send("다른 AI와 이야기했어") }
-        compose.waitUntil(5000) { vm.state.value.effect != null }
-        val records = vm.state.value.data.messages
-        fun visible(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-        compose.waitUntil(5000) { visible("horror_second_typing") }
-        compose.waitUntil(5000) { visible("horror_empty_bubble") }
-        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureEcho") == "true") {
-            val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-            val picture = instrumentation.uiAutomation.takeScreenshot()
-            java.io.File(instrumentation.targetContext.cacheDir, "echo-preview.png").outputStream().use {
-                picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-            }
-            picture.recycle()
-        }
-        compose.waitUntil(5000) { vm.state.value.effect == null }
-        compose.onNodeWithTag("horror_empty_bubble").assertDoesNotExist()
+        val records = observeScene("horror_second_typing", "horror_empty_bubble") { vm.send("다른 AI와 이야기했어") }
         assertEquals(listOf(Role.USER, Role.MIRA), records.drop(previous).map { it.role })
         assertEquals(records, vm.state.value.data.messages)
     }

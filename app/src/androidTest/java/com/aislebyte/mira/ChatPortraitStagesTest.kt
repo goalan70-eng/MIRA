@@ -27,14 +27,28 @@ class ChatPortraitStagesTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(CompletedAvatarOnboardingRule()).around(compose)
     private val vm by lazy { ViewModelProvider(compose.activity)[MiraViewModel::class.java] }
 
+    private var previousAppearance: com.aislebyte.mira.appearance.AppearanceSettings? = null
+
+    @org.junit.After fun restoreAppearance() {
+        val previous = previousAppearance ?: return
+        val store = (compose.activity.application as MiraApplication).appearanceStore
+        runBlocking {
+            store.setTerminalChat(previous.terminalChat)
+            store.setReduceMotion(previous.reduceMotion)
+        }
+    }
+
     @Test fun actualHeaderTracksMessagesStagesAndEventRecovery() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("verifyPortraitStages") == "true")
         val app = compose.activity.application as MiraApplication
         val output = File(requireNotNull(app.externalCacheDir), "stage-portrait-results").apply { mkdirs() }
         val base = AvatarImage(File(app.cacheDir, "stage-portrait-reference.png").readBytes())
         compose.waitUntil(15000) { vm.state.value.loaded && vm.avatarState.value.loaded && compose.activity.hasWindowFocus() }
+        previousAppearance = app.appearanceStore.state.value
+        val terminal = InstrumentationRegistry.getArguments().getString("portraitLayout", "terminal") == "terminal"
         val controller = vm.avatarController
         runBlocking {
+            app.appearanceStore.setTerminalChat(terminal)
             app.appearanceStore.setReduceMotion(true)
             controller.importPhoto { LocalAvatarPreview(base, true) }
             controller.apply()
@@ -50,8 +64,9 @@ class ChatPortraitStagesTest {
             compose.waitUntil(5000) { vm.state.value.data.stage == value }
         }
         fun send(text: String) {
-            compose.onNodeWithTag("chat_input").performTextInput(text)
-            compose.onNodeWithTag("send_button").performClick()
+            val input = compose.onNodeWithTag("chat_input")
+            input.performTextReplacement(text)
+            input.performImeAction()
         }
         fun ordinary(text: String) {
             val before = vm.state.value.data.messages.lastOrNull()?.id
@@ -65,7 +80,7 @@ class ChatPortraitStagesTest {
         fun verify(label: String, expected: String) {
             val frame = compose.onNodeWithTag("mira_avatar", useUnmergedTree = true).captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
             File(output, "$label.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            val errors = examples.mapValues { (_, image) -> faceError(frame, image) }
+            val errors = examples.mapValues { (_, image) -> faceError(frame, image, terminal) }
             val error = errors.getValue(expected)
             assertTrue("$label expected $expected, RGB errors $errors", errors.all { (key, score) -> key == expected || score > error })
         }
@@ -84,7 +99,8 @@ class ChatPortraitStagesTest {
         compose.runOnUiThread { vm.setIntensity(1); vm.setConsent(ConsentScope.HORROR, false) }
         compose.waitUntil(5000) { vm.state.value.data.intensity == 1 && !vm.state.value.data.consent.horror }
         ordinary("다른 AI와 이야기했어")
-        verify("06-obsession-without-consent", "base")
+        assertEquals(Emotion.WARM, vm.state.value.emotion)
+        verify("06-obsession-without-consent", "smile")
         compose.runOnUiThread { vm.setConsent(ConsentScope.HORROR, true) }
         compose.waitUntil(5000) { vm.state.value.data.consent.horror }
         send("방금 다른 AI와 이야기했어")
@@ -98,9 +114,10 @@ class ChatPortraitStagesTest {
     }
 
     // Compare the visible eyes and mouth, excluding the stage-colored border and identical hair.
-    private fun faceError(frame: Bitmap, reference: AvatarImage): Long {
+    private fun faceError(frame: Bitmap, reference: AvatarImage, terminal: Boolean): Long {
         val original = BitmapFactory.decodeByteArray(reference.png, 0, reference.png.size)
-        val scaled = Bitmap.createScaledBitmap(original, frame.width, frame.height, true)
+        val referenceGrid = if (terminal) com.aislebyte.mira.ui.terminalPortrait(original).asAndroidBitmap() else original
+        val scaled = Bitmap.createScaledBitmap(referenceGrid, frame.width, frame.height, !terminal)
         try {
             var sum = 0L
             for (y in frame.height * 32 / 100 until frame.height * 70 / 100) {
@@ -112,7 +129,8 @@ class ChatPortraitStagesTest {
             }
             return sum
         } finally {
-            if (scaled !== original) scaled.recycle()
+            if (scaled !== referenceGrid) scaled.recycle()
+            if (referenceGrid !== original) referenceGrid.recycle()
             original.recycle()
         }
     }

@@ -50,6 +50,31 @@ class TerminalGreetingTest {
         }
     }
 
+    @Test fun unavailableFirstGreetingCanGetOneExplicitScriptedReply() {
+        assumeFalse(BuildConfig.COMPETITION_ENGLISH)
+        awaitTag("greeting_input")
+        compose.waitUntil(10_000) { !vm.availabilityChecking.value }
+        assumeFalse(vm.availability.value == com.aislebyte.core.Availability.AVAILABLE)
+        val greeting = "안녕 미라, 오늘은 여기서 시작하자!"
+        enter("greeting_input", greeting)
+        compose.onNodeWithTag("greeting_send").performClick()
+        awaitTag("onboarding_skip")
+        compose.onNodeWithTag("onboarding_skip").performClick()
+        awaitTag("chat_ai_try_demo")
+        assertFalse(vm.state.value.demo)
+        val before = vm.state.value.data.messages
+        val question = before.last { it.role == Role.USER }
+        assertEquals(greeting, question.text)
+        compose.onNodeWithTag("chat_ai_try_demo").performClick()
+        compose.waitUntil(10_000) { vm.state.value.data.messages.size > before.size }
+        val after = vm.state.value.data.messages
+        assertEquals(before, after.dropLast(1))
+        assertEquals(question.turn, after.last().turn)
+        assertEquals(com.aislebyte.core.Provider.SCRIPTED_DEMO, after.last().provider)
+        compose.onNodeWithTag("chat_ai_try_demo").assertDoesNotExist()
+        compose.onAllNodesWithTag("provider_SCRIPTED_DEMO").onLast().assertIsDisplayed()
+    }
+
     @Test fun koreanGreetingThenEnglishCommandThenKoreanSettings() {
         start()
         val greeting = "안녕 미라!"

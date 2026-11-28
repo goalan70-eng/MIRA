@@ -55,8 +55,8 @@ private fun GlitchPreview(state: ChatState, t: MiraCopy, setMode: (ChatMode) -> 
             Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
                 if (playing) MiraAvatar(state.data.stage, Emotion.CALM, true, "", Modifier.offset(x = 12.dp)
                     .size(56.dp).alpha(if (reduceMotion) .3f else ghostAlpha)
-                    .testTag("preview_afterimage").clearAndSetSemantics {}, reducedMotion = true, terminal = true)
-                MiraAvatar(state.data.stage, Emotion.CALM, true, "MIRA", Modifier.size(56.dp), reducedMotion = true, terminal = true)
+                    .testTag("preview_afterimage").clearAndSetSemantics {}, reducedMotion = true, terminal = LocalAppearanceSettings.current.terminalChat)
+                MiraAvatar(state.data.stage, Emotion.CALM, true, "MIRA", Modifier.size(56.dp), reducedMotion = true, terminal = LocalAppearanceSettings.current.terminalChat)
             }
             TextButton(onClick = { fadingOut = false; playing = true }, enabled = !playing,
                 modifier = Modifier.testTag("preview_glitch")) {
@@ -64,8 +64,8 @@ private fun GlitchPreview(state: ChatState, t: MiraCopy, setMode: (ChatMode) -> 
             }
         }
         if (seen || glitch) {
-            Text(t("채팅 화면에 가끔 글리치가 나타나요. 앱 밖 연출은 따로 켤 수 있어요.",
-                "Occasional glitches appear in chat. Outside-app effects have a separate setting."),
+            Text(t("미라는 평소처럼 답해요. 가끔 커서나 말풍선이 어긋났다가 돌아와요. 앱 밖 연출은 따로 켤 수 있어요.",
+                "MIRA replies as usual. Sometimes the cursor or a message slips out of place, then settles. Effects outside the app have a separate setting."),
                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             TextButton(onClick = { setMode(if (glitch) ChatMode.NORMAL else ChatMode.GLITCH) },
                 enabled = state.loaded && !playing, modifier = Modifier.testTag("preview_toggle_glitch")) {
@@ -88,6 +88,17 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
     val normalized = AppearancePolicy.normalizeHex(hex)
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(t("대화 화면", "Chat layout"), style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false, true).forEachIndexed { index, terminal ->
+                    SegmentedButton(
+                        selected = appearance.terminalChat == terminal,
+                        onClick = { vm.setTerminalChat(terminal) },
+                        shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        modifier = Modifier.testTag(if (terminal) "layout_terminal" else "layout_chat"),
+                    ) { Text(if (terminal) t("터미널", "Terminal") else t("일반 채팅", "Classic chat")) }
+                }
+            }
             EditorThemeSelector(appearance, t, vm::setEditorTheme)
             GlitchPreview(state, t, vm::setChatMode)
             Text(t("글꼴·배경 조합", "Font and background presets"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)

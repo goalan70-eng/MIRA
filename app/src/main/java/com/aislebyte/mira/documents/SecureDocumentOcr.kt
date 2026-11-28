@@ -1,6 +1,7 @@
 package com.aislebyte.mira.documents
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
@@ -29,7 +30,7 @@ internal fun PdfRenderer.Page.ocrVia(receiver: IBinder): String? {
     val scale = (MAX_SCAN_EDGE.toFloat() / maxOf(width, height)).coerceAtMost(2f)
     val rasterWidth = (width * scale).roundToInt().coerceIn(1, MAX_SCAN_EDGE)
     val rasterHeight = (height * scale).roundToInt().coerceIn(1, MAX_SCAN_EDGE)
-    val raster = Bitmap.createBitmap(rasterWidth, rasterHeight, Bitmap.Config.ARGB_8888)
+    val raster = createBitmap(rasterWidth, rasterHeight, Bitmap.Config.ARGB_8888)
     try {
         raster.eraseColor(Color.WHITE)
         val transform = Matrix().apply { setScale(rasterWidth.toFloat() / width, rasterHeight.toFloat() / height) }
@@ -80,7 +81,7 @@ internal suspend fun recognizeDocumentRaster(memory: SharedMemory, width: Int, h
     ) return null
 
     val raster = try {
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        createBitmap(width, height, Bitmap.Config.ARGB_8888)
     } catch (_: Exception) {
         recognizing.set(false)
         return null

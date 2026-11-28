@@ -40,8 +40,8 @@ class AndroidHorrorNotices(private val context: Context, private val clock: () -
 
     fun sync(gate: NoticeGate) { if (policy.sync(gate)) cancelNative() }
     fun enter() { policy.enter(); cancelNative() }
-    fun leave(situation: NoticeSituation, base: AvatarImage? = null, horrorFace: AvatarImage? = null): Boolean {
-        val notice = policy.leave(situation, clock()) ?: return false
+    fun leave(situation: NoticeSituation, base: AvatarImage? = null, horrorFace: AvatarImage? = null, outlets: Set<com.aislebyte.core.SceneOutlet>? = null): Boolean {
+        val notice = policy.leave(situation, clock(), outlets) ?: return false
         return try {
             val alarmType = if (notice.notification) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME
             alarms.set(alarmType, notice.dueAt, alarmIntent(notice.id))

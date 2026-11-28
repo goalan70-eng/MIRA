@@ -52,7 +52,7 @@ internal fun DataConnectionsContent(state: ChatState, availability: Availability
             !state.usageAccess -> t("Android 사용정보 접근 필요", "Android usage access needed")
             else -> t("Android 사용정보 접근 확인됨", "Android usage access confirmed")
         }, "connection_usage_status") {
-            Text(t("동의한 사용시간 집계는 조건을 충족할 때 질투 연출에만 사용해요. 다른 앱의 대화 내용은 읽지 않아요. 실제 사용 전 접근 권한을 다시 확인해요.", "Approved usage totals are used only for eligible jealousy effects. Other apps' conversations are not read. Access is checked again before use."), style = MaterialTheme.typography.bodySmall)
+            Text(t("동의한 사용시간 집계는 조건을 충족할 때 글리치 연출에만 사용해요. 다른 앱의 대화 내용은 읽지 않아요. 실제 사용 전 접근 권한을 다시 확인해요.", "Approved usage totals are used only for eligible visual glitches. Other apps' conversations are not read. Access is checked again before use."), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = openUsage, modifier = Modifier.fillMaxWidth().testTag("data_manage_usage")) { Text(t("사용정보 설정", "Usage settings")) }
         }
         DataConnectionCard(t("음성 입력", "Voice input"), if (voiceEnabled) t("이번 실행에서 켜짐", "On for this session") else t("이번 실행에서 꺼짐", "Off for this session"), "connection_voice_status") {

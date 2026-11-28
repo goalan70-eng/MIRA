@@ -32,7 +32,7 @@ internal fun ArcadePlayer(design: ArcadeDesign, t: MiraCopy, newGame: () -> Unit
             PocketGenre.PLATFORM, PocketGenre.SURVIVOR -> ActionRound(design, t)
             PocketGenre.DUEL -> DuelRound(design, t)
             PocketGenre.LIGHTS -> LightsRound(design, t)
-            PocketGenre.ESCAPE -> error("Escape games use the investigation panel")
+            PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY -> error("Not an arcade genre")
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

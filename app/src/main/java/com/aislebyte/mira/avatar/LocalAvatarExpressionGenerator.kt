@@ -1,5 +1,6 @@
 package com.aislebyte.mira.avatar
 
+import androidx.core.graphics.get
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -53,11 +54,13 @@ internal fun warpLocalAvatarExpression(
     val leftEye = ExpressionArea(face.x - distance * .50f, face.y, distance * .19f, distance * .12f)
     val rightEye = leftEye.copy(x = face.x + distance * .50f)
     require(listOf(leftEye, rightEye, mouth).all {
-        Color.alpha(source.getPixel(it.x.roundToInt(), it.y.roundToInt())) == 255
+        Color.alpha(source[it.x.roundToInt(), it.y.roundToInt()]) == 255
     }) { "Face features need to be visible inside the portrait" }
 
     val areas = when (expression) {
-        AvatarExpression.SMILE -> listOf(mouth.copy(widthStretch = .09f, cornerLift = .27f))
+        // The edge falloff limits the peak lift to under a tenth of the inter-eye distance.
+        // Keep it visible after the chat header downsamples the photo, within the same mouth mask.
+        AvatarExpression.SMILE -> listOf(mouth.copy(widthStretch = .13f, cornerLift = .60f))
         AvatarExpression.HORROR_NEUTRAL -> listOf(
             leftEye.copy(shade = .52f),
             rightEye.copy(shade = .52f),

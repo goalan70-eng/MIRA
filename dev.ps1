@@ -24,13 +24,13 @@ try {
             $firebaseResult = $firebaseChecks | ConvertFrom-Json
             Write-Output ('Firebase setup helper: {0} tests, {1} failures' -f $firebaseResult.tests, $firebaseResult.failures)
         }
-        $gradleTasks = switch ($Task) {
+        $gradleTasks = @(switch ($Task) {
             'verify' { @(':core:test', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:assembleDebugAndroidTest', ':app:lintDebug') }
             'build' { @(':app:assembleDebug') }
             'test' { @(':core:test', ':app:testDebugUnitTest') }
             'lint' { @(':app:lintDebug') }
             'install' { @(':app:installDebug') }
-        }
+        })
         & .\gradlew.bat @gradleTasks --console=plain
         if ($LASTEXITCODE -ne 0) { throw "Gradle failed with exit code $LASTEXITCODE" }
     }

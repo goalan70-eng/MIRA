@@ -124,6 +124,7 @@ class HomeShortcutController(private val port:HomeShortcutPort,private val scope
                 event.proposal.intensity !in 1..gate.intensity || event.proposal.durationMs !in 1500..3000) return@guarded
             val plan=event.proposal.scene
             if(event.proposal.type==EventType.DIRECTED_SCENE && (plan==null || !SceneRules.valid(plan,event.proposal.durationMs,event.proposal.intensity))) return@guarded
+            if (plan?.outlets?.let { SceneOutlet.ICON !in it } == true) return@guarded
             val stamp=requestedAt
             val time=now()
             if(lastEffectAt?.let{time<it || time-it<60_000}==true || !port.pinned() || !port.hasAvatar()) return@guarded

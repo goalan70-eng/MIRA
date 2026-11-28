@@ -18,6 +18,67 @@ import org.junit.runner.RunWith
 /** One opt-in director session (one draft, then up to one review) with synthetic enum-only state. Never reads personal stores. */
 @RunWith(AndroidJUnit4::class)
 class FirebaseStoryDirectorConnectionTest {
+    @Test fun measureThreeSyntheticDirectorTrials() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("verifyDirectorDiversity") == "true")
+        check(BuildConfig.CLOUD_ENABLED && !BuildConfig.AVATAR_CLOUD_ENABLED)
+        val sprint = "fb-ailogic26vrt-3329"
+        check(args.getString("expectedProjectId") == sprint && FirebaseApp.getInstance().options.projectId == sprint)
+        val app = instrumentation.targetContext.applicationContext as MiraApplication
+        check(app.firebaseReady)
+        fun report(name: String, detail: String) = instrumentation.sendStatus(0, Bundle().apply { putString(name, detail) })
+        val options = DirectorPreferences(enabled = true, atmosphere = true, unicode = true, closeUp = true, reducedMotion = false)
+        val director = requireNotNull(SceneRules.context(options, 2, EventTrigger.CHAT))
+        val combinations = mutableSetOf<String>()
+        val capabilities = mutableSetOf<String>()
+        var firstPass = 0
+        var attemptedRepair = 0
+        var repaired = 0
+        var accepted = 0
+        for (sample in 1..3) {
+            val trial = DirectorDraftTrial()
+            val planner = FirebaseAbstractStoryPlanner({ app.firebaseReady }, BuildConfig.CLOUD_MODEL, trial)
+            val context = AbstractStoryContext(Stage.OBSESSION, Emotion.CALM, 2, 1, director)
+            var failure = "none"
+            val proposal = try { withTimeout(60_000) { planner.propose(context) } }
+            catch (e: TimeoutCancellationException) { failure = "timeout"; null }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { failure = e.javaClass.simpleName; null }
+            if (trial.first == StoryboardStatus.ACCEPTED) firstPass++
+            if (trial.correctionStarted) attemptedRepair++
+            if (trial.corrected == StoryboardStatus.ACCEPTED) repaired++
+            val scene = proposal?.scene
+            if (scene != null) {
+                check(SceneRules.valid(scene, proposal.durationMs, proposal.intensity, director))
+                accepted++
+                // Count ordered visual operations and their surfaces. Color, face and duration do not create a new combination.
+                val key = scene.steps.mapIndexed { index, step ->
+                    val parts = mutableListOf(step.effect.name)
+                    parts += step.moves.map { "MOVE-${it.surface}" }
+                    parts += step.layers.map { cue ->
+                        val op = if (cue.trace?.origin != null) "MORPH" else cue.op.name
+                        capabilities.add(op)
+                        "${op}-${cue.from}-${cue.to}-${cue.trace?.playback ?: ""}"
+                    }
+                    if (step.backdrop) parts.add("BACKDROP")
+                    scene.route?.leg(index)?.let { leg ->
+                        capabilities.add("ROUTE")
+                        if (leg.arrival != RouteArrival.NONE && !leg.last) capabilities.add("WAYPOINT")
+                        parts.add("ROUTE-${leg.from}-${leg.to}-${leg.bend}-${leg.arrival}")
+                    }
+                    scene.glyphPath?.anchorAt(index)?.let { parts.add("GLYPH-$it") }
+                    parts.joinToString("+")
+                }.joinToString(">")
+                combinations.add(key)
+                report("composition_$sample", key)
+            }
+            report("trial_$sample", "first=${trial.first ?: "NO_DRAFT"} correction=${trial.correctionStarted} corrected=${trial.corrected ?: "NONE"} accepted=${scene != null} error=$failure")
+        }
+        report("diversity_summary", "model=${BuildConfig.CLOUD_MODEL} samples=3 first=$firstPass repairs=$attemptedRepair corrected=$repaired accepted=$accepted combinations=${combinations.size} operations=$capabilities")
+        assertTrue("No accepted plan in three trials", accepted > 0)
+    }
+
     @Test fun explicitlyAuthorizedCloudPlanPassesLocalValidation() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val args = InstrumentationRegistry.getArguments()

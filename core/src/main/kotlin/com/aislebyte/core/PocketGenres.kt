@@ -1,6 +1,9 @@
 package com.aislebyte.core
 
 enum class PocketGenre(val ko: String, val en: String, internal val korean: Regex, internal val english: Regex) {
+    STORY("대화형 모험", "Dialogue adventure", Regex("""(?:대화형|선택형)\s*(?:모험|추리|스토리)"""),
+        Regex("""\b(?:dialogue adventure|branching (?:adventure|story)|interactive fiction|choose[- ]your[- ]own[- ]adventure)\b""", RegexOption.IGNORE_CASE)),
+    QUIZ("객관식 퀴즈", "Trivia quiz", Regex("""퀴즈"""), Regex("""\b(?:quiz(?:zes)?|trivia)\b""", RegexOption.IGNORE_CASE)),
     ESCAPE("방탈출", "Escape room", Regex("""방\s*탈출"""), Regex("""\bescape rooms?\b""", RegexOption.IGNORE_CASE)),
     PLATFORM("플랫포머", "Platformer", Regex("""플랫포머|플랫폼\s*점프|점프\s*러너"""), Regex("""\bplatformers?\b""", RegexOption.IGNORE_CASE)),
     SURVIVOR("뱀서라이크", "Survivor", Regex("""뱀서(?:라이크)?|뱀파이어\s*서바이버(?:즈)?"""),
@@ -22,7 +25,7 @@ fun requestedPocketControlMode(theme: String): PocketGenre? {
     val korean = genre.korean.findAll(theme).any { theme.substring(it.range.last + 1).trimStart().startsWith("모드") }
     val english = genre.english.findAll(theme).any { Regex("""^\s+mode\b""", RegexOption.IGNORE_CASE)
         .containsMatchIn(theme.substring(it.range.last + 1)) }
-    return genre.takeIf { korean || english }
+    return genre.takeIf { it == PocketGenre.QUIZ || it == PocketGenre.STORY || korean || english }
 }
 
 fun requestedPocketGenre(theme: String): PocketGenre? = PocketGenre.entries.singleOrNull {
@@ -39,7 +42,7 @@ fun arcadeDesignPrompt(genre: PocketGenre, theme: String, ko: Boolean): String {
         PocketGenre.SURVIVOR -> "Three-lane survival with automatic fire. Target names an enemy. Digits 1..3 are incoming enemy lanes."
         PocketGenre.DUEL -> "Turn-based duel. Target names your opponent. Digits mean 1 quick strike, 2 heavy strike, 3 rest."
         PocketGenre.LIGHTS -> "3x3 Lights Out puzzle. Name a themed switch and what it powers. Digits 1..9 select switches to scramble."
-        PocketGenre.ESCAPE -> error("Use escapeDesignPrompt")
+        PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY -> error("Not an arcade genre")
     }
     return """
         Design a tiny game in ${if (ko) "Korean" else "English"} using this theme: ${theme.take(240).replace(Regex("""\s+"""), " ")}
@@ -52,7 +55,7 @@ fun arcadeDesignPrompt(genre: PocketGenre, theme: String, ko: Boolean): String {
 }
 
 fun parseArcadeDesign(genre: PocketGenre, raw: String): ArcadeDesign? {
-    if (genre == PocketGenre.ESCAPE || raw.length > 300) return null
+    if (genre in setOf(PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY) || raw.length > 300) return null
     val lines = raw.trim().lines().map(String::trim)
     if (lines.size != 4 || lines[0] != genre.name || !plainField(lines[1], 48) || '|' in lines[1]) return null
     val names = lines[2].split('|').map(String::trim)

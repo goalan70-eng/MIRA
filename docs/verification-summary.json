@@ -1,35 +1,86 @@
 {
-  "date_kst": "2026-11-15",
+  "date_kst": "2026-11-29",
+  "local_verification_record": "submission_smoke_2026_11_29",
+  "instrumentation_record": "refactor_validation_2026_11_29",
   "core_junit": {
-    "tests": 121,
+    "tests": 229,
     "failures": 0,
     "errors": 0,
-    "skipped": 0,
-    "passed": 121
+    "skipped": 0
+  },
+  "app_debug_junit": {
+    "tests": 317,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
   },
   "android_instrumentation": {
-    "tests": 91,
+    "executed": true,
+    "scope": "selected chat, avatar, usage, notification and redaction tests",
+    "device": "MIRA_API36, API 36 x86_64 offline emulator",
+    "tests": 46,
+    "passed": 43,
     "failures": 0,
-    "errors": 0,
-    "skipped": 5,
-    "passed": 86,
-    "evidence_xml": [
-      "docs/bug-audit-full-before-test-adjustment.xml",
-      "docs/bug-audit-followup.xml"
+    "skipped": 3,
+    "local_log": "app/build/reports/refactor-regression/emulator-final.txt",
+    "skipped_tests": [
+      "com.aislebyte.mira.ChatPortraitStagesTest#actualHeaderTracksMessagesStagesAndEventRecovery",
+      "com.aislebyte.mira.AvatarFirstLaunchTest#competitionKeepsOnboardingChatAndSettingsInEnglishAfterRecreation",
+      "com.aislebyte.mira.briefing.FocusNotificationPlatformTest#actualShellNotificationHonorsSourceSelectionAndRevocation"
     ]
   },
-  "android_device": "MIRA_API36 x86_64 emulator (API36)",
   "lint_errors": 0,
-  "lint_warnings": 9,
-  "apk_bytes": 45930400,
-  "apk_sha256": "64709e2320453e005dd533805aa6fa7288af03efb27d64dc7e7c50b16daa419c",
-  "real_cloud_inference_verified": false,
+  "lint_warnings": 25,
+  "lint_hints": 0,
+  "apk_bytes": 292345123,
+  "apk_sha256": "0a86d5c3693ec43bfdfb123eac5854e47b4b80c0f6662f997468e37c5b3b0494",
+  "real_cloud_inference_verified": true,
+  "cloud_inference_evidence": "feature_verification_2026_11_28",
   "real_on_device_inference_verified": false,
   "physical_device_e2e_verified": false,
   "cloud_enabled_by_default": false,
-  "design_revision": "Opt-in automatic scene director: typed bounded plans, capabilities/history metadata, current-request validation and deterministic recovery; genuine Firebase adapter compiled, model calls unverified",
-  "design_verification_log": "docs/scene-director-large-font.log",
-  "final_build_log": "docs/bug-audit-verified.log",
+  "initial_verification_2026_11_15": {
+    "date_kst": "2026-11-15",
+    "core_junit": {
+      "tests": 121,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 121
+    },
+    "android_instrumentation": {
+      "tests": 91,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 5,
+      "passed": 86,
+      "evidence_xml": [
+        "docs/bug-audit-full-before-test-adjustment.xml",
+        "docs/bug-audit-followup.xml"
+      ]
+    },
+    "android_device": "MIRA_API36 x86_64 emulator (API36)",
+    "lint_errors": 0,
+    "lint_warnings": 9,
+    "apk_bytes": 45930400,
+    "apk_sha256": "64709e2320453e005dd533805aa6fa7288af03efb27d64dc7e7c50b16daa419c",
+    "real_cloud_inference_verified": false,
+    "real_on_device_inference_verified": false,
+    "physical_device_e2e_verified": false,
+    "cloud_enabled_by_default": false,
+    "design_revision": "Opt-in automatic scene director: typed bounded plans, capabilities/history metadata, current-request validation and deterministic recovery; genuine Firebase adapter compiled, model calls unverified",
+    "design_verification_log": "docs/scene-director-large-font.log",
+    "final_build_log": "docs/bug-audit-verified.log",
+    "total_unit_tests": 265,
+    "total_junit_executions": 296,
+    "app_debug_junit": {
+      "tests": 144,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 144
+    }
+  },
   "manual_ui_checks": {
     "settings_to_empty_memories_navigation": true,
     "small_screen_width_dp": 320,
@@ -51,7 +102,6 @@
     "errors": 0,
     "skipped": 0
   },
-  "total_unit_tests": 265,
   "appearance_screenshots": [
     "docs/screenshots/mira-appearance-controls.png",
     "docs/screenshots/mira-appearance-light.png",
@@ -94,7 +144,6 @@
     "errors": 0,
     "skipped": 0
   },
-  "total_junit_executions": 296,
   "release_lint": {
     "errors": 0,
     "warnings": 8
@@ -139,13 +188,6 @@
     "paid_model_calls_made": false,
     "optional_features_added": false,
     "pushed_or_deployed": false
-  },
-  "app_debug_junit": {
-    "tests": 144,
-    "failures": 0,
-    "errors": 0,
-    "skipped": 0,
-    "passed": 144
   },
   "app_release_junit": {
     "tests": 144,
@@ -492,7 +534,7 @@
     "recognition_audio_source": "fixed synthetic offline TTS PCM via audio pipe, segmented session",
     "latest_selected_results": "docs/korean-voice-results.json"
   },
-  "android_instrumentation_xml": "docs/chat-app-refresh-instrumentation.xml",
+  "chat_refresh_instrumentation_xml": "docs/chat-app-refresh-instrumentation.xml",
   "korean_voice": {
     "date_kst": "2026-11-14",
     "report": "docs/KOREAN_VOICE_VERIFICATION.md",
@@ -1278,7 +1320,7 @@
       "https://developers.google.com/ml-kit/genai"
     ]
   },
-  "android_instrumentation_scope_note": "Final full 85-case API36 run: 83 pass, App Check and speech-install opt-ins skipped. Four new director tests included; current tests/code. Fake cloud routing and explicit authored demo are not real Firebase inference.",
+  "chat_refresh_instrumentation_scope_note": "Final full 85-case API36 run: 83 pass, App Check and speech-install opt-ins skipped. Four new director tests included; current tests/code. Fake cloud routing and explicit authored demo are not real Firebase inference.",
   "branding": {
     "date_kst": "2026-11-15",
     "app_name": "MIRA",
@@ -1306,9 +1348,11 @@
     }
   },
   "app_check_runtime": {
-    "real_token_exchange_verified": false,
+    "real_token_exchange_verified": true,
+    "token_exchange_environment": "debug emulator",
+    "play_integrity_verified": false,
     "server_enforcement_verified": false,
-    "evidence_report": null
+    "evidence_report": "docs/CLOUD_GAME_DIRECTOR_VERIFICATION.md"
   },
   "contest_preparation": {
     "date_kst": "2026-11-15",
@@ -1356,7 +1400,7 @@
     "strict_readiness_exit_code": 2,
     "strict_readiness_log": "docs/contest-readiness-strict.json"
   },
-  "latest_preparation_report": "docs/CONTEST_PREPARATION_RESULTS.md",
+  "contest_preparation_report": "docs/CONTEST_PREPARATION_RESULTS.md",
   "stage3_horror": {
     "date_kst": "2026-11-15",
     "report": "docs/STAGE3_HORROR_EFFECTS.md",
@@ -1503,7 +1547,7 @@
       "https://developer.android.com/develop/background-work/services/alarms/schedule"
     ]
   },
-  "latest_implementation_report": "docs/AUTOMATIC_SCENE_DIRECTOR.md",
+  "automatic_scene_director_report": "docs/AUTOMATIC_SCENE_DIRECTOR.md",
   "horror_variety": {
     "date_kst": "2026-11-15",
     "report": "docs/HORROR_VARIETY.md",
@@ -2128,5 +2172,204 @@
     "paid_model_calls_made": false,
     "pushed_or_deployed": false,
     "build_log": "docs/bug-audit-verified.log"
+  },
+  "feature_verification_2026_11_28": {
+    "date_kst": "2026-11-28",
+    "feature_report": "docs/FEATURE_VERIFICATION_2026-11-28.md",
+    "verified_features": [
+      "photo_cleanup",
+      "photo_quiz",
+      "document_isolation_and_ocr",
+      "capture_search",
+      "share_relay_input_and_review",
+      "notification_briefing",
+      "cloud_game_director"
+    ],
+    "emulator_instrumentation_initial": {
+      "tests": 272,
+      "passed": 249,
+      "failures": 10,
+      "skipped": 13
+    },
+    "emulator_followups": "See the feature report for reruns, including the three corrected scenarios.",
+    "cloud_scene": {
+      "report": "docs/CLOUD_DIRECTOR_LIVE_CHECK.md",
+      "real_model_verified": true,
+      "local_decision_test_double": true
+    },
+    "cloud_game": {
+      "report": "docs/CLOUD_GAME_DIRECTOR_VERIFICATION.md",
+      "real_model_verified": true
+    },
+    "physical_nano_4": {
+      "report": "docs/LOCAL_MODEL_DEVICE_VERIFICATION.md",
+      "verified": false
+    }
+  },
+  "readiness_verification_2026_11_29": {
+    "date_kst": "2026-11-29",
+    "core_junit": {
+      "tests": 229,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "tests": 317,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "debug_apk": {
+      "built": true,
+      "bytes": 300178888,
+      "sha256": "3c906df1fb8281298a11c7527e2e83914964222c1e383927e977cb203bd26ab1"
+    },
+    "instrumentation_apk_built": true,
+    "instrumentation_executed": false,
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 35,
+      "hints": 1,
+      "warnings_before_changes": 42
+    },
+    "submission_checker": {
+      "tests": 31,
+      "failures": 0,
+      "strict_exit": 2
+    },
+    "firebase_setup_helper": {
+      "tests": 14,
+      "failures": 0
+    },
+    "physical_device_connected": false,
+    "real_model_calls_executed": false
+  },
+  "refactor_validation_2026_11_29": {
+    "date_kst": "2026-11-29",
+    "gradle_version": "8.14.4",
+    "dev_verify": {
+      "exit_code": 0,
+      "tasks_executed": 95,
+      "tasks_up_to_date": 0
+    },
+    "core_junit": {
+      "tests": 229,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app_debug_junit": {
+      "tests": 317,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android_instrumentation": {
+      "executed": true,
+      "scope": "selected chat, avatar, usage, notification and redaction tests",
+      "device": "MIRA_API36, API 36 x86_64 offline emulator",
+      "initial": {
+        "tests": 46,
+        "passed": 30,
+        "failures": 13,
+        "skipped": 3,
+        "observed_after_run": "Android System UI ANR held window focus",
+        "local_log": "app/build/reports/refactor-regression/emulator-instrumentation.txt"
+      },
+      "rerun_before_locale_fixture_fix": {
+        "tests": 46,
+        "passed": 42,
+        "failures": 1,
+        "skipped": 3,
+        "local_log": "app/build/reports/refactor-regression/emulator-rerun.txt",
+        "failure_reason": "Starter prompt fixture expected Korean while the app was set to English"
+      },
+      "final": {
+        "tests": 46,
+        "passed": 43,
+        "failures": 0,
+        "skipped": 3,
+        "local_log": "app/build/reports/refactor-regression/emulator-final.txt",
+        "skipped_tests": [
+          "com.aislebyte.mira.ChatPortraitStagesTest#actualHeaderTracksMessagesStagesAndEventRecovery",
+          "com.aislebyte.mira.AvatarFirstLaunchTest#competitionKeepsOnboardingChatAndSettingsInEnglishAfterRecreation",
+          "com.aislebyte.mira.briefing.FocusNotificationPlatformTest#actualShellNotificationHonorsSourceSelectionAndRevocation"
+        ]
+      }
+    },
+    "debug_apk": {
+      "bytes": 289004085,
+      "sha256": "e15783eab6f6caeb90bdea559e12d87f3c12772c54f60119d35d7b73cc1aefe6"
+    },
+    "abi_debug_apks": {
+      "arm64-v8a": {
+        "bytes": 110720867,
+        "sha256": "ba24680437eec7d7c3cb0db57b6d4b48add48a1f1b298c2563bb383dc0b97999"
+      },
+      "x86_64": {
+        "bytes": 144757849,
+        "sha256": "016a9458379e4e99be1385a599c154277deea1faeb4433a9c9ba4be8bdaf6863",
+        "emulator_smoke": {
+          "passed": 1,
+          "local_log": "app/build/reports/refactor-regression/x86_64-apk-smoke.txt"
+        }
+      }
+    },
+    "instrumentation_apk_built": true,
+    "lint_debug": {
+      "errors": 0,
+      "warnings": 25,
+      "hints": 0,
+      "warnings_before_changes": 35
+    },
+    "submission_checker": {
+      "tests": 31,
+      "failures": 0,
+      "strict_exit": 2
+    },
+    "firebase_setup_helper": {
+      "tests": 14,
+      "failures": 0
+    },
+    "real_model_calls_executed": false,
+    "physical_device_connected": false
+  },
+  "submission_smoke_2026_11_29": {
+    "date_kst": "2026-11-29",
+    "device": "MIRA_API36 offline emulator",
+    "focused_instrumentation": {
+      "default": {
+        "passed": 2,
+        "failures": 0,
+        "tests": [
+          "starterPromptFillsDraftWithoutSending",
+          "conditionalStrokeBecomesRecallableOnlyAfterItsDrawPass"
+        ],
+        "local_log": "app/build/reports/submission-smoke/default-final.txt"
+      },
+      "competition_english": {
+        "passed": 2,
+        "failures": 0,
+        "tests": [
+          "starterPromptFillsDraftWithoutSending",
+          "competitionKeepsOnboardingChatAndSettingsInEnglishAfterRecreation"
+        ],
+        "local_log": "app/build/reports/submission-smoke/competition-english.txt"
+      }
+    },
+    "default_dev_verify": {
+      "exit_code": 0,
+      "tasks_executed": 21,
+      "tasks_up_to_date": 74,
+      "core_and_app_unit_tests_up_to_date": true,
+      "lint_errors": 0,
+      "lint_warnings": 25
+    },
+    "debug_apk": {
+      "bytes": 292345123,
+      "sha256": "0a86d5c3693ec43bfdfb123eac5854e47b4b80c0f6662f997468e37c5b3b0494"
+    },
+    "real_model_calls_executed": false
   }
 }

@@ -21,6 +21,18 @@ class HorrorEffectsPolicyTest {
         assertFalse(HorrorEffectsPolicy.closeUp(o,Stage.OBSESSION,true,2,EffectPhase.DISTORT,true))
         assertFalse(HorrorEffectsPolicy.closeUp(o,Stage.OBSESSION,true,2,EffectPhase.RECOVER,false))
     }
+    @Test fun authoredExitCanOnlyNarrowLocallyConsentedOutputs() {
+        val gate = NoticeGate(loaded = true, stage = Stage.OBSESSION, horror = true, intensity = 2,
+            optedIn = true, permission = true, hasDialogue = true, overlayAllowed = true, directed = true)
+        fun leave(selected: Set<SceneOutlet>, allowed: NoticeGate = gate) =
+            HorrorNoticePolicy().apply { sync(allowed) }.leave(NoticeSituation.CHECK_IN, 1000, selected)
+        assertFalse(leave(setOf(SceneOutlet.NOTICE))!!.overlay)
+        assertFalse(leave(setOf(SceneOutlet.FACE))!!.notification)
+        assertNull(leave(setOf(SceneOutlet.FACE), gate.copy(overlayAllowed = false)))
+        assertNull(leave(setOf(SceneOutlet.NOTICE), gate.copy(directed = false)))
+        assertNull(leave(emptySet()))
+    }
+
     @Test fun contextsHaveDifferentBoundedDelaysAndAuthoredCopy() {
         for (situation in NoticeSituation.entries) {
             val n=policy().leave(situation,1000)!!

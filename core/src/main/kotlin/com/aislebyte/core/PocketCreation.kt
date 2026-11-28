@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 sealed interface PocketCreation {
+    class Scenes(val design: GameScenes) : PocketCreation
+    class Story(val design: DialogueAdventure) : PocketCreation
+    class Quiz(val design: PocketQuiz) : PocketCreation
     class Field(val design: InventedField) : PocketCreation
     class Rules(val design: InventedGame) : PocketCreation
     class Arcade(val design: ArcadeDesign) : PocketCreation
@@ -21,6 +24,8 @@ suspend fun createPocketGame(
         null -> if (motion != null) fieldDesignPrompt(theme, ko, motion) else
             "Choose ONE format for this request: FIELD for movement, RULES for decisions.\n" +
                 fieldDesignPrompt(theme, ko, null) + "\nAlternatively for a turn-based game:\n" + inventedGamePrompt(theme, ko)
+        PocketGenre.STORY -> adventurePrompt(theme, ko)
+        PocketGenre.QUIZ -> pocketQuizPrompt(theme, ko)
         PocketGenre.ESCAPE -> escapeDesignPrompt(theme, ko)
         else -> arcadeDesignPrompt(selected, theme, ko)
     }
@@ -38,6 +43,8 @@ suspend fun createPocketGame(
                     else -> null
                 }
             }
+            PocketGenre.STORY -> parseAdventure(raw)?.let(PocketCreation::Story)
+            PocketGenre.QUIZ -> parsePocketQuiz(raw)?.let(PocketCreation::Quiz)
             PocketGenre.ESCAPE -> parseEscapeGame(raw)?.let(PocketCreation::Escape)
             else -> parseArcadeDesign(selected, raw)?.let(PocketCreation::Arcade)
         }

@@ -135,13 +135,19 @@ class ChatSmokeTest {
 
     @Test fun starterPromptFillsDraftWithoutSending() {
         waitForChat()
+        val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
+        val expectedDraft = when (vm.state.value.data.language) {
+            Language.KO -> "오늘 하루를 정리하고 싶어"
+            Language.EN -> "I'd like to talk about my day"
+        }
         compose.onNodeWithTag("starter_check_in").performScrollTo().performClick()
-        compose.onNodeWithTag("chat_input").assertTextEquals("오늘 하루를 정리하고 싶어")
+        compose.onNodeWithTag("chat_input").assertTextEquals(expectedDraft)
         compose.onNodeWithTag("starter_check_in").assertDoesNotExist()
         compose.onNodeWithTag("send_button").assertIsEnabled()
         compose.onAllNodesWithTag("message_USER").assertCountEquals(0)
         compose.onAllNodesWithTag("message_MIRA").assertCountEquals(0)
     }
+
     @Test fun draftLimitFeedbackPreservesUnicodeAndNeverSendsAutomatically() {
         waitForChat()
         compose.onNodeWithTag("draft_counter").assertDoesNotExist()

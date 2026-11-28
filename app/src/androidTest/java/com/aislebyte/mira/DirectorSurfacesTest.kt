@@ -24,6 +24,57 @@ import org.junit.Test
 class DirectorSurfacesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun authoredStrokeIsDrawnReshapedErasedAndClearedOnItsOwnSurface() {
+        val context = SceneRules.context(DirectorPreferences(enabled = true, atmosphere = true,
+            closeUp = true, reducedMotion = false), 2, EventTrigger.CHAT)!!
+        val program = "PLAY:PAUSE:ORIGINAL:500;PLAY:TEXT_DISTORT:SMILE:500;PLAY:AVATAR_FREEZE:STARE:500"
+        val rect = "10X10X70X50"
+        val brush = "0X0X0X100X50X50:ICE"
+        val strokes = listOf("OPENING:TRACE:TITLE:TITLE:ALWAYS:0:100:1:$rect:$brush:0X2P5X2P10X2:WRITE",
+            "MIDDLE:MORPH:OPENING:REPLY:$rect:0X8P5X8P10X8",
+            "ENDING:TRACE:REPLY:REPLY:ALWAYS:0:100:1:$rect:$brush:0X8P5X8P10X8:ERASE")
+        val wire = """{"style":"ECHO","delivery":"DEADPAN","program":"$program","layers":"${strokes.joinToString(";")}"}"""
+        val plan = requireNotNull(CloudStoryboard.compile(wire, context).proposal?.scene)
+        val duration = SceneRules.playbackDuration(plan)
+        val timeline = requireNotNull(SceneTimeline.prepare(plan, duration, 2))
+        val elapsed = mutableLongStateOf(0)
+        compose.setContent {
+            val moment = timeline.at(elapsed.longValue)
+            val layers = plan.steps.find { it.effect == moment.effect }?.layers.orEmpty()
+            Column {
+                for (surface in listOf(LayerTarget.TITLE, LayerTarget.REPLY)) {
+                    Box(Modifier.size(120.dp, 80.dp).testTag(surface.name).background(Color.Black)
+                        .sceneLayers(surface, layers, moment.progress))
+                }
+            }
+        }
+        fun litRows(ms: Long, surface: LayerTarget): List<Int> {
+            compose.runOnIdle { elapsed.longValue = ms }
+            val image = compose.onNodeWithTag(surface.name).captureToImage().asAndroidBitmap()
+                .copy(Bitmap.Config.ARGB_8888, false)
+            return try {
+                buildList {
+                    for (y in 0 until image.height) for (x in 0 until image.width)
+                        if (android.graphics.Color.blue(image.getPixel(x, y)) > 8) add(y)
+                }
+            } finally { image.recycle() }
+        }
+        val early = litRows(125, LayerTarget.TITLE)
+        assertTrue(early.isNotEmpty())
+        assertTrue(litRows(375, LayerTarget.TITLE).size > 2 * early.size)
+        assertTrue(litRows(375, LayerTarget.REPLY).isEmpty())
+        val start = litRows(625, LayerTarget.REPLY)
+        val end = litRows(875, LayerTarget.REPLY)
+        assertTrue(start.isNotEmpty() && end.isNotEmpty())
+        assertTrue(end.average() > start.average() + 4)
+        assertTrue(litRows(875, LayerTarget.TITLE).isEmpty())
+        val erased = litRows(1375, LayerTarget.REPLY)
+        assertTrue(erased.isNotEmpty() && litRows(1125, LayerTarget.REPLY).size > 2 * erased.size)
+        for (surface in listOf(LayerTarget.TITLE, LayerTarget.REPLY)) {
+            assertTrue(litRows(duration, surface).isEmpty())
+        }
+    }
+
     @Test fun offlineGlitchesChangePixelsAndRecoverWithoutEditingTheDraft() {
         val data = StoredData(stage = Stage.OBSESSION, consent = Consent(horror = true), intensity = 1)
         val turn = mutableLongStateOf(1)
@@ -111,7 +162,7 @@ class DirectorSurfacesTest {
             val moment = SceneTimeline.at(reviewed.scene!!,reviewed.durationMs,time.longValue,reviewed.intensity)
             val frame = HorrorVisualPolicy.frame(state,moment.phase,sceneEffect=moment.effect,faceOnly=moment.faceOnly)
             Column {
-                ChatMessage(message,state,frame,MiraCopy(false),null,false,false,false,null,{},null,{})
+                ChatMessage(message,state,frame,MiraCopy(false),false,false,false,null,{},null,{})
                 androidx.compose.foundation.text.BasicTextField(input.value,{ input.value=it },Modifier.testTag("draft"))
             }
         }
@@ -148,7 +199,7 @@ class DirectorSurfacesTest {
             val avatar = AvatarPresentation(Emotion.CALM,AvatarState.IDLE,false,false,false)
             Column(Modifier.fillMaxWidth().background(Color.White)) {
                 ChatHeader(active,avatar,frame,Availability.UNAVAILABLE,t,Color.Black,{},"MIRA",{},{},{})
-                ChatMessage(message,active,frame,t,null,false,false,false,null,{},null,{})
+                ChatMessage(message,active,frame,t,false,false,false,null,{},null,{})
                 Box(Modifier.size(150.dp).background(Color.White).testTag("viewport")) {
                     HorrorAtmosphere(frame)
                 }

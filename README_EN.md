@@ -1,20 +1,23 @@
 # MIRA
 
+MIRA is a private AI companion with an optional interface-horror mode. The conversation stays ordinary. After a reply, a cursor can land in the wrong place or a fragment of text can linger in another message. The interface recovers and the conversation continues.
+
 For an English-only competition APK, build with `./gradlew :app:assembleDebug -PcompetitionEnglish=true`. This pins the app interface, new replies, and voice language to English even on a Korean phone or in an existing room. The regular build retains language selection. Android-owned screens follow the device language.
 
 
-First launch now offers an appearance questionnaire and three cloud portrait candidates with explicit selection. Every style, including realistic portraits, is selectable. Maybe later uses the default avatar. Actual cloud portrait generation remains unverified; see [implementation and verification](docs/FIRST_RUN_AVATAR_ONBOARDING.md).
+First launch now offers an appearance questionnaire and three cloud portrait candidates with explicit selection. Every style, including realistic portraits, is selectable. Maybe later uses the default avatar. A Sprint 3 emulator run generated three cloud portraits and verified that the selected portrait persisted after reopening the controller. [Verification record](docs/FEATURE_VERIFICATION_2026-11-28.md)
 
 Developer: 에일스바이트 (AisleByte). Current package: `com.aislebyte.mira`; workspace: `D:/Project/MIRA`. See [identity migration and fresh verification](docs/IDENTITY_MIGRATION.md). Historical raw evidence retains its original identifiers.
 
 **MIRA-Memory-Integrated Relationship Assistant** is an Android interactive psychological horror experience combining private on-device conversation with abstract cloud-directed storytelling.
 
-**Development status:** the implementation and local tests exist; genuine Firebase Gemini inference, App Check runtime validation, the public repository/license and public video are pending. Scripted dialogue is explicitly labeled. Android speech-engine tests do not prove Gemini Nano execution.
+**Development status:** emulator runs verified Firebase cloud scene and game generation and debug App Check token exchange. Physical-device Nano 4 inference, production App Check enforcement, the public repository/license and public video are pending. Scripted dialogue is explicitly labeled. Android speech-engine tests do not prove Gemini Nano execution.
 
 ## Core architecture
 
 - Firebase AI Logic ONLY_ON_DEVICE for private dialogue and consent-aware, source-grounded memories. No automatic cloud fallback for private chat.
 - A separate ONLY_IN_CLOUD story planner receives stage, emotion, intensity and sequence. With the session-only AI director explicitly enabled, the allowlist also includes trigger, permitted effects/styles and recent plan/interruption metadata. It receives no dialogue, memory, personal free text or store access.
+- Cloud game creation is independently enabled with `-PenableGameCloud=true`. Ask “Make a cloud dialogue adventure about a lighthouse” or select **Cloud Gemini** in **Create a mini game**, write a fictional brief in the empty cloud field and press **Send to Gemini and create**. Only that brief, the selected format and language enter the design request. The director can author quiz questions, branching and merging scenes, scores, drawings, maps and turn-based rules. The device validates and plays the design locally. Photo memory quizzes run on device. Before selecting photos, players can optionally ask Gemini to choose a question focus and two to four choices. This sends a fixed rule request. The director receives no photos, metadata, permissions, questions, answers or scores.
 - Local code validates proposals and controls stage, consent, bounds, cooldown, revisions, event uniqueness and recovery.
 - Temporary character/message/Unicode effects never alter canonical chat records. The player can recover, reduce motion and exit.
 - Choose Normal or Glitch directly under Settings → Chat mode. Both use the same conversational tone. The empty chat also links to the mode selector. With motion enabled, ambient glitches appear three to seven turns apart and never repeat the previous effect immediately. These brief effects work offline.
@@ -43,7 +46,7 @@ On Windows, use gradlew.bat or the configured D: development helpers:
 
 APK: app/build/outputs/apk/debug/app-debug.apk. Install on an explicitly selected Android API31+ device. API compatibility does not imply Nano 4 support. Follow the [English testing guide](docs/TESTING_EN.md) for targeted installation and Firebase/App Check setup.
 
-Without real Firebase configuration, On-device AI reports setup/availability rather than inventing a reply. Explicit Scripted demo is available for UI-only checks. Both cloud feature flags default off; actual model calls require separate authorization and the relevant in-app consent.
+Without real Firebase configuration, On-device AI reports setup/availability rather than inventing a reply. Explicit Scripted demo is available for UI-only checks. Cloud features default off; actual model calls require separate authorization and the relevant in-app consent.
 
 ## Reproduction and submission
 
@@ -53,7 +56,7 @@ Without real Firebase configuration, On-device AI reports setup/availability rat
 - [Evidence checklist](docs/CONTEST_EVIDENCE.md) and [dated verification records](docs/verification-summary.json)
 - [Korean roadmap](docs/DEVELOPMENT_ROADMAP.md) and [submission readiness](docs/SUBMISSION_READINESS.md)
 
-Optional Android STT/TTS and app-usage integrations remain development features. Auxiliary speech eligibility under the all-AI-through-Firebase rule needs organizer confirmation; the core demo excludes voice pending that decision. Omitting a demo segment is not an eligibility ruling.
+Android speech recognition and synthesis, Android face detection, ML Kit OCR and image labeling, and the bundled OpenCV face models run outside Firebase AI Logic. Their eligibility in the submitted build is pending organizer confirmation. Android app-usage statistics are a separate platform integration. [Submission readiness](docs/SUBMISSION_READINESS.md)
 
 The root open-source license and asset/third-party rights review are not finalized. Do not describe this draft workspace as already published or licensed for the contest. Never publish App Check secrets, service-account keys, private user data or raw token-bearing Logcat. See [licensing status](docs/LICENSING_STATUS.md).
 

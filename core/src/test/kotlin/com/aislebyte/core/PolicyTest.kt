@@ -31,14 +31,16 @@ class PolicyTest {
         assertFalse(StageMachine.allows(Stage.ASSISTANT, Stage.OBSESSION))
         assertTrue(StageMachine.allows(Stage.OBSESSION, Stage.ASSISTANT))
     }
-    @Test fun jealousyRemainsLocalAndStageSpecific() {
-        assertEquals(Emotion.CALM, StageMachine.emotion(Stage.ASSISTANT, "다른 AI와 대화했어"))
-        assertEquals(Emotion.WARM, StageMachine.emotion(Stage.COMPANION, "다른 AI와 대화했어"))
-        assertEquals(Emotion.JEALOUS, StageMachine.emotion(Stage.OBSESSION, "I talked to ChatGPT"))
+    @Test fun conversationKeepsItsOrdinaryToneInGlitchMode() {
+        assertEquals(Emotion.CALM, StageMachine.conversationEmotion(Stage.ASSISTANT))
+        assertEquals(Emotion.WARM, StageMachine.conversationEmotion(Stage.COMPANION))
+        assertEquals(Emotion.WARM, StageMachine.conversationEmotion(Stage.OBSESSION))
     }
     @Test fun cloudPayloadHasOnlyAbstractFields() {
         val context = AbstractStoryContext(Stage.OBSESSION, Emotion.JEALOUS, 2, 17)
-        assertEquals("{\"stage\":\"OBSESSION\",\"emotion\":\"JEALOUS\",\"intensity\":2}", context.toCloudWire())
+        assertEquals("{\"mode\":\"GLITCH\",\"intensity\":2}", context.toCloudWire())
+        assertEquals(context.toCloudWire(), context.copy(emotion = Emotion.WARM).toCloudWire())
+        assertEquals(event.proposal, StrictStoryParser.parse("""{"type":"DISPLAY_GLITCH","durationMs":2100,"intensity":1}"""))
         assertThrows(IllegalArgumentException::class.java) { context.copy(trigger = EventTrigger.APP_USAGE).toCloudWire() }
         assertEquals(setOf("stage", "emotion", "intensity", "sequence", "director", "trigger"),
             AbstractStoryContext::class.java.declaredFields.filter { !it.isSynthetic }.map { it.name }.toSet())

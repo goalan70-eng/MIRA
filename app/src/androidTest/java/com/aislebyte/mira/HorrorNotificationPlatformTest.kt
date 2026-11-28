@@ -44,7 +44,8 @@ class HorrorNotificationPlatformTest {
     @After fun clearNotices() { notices?.let { it.enter();awaitNotification(context.getSystemService(NotificationManager::class.java),false) } }
     @Test fun nativeNotificationPostsAuthoredCopyOnceAndForegroundClearsIt() {
         val subject=notices!!
-        assertTrue(subject.canPost());assertTrue(subject.leave(NoticeSituation.JEALOUS_ECHO))
+        subject.sync(gate.copy(directed = true))
+        assertTrue(subject.canPost());assertTrue(subject.leave(NoticeSituation.JEALOUS_ECHO, outlets = setOf(com.aislebyte.core.SceneOutlet.NOTICE)))
         val ticket=subject.pending!!;now=ticket.dueAt
         assertTrue(subject.deliver(ticket.id));assertFalse(subject.deliver(ticket.id))
         val manager=context.getSystemService(NotificationManager::class.java)

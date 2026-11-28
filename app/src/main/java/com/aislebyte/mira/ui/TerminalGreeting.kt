@@ -37,7 +37,8 @@ internal fun TerminalGreeting(draft: String, busy: Boolean, edit: (String) -> Un
         contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("MIRA ›", color = MiraPalette.Sage, fontFamily = FontFamily.Monospace,
+            val terminal = LocalAppearanceSettings.current.terminalChat
+            Text(if (terminal) "MIRA ›" else "MIRA", color = MiraPalette.Sage, fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.headlineMedium.fontFamily,
                 style = MaterialTheme.typography.headlineMedium)
             Text("안녕하세요 · Hello", color = MiraPalette.Text, style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(draft, { if (it.length <= 1000) { edit(it); awaitingChoice = false } },

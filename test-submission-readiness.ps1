@@ -102,6 +102,16 @@ try {
     Record-Case 'app_check_claims_require_booleans' { Assert-Status (Inspect-Fixture) 'app_check_runtime' 'UNVERIFIED' }
     Save-Fixture 'docs/verification-summary.json' @{ app_check_runtime=@{real_token_exchange_verified=$true;server_enforcement_verified=$true} }
     Record-Case 'canonical_app_check_evidence_requires_review' { Assert-Status (Inspect-Fixture) 'app_check_runtime' 'REVIEW' }
+    $auxiliaryRules = @{ organizer_confirmation_received=$true; covers_submitted_build=$false; evidence_reference=$sentinel }
+    Save-Fixture 'docs/verification-summary.json' @{ auxiliary_inference_rules=$auxiliaryRules }
+    Record-Case 'auxiliary_rules_partial_scope_is_unverified' { Assert-Status (Inspect-Fixture) 'speech_rules' 'UNVERIFIED' }
+    $auxiliaryRules.covers_submitted_build=$true
+    $auxiliaryRules.organizer_confirmation_received='true'
+    Save-Fixture 'docs/verification-summary.json' @{ auxiliary_inference_rules=$auxiliaryRules }
+    Record-Case 'auxiliary_rules_require_typed_confirmation' { Assert-Status (Inspect-Fixture) 'speech_rules' 'UNVERIFIED' }
+    $auxiliaryRules.organizer_confirmation_received=$true
+    Save-Fixture 'docs/verification-summary.json' @{ auxiliary_inference_rules=$auxiliaryRules }
+    Record-Case 'auxiliary_rules_evidence_requires_manual_review' { Assert-Status (Inspect-Fixture) 'speech_rules' 'REVIEW' }
     Save-Fixture 'docs/korean-voice-results.json' @{real_korean_stt_recognition_verified='true';real_korean_tts_synthesis_verified='true';android_instrumentation=@{tests=7;failures=0;errors=0;skipped=0}}
     Record-Case 'voice_evidence_flags_require_booleans' { Assert-Status (Inspect-Fixture) 'korean_voice_evidence' 'UNVERIFIED' }
     Record-Case 'hosted_build_url_is_recommended' {

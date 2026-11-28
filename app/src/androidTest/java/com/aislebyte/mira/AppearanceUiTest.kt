@@ -32,6 +32,46 @@ class AppearanceUiTest {
         compose.onNodeWithTag("open_appearance").performScrollTo().performClick()
     }
     private fun selected(tag: String) { compose.waitUntil(5000) { compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Selected] } }
+    @Test fun switchingChatLayoutPreservesDraftMessagesAndMode() {
+        val app = compose.activity.application as MiraApplication
+        runBlocking { app.appearanceStore.setTerminalChat(true) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("mode_button").fetchSemanticsNodes().any { SemanticsProperties.Disabled !in it.config } }
+        compose.onNodeWithTag("mode_button").performClick()
+        compose.onNodeWithTag("demo_switch").performClick()
+        compose.onNodeWithTag("chat_input").performTextInput("Layout test")
+        compose.onNodeWithTag("send_button").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("message_MIRA").fetchSemanticsNodes().isNotEmpty() }
+        val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
+        val before = vm.state.value.data
+        fun assertConversationPreserved() {
+            val current = vm.state.value.data
+            org.junit.Assert.assertTrue("The conversation changed", before.messages == current.messages)
+            org.junit.Assert.assertEquals(before.nextTurn, current.nextTurn)
+            org.junit.Assert.assertEquals(before.chatMode, current.chatMode)
+            org.junit.Assert.assertEquals(before.consent, current.consent)
+        }
+        val draft = "Keep my draft"
+        compose.onNodeWithTag("chat_input").performTextInput(draft)
+        openAppearance()
+        compose.onNodeWithTag("layout_chat").performClick()
+        selected("layout_chat")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("layout_chat").assertIsSelected()
+        org.junit.Assert.assertFalse(com.aislebyte.mira.appearance.AppearanceStore(compose.activity).state.value.terminalChat)
+        compose.onNodeWithTag("settings_close").performClick()
+        compose.onNodeWithText("MIRA ›").assertDoesNotExist()
+        compose.onNodeWithTag("chat_input").assertTextEquals(draft)
+        compose.onNodeWithText("Layout test").assertExists()
+        assertConversationPreserved()
+        openAppearance()
+        compose.onNodeWithTag("layout_terminal").performClick()
+        selected("layout_terminal")
+        compose.onNodeWithTag("settings_close").performClick()
+        compose.onAllNodesWithText("MIRA ›").onFirst().assertExists()
+        compose.onNodeWithTag("chat_input").assertTextEquals(draft)
+        assertConversationPreserved()
+    }
+
     @Test fun editorThemePreviewCanBeCancelledAndAppliedAcrossRecreation() {
         val store = (compose.activity.application as MiraApplication).appearanceStore
         runBlocking { store.reset(); store.setBackground("#17453D"); store.setFont(com.aislebyte.mira.appearance.FontChoice.MONO); store.setSize(115) }

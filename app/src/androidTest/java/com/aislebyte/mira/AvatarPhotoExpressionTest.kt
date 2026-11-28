@@ -282,6 +282,70 @@ class AvatarPhotoExpressionTest {
         assertDisplayedColor(Color.BLUE)
     }
 
+
+    @Test fun terminalScanMovesAcrossAStillPortraitInEachConversationState() {
+        val pattern = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(64 * 64) { Color.rgb(it % 64 * 4, it / 64 * 4, 80) }
+        pattern.setPixels(pixels, 0, 64, 0, 0, 64, 64)
+        val photo = try { FileAvatarAssetStore.fromBitmap(pattern) } finally { pattern.recycle() }
+        val smile = portrait(Color.GREEN)
+        val selected = mutableStateOf<AvatarImage?>(photo)
+        val emotion = mutableStateOf(Emotion.CALM)
+        val freeze = mutableStateOf(false)
+        val reduced = mutableStateOf(true)
+        val speech = mutableStateOf(0f)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MiraTheme {
+                CompositionLocalProvider(LocalAvatarImage provides selected.value, LocalSpeechOpening provides speech.value,
+                    LocalAvatarExpressions provides mapOf(AvatarExpression.SMILE to smile)) {
+                    MiraAvatar(Stage.COMPANION, emotion.value, freeze.value, "MIRA",
+                        Modifier.size(120.dp).testTag("live_face"), terminal = true, reducedMotion = reduced.value)
+                }
+            }
+        }
+        fun frame() = compose.onNodeWithTag("live_face").captureToImage().toPixelMap()
+        for (source in listOf(photo, null)) {
+            selected.value = source
+            reduced.value = true
+            emotion.value = Emotion.CALM
+            speech.value = 0f
+            compose.mainClock.advanceTimeBy(64)
+            val neutral = frame()
+            emotion.value = Emotion.WARM
+            compose.mainClock.advanceTimeBy(64)
+            val warm = frame()
+            emotion.value = Emotion.CALM
+            var still = neutral
+            fun changedRows(): List<Int> {
+                val current = frame()
+                return (0 until still.height).filter { y ->
+                    (0 until still.width).any { x -> current[x, y] != still[x, y] }
+                }
+            }
+            reduced.value = false
+            var lastRow = -1
+            for (phase in listOf(Emotion.CALM, Emotion.LISTENING, Emotion.THINKING, Emotion.WARM)) {
+                still = if (phase == Emotion.WARM) warm else neutral
+                emotion.value = phase
+                speech.value = 1f
+                compose.mainClock.advanceTimeBy(576)
+                val rows = changedRows()
+                assertTrue("Only a narrow scan band changes during $phase", rows.isNotEmpty() &&
+                    rows.last() - rows.first() < still.height / 32 + 3)
+                assertTrue("Scan continues down through $phase", rows.first() > lastRow)
+                lastRow = rows.last()
+            }
+            freeze.value = true
+            compose.mainClock.advanceTimeBy(64)
+            assertTrue(changedRows().isEmpty())
+            freeze.value = false
+            reduced.value = true
+            compose.mainClock.advanceTimeBy(960)
+            assertTrue(changedRows().isEmpty())
+        }
+    }
+
     @Test fun terminalPortraitKeepsColorAndRestoresTheSameGridAfterEyeDetail() {
         val stripes = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         val colors = IntArray(128 * 128) { if (it % 2 == 0) Color.BLUE else Color.GREEN }

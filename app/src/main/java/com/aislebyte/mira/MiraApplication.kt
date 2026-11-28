@@ -60,6 +60,13 @@ class MiraApplication : Application() {
         languagePreferences.edit().putString("language", language.name).apply()
     }
     val localEngine by lazy { FirebasePrivateDialogueEngine { firebaseReady } }
+    internal val photoQuizRuleDirector by lazy {
+        com.aislebyte.mira.ai.FirebasePhotoQuizRuleDirector(
+            { BuildConfig.GAME_CLOUD_ENABLED && firebaseReady && hasCloudConnection() }, BuildConfig.CLOUD_MODEL)
+    }
+    internal val cloudGameDesigner by lazy {
+        FirebaseGameDesigner({ BuildConfig.GAME_CLOUD_ENABLED && firebaseReady && hasCloudConnection() }, BuildConfig.CLOUD_MODEL)
+    }
     internal val captureLibrary by lazy { com.aislebyte.mira.ui.CaptureLibrary(this) }
     val appearanceStore by lazy { AppearanceStore(this) }
     val avatarOnboardingStore by lazy { PreferencesAvatarOnboardingStore(this) }
@@ -87,7 +94,9 @@ class MiraApplication : Application() {
         val available = { firebaseReady && BuildConfig.AVATAR_CLOUD_ENABLED }
         val images = FirebaseAvatarGenerator({ available() && hasCloudConnection() }, BuildConfig.AVATAR_CLOUD_MODEL)
         return AvatarController(images, avatarStore, available, onboarding = avatarOnboardingStore,
-            expressionGenerator = LocalAvatarExpressionGenerator(), expressionStore = avatarStore)
+            expressionGenerator = LocalAvatarExpressionGenerator(), expressionStore = avatarStore,
+            portraitDirector = if (BuildConfig.CLOUD_ENABLED && BuildConfig.AVATAR_CLOUD_ENABLED)
+                FirebaseHorrorPortraitDirector({ available() && hasCloudConnection() }, BuildConfig.CLOUD_MODEL, images) else null)
     }
     override fun onCreate() {
         super.onCreate()

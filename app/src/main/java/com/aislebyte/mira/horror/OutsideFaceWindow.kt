@@ -1,5 +1,6 @@
 package com.aislebyte.mira.horror
 
+import androidx.core.graphics.withClip
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Context
@@ -95,11 +96,10 @@ internal class OutsideFaceWindow(private val context: Context) {
         }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val save = canvas.save()
-            canvas.clipRect(0f, height * .38f, width.toFloat(), height * .49f)
-            canvas.translate(width * .12f, 0f)
-            super.onDraw(canvas)
-            canvas.restoreToCount(save)
+            canvas.withClip(0f, height * .38f, width.toFloat(), height * .49f) {
+                translate(width * .12f, 0f)
+                super.onDraw(this)
+            }
         }
     }
 }

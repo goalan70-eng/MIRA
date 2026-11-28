@@ -31,21 +31,35 @@ object StageMachine {
     }
 
     fun allows(from: Stage, to: Stage): Boolean = to.ordinal <= from.ordinal + 1
-    fun emotion(stage: Stage, text: String): Emotion = when {
-        stage == Stage.ASSISTANT -> Emotion.CALM
-        stage == Stage.COMPANION -> Emotion.WARM
-        mentionsPersonalUse(text) -> Emotion.JEALOUS
-        else -> Emotion.WARM
-    }
+    fun conversationEmotion(stage: Stage): Emotion = if (stage == Stage.ASSISTANT) Emotion.CALM else Emotion.WARM
 }
 /** Deliberately accepts only the small, flat story contract. No objects, escapes, extra or duplicate keys. */
 object StrictStoryParser {
+    private val motionField = Regex("""\s*"motion"\s*:\s*("[A-Z0-9:;\-]{1,200}")\s*""")
+    private val scoreField = Regex("""\s*"program"\s*:\s*("[A-Z0-9_:; ]{1,320}")\s*""")
+    private val layerField = Regex("""\s*"layers"\s*:\s*("[A-Z0-9:;-]{1,320}")\s*""")
     internal fun flatFields(json: String): Map<String, String>? {
-        if (json.length > 768) return null
+        if (json.length > 1408 || (json.length > 1088 && !json.contains("\"program\"")) ||
+            (json.length > 768 && !json.contains("\"layers\"") && !json.contains("\"program\""))) return null
         val body = json.trim().takeIf { it.startsWith('{') && it.endsWith('}') }?.drop(1)?.dropLast(1) ?: return null
         val parts = body.split(',')
         val fields = mutableMapOf<String, String>()
         for (part in parts) {
+            if (part.trimStart().startsWith("\"program\"")) {
+                val score = scoreField.matchEntire(part) ?: return null
+                if (fields.put("program", score.groupValues[1]) != null) return null
+                continue
+            }
+            if (part.trimStart().startsWith("\"layers\"")) {
+                val layer = layerField.matchEntire(part) ?: return null
+                if (fields.put("layers", layer.groupValues[1]) != null) return null
+                continue
+            }
+            if (part.trimStart().startsWith("\"motion\"")) {
+                val move = motionField.matchEntire(part) ?: return null
+                if (fields.put("motion", move.groupValues[1]) != null) return null
+                continue
+            }
             val pair = Regex("\\s*\"([A-Za-z][A-Za-z0-9]*)\"\\s*:\\s*(\"[A-Z_]+\"|0|[1-9][0-9]*)\\s*").matchEntire(part) ?: return null
             if (fields.put(pair.groupValues[1], pair.groupValues[2]) != null) return null
         }
@@ -56,7 +70,8 @@ object StrictStoryParser {
         val fields = flatFields(json) ?: return null
         if (fields.size !in setOf(3, SceneWire.keys.size, SceneWire.storyboardKeys.size) ||
             (fields.size == 3 && json.length > 256)) return null
-        val type = EventType.entries.find { "\"${it.name}\"" == fields["type"] } ?: return null
+        val type = if (fields["type"] == "\"DISPLAY_GLITCH\"") EventType.JEALOUS_GLITCH
+            else EventType.entries.find { "\"${it.name}\"" == fields["type"] } ?: return null
         val duration = fields["durationMs"]?.toLongOrNull() ?: return null
         val intensity = fields["intensity"]?.toIntOrNull() ?: return null
         if (type == EventType.JEALOUS_GLITCH) return if (fields.keys == setOf("type", "durationMs", "intensity")) StoryProposal(type,duration,intensity) else null
@@ -78,7 +93,7 @@ class HorrorEventValidator {
                 val context = SceneRules.context(state.directorPreferences, data.intensity, event.trigger, state.directorHistoryFor(event.trigger))
                 val scene = event.proposal.scene
                 context != null && context == event.director && scene != null &&
-                    (event.source != StorySource.CLOUD || scene.steps.map { it.effect } !in context.recentOrders) && SceneRules.valid(scene,event.proposal.durationMs,event.proposal.intensity,context)
+                    (event.source != StorySource.CLOUD || !context.repeats(scene)) && SceneRules.valid(scene,event.proposal.durationMs,event.proposal.intensity,context)
             } else event.proposal.scene == null && event.director == null && !state.directorPreferences.enabled) &&
             (lastAt == null || (now >= lastAt && now - lastAt >= 15_000))
     }

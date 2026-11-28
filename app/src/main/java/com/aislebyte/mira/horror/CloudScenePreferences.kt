@@ -1,5 +1,6 @@
 package com.aislebyte.mira.horror
 
+import androidx.core.content.edit
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
@@ -16,8 +17,13 @@ internal fun cloudSceneSpacing(context: Context): CloudSceneSpacing {
     }
     return CloudSceneSpacing(
         SystemClock::elapsedRealtime, prefs.getInt("minutes", CloudSceneSpacing.DEFAULT_MINUTES), elapsed,
-        saveMinutes = { prefs.edit().putInt("minutes", it).apply() },
-        saveStart = { prefs.edit().putLong("lastElapsed", it).putLong("lastWall", System.currentTimeMillis())
-            .putInt("boot", boot).apply() },
+        saveMinutes = { minutes -> prefs.edit { putInt("minutes", minutes) } },
+        saveStart = { startedAt ->
+            prefs.edit {
+                putLong("lastElapsed", startedAt)
+                putLong("lastWall", System.currentTimeMillis())
+                putInt("boot", boot)
+            }
+        },
     )
 }

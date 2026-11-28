@@ -1,5 +1,6 @@
 package com.aislebyte.mira.avatar
 
+import androidx.core.graphics.scale
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.AtomicFile
@@ -27,17 +28,19 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
     val revision:Long get()=committedRevision.get()
     override suspend fun load(): AvatarImage? = mutex.withLock { withContext(Dispatchers.IO) {
         if (!base.exists() && !backup.exists()) return@withContext null
-        val stored = readBounded(file, AvatarImage.MAX_BYTES + KeystoreCipher.OVERHEAD)
+        val stored = readBounded(file, AvatarImage.MAX_BYTES + KeystoreCipher.OVERHEAD + 1)
         val legacy = stored.startsWithPng()
         val bytes = if (legacy) stored else cipher.decrypt(stored, base.name)
-        AvatarImage(bytes).also {
+        // Only an authenticated marker inside the encrypted file establishes cloud provenance.
+        val generated = !legacy && bytes.firstOrNull() == CLOUD_PORTRAIT
+        AvatarImage(if (generated) bytes.copyOfRange(1, bytes.size) else bytes, generated).also {
             validate(it)
             if (legacy) writeProtected(file, bytes)
         }
     } }
     override suspend fun save(image: AvatarImage): Unit = mutex.withLock { withContext(Dispatchers.IO) {
         validate(image)
-        writeProtected(file, image.png)
+        writeProtected(file, if (image.cloudGenerated) byteArrayOf(CLOUD_PORTRAIT) + image.png else image.png)
         expressionsFile.delete()
         committedRevision.incrementAndGet()
     } }
@@ -140,6 +143,7 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
 
     companion object {
         // Version 1 packs may contain all five historical entries.
+        private const val CLOUD_PORTRAIT: Byte = 1
         private const val MAX_STORED_ENTRIES = 5
         private val retiredExpressions = setOf("LISTENING", "NEUTRAL", "THINKING")
         private val MAX_PACK_BYTES = MAX_STORED_ENTRIES * AvatarImage.MAX_BYTES + 1024
@@ -158,7 +162,11 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
         fun fromBitmap(bitmap: Bitmap): AvatarImage {
             require(bitmap.width > 0 && bitmap.height > 0)
             val longest = maxOf(bitmap.width, bitmap.height)
-            val scaled = if (longest > 768) Bitmap.createScaledBitmap(bitmap, (bitmap.width * 768L / longest).toInt().coerceAtLeast(1), (bitmap.height * 768L / longest).toInt().coerceAtLeast(1), true) else bitmap
+            val scaled = if (longest > 768) {
+                val width = (bitmap.width * 768L / longest).toInt().coerceAtLeast(1)
+                val height = (bitmap.height * 768L / longest).toInt().coerceAtLeast(1)
+                bitmap.scale(width, height, filter = true)
+            } else bitmap
             return try {
                 val output = ByteArrayOutputStream()
                 check(scaled.compress(Bitmap.CompressFormat.PNG, 100, output))

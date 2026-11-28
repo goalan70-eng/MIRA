@@ -1,16 +1,16 @@
 # MIRA — 대회 제출 준비
 
-**2026-11-15 확인. 현재는 준비 단계이며 참가 적격·제출 완료 판정이 아닙니다.** 공식 [안내](https://firebasehybridaihackathon.devpost.com/), [규정](https://firebasehybridaihackathon.devpost.com/rules), [FAQ](https://firebasehybridaihackathon.devpost.com/details/faqs)를 기준으로 합니다.
+**2026-11-29 기준 제출 준비 상태.** 공식 [안내](https://firebasehybridaihackathon.devpost.com/), [규정](https://firebasehybridaihackathon.devpost.com/rules), [FAQ](https://firebasehybridaihackathon.devpost.com/details/faqs)를 기준으로 합니다.
 
-별도 요청한 [3단계 공포 효과](STAGE3_HORROR_EFFECTS.md)는 로컬 연출과 선택적 Android 알림입니다. 알림은 고정 문구이며 Gemini 추론 증거가 아닙니다. 핵심 제출 우선순위인 실제 Firebase/App Check·S25+ Nano·클라우드 통합 증거는 여전히 필요합니다.
+마감 전 최우선 작업은 실기기 Nano 4와 클라우드 연동 장면을 촬영할 기기를 확보하는 것입니다. [실기기 검증 절차](LOCAL_MODEL_DEVICE_VERIFICATION.md)
 
 ## 필수 요건과 현재 상태
 
 | 필수 항목 | 준비된 내용 | 남은 근거 |
 |---|---|---|
-| Android에서 Firebase AI Logic으로 Nano 4 실행 | ONLY_ON_DEVICE 어댑터·순서/동의/출처 제어 | S25+ 실제 모델 버전·추론·영어 품질·취소 |
-| 온디바이스·클라우드 활용 | 개인 대화 로컬, 추상 서사 ONLY_IN_CLOUD | 실제 클라우드 제안과 전체 복구 장면 |
-| App Check | debug/release 제공자 분리·opt-in 토큰 검사 | 해당 설치의 토큰 교환과 AI Logic 서버 적용을 별도로 확인 |
+| Android에서 Firebase AI Logic으로 Nano 4 실행 | ONLY_ON_DEVICE 어댑터·순서/동의/출처 제어 | 실기기 모델 버전·추론·영어 품질·취소 |
+| 온디바이스·클라우드 활용 | 개인 대화 로컬, 추상 서사 ONLY_IN_CLOUD | 클라우드 장면·게임 실측 기록 확보. 실제 Nano와 결합한 흐름은 미검증 |
+| App Check | debug/release 제공자 분리·opt-in 토큰 검사 | 디버그 토큰 교환 기록 확보. 운영 Play Integrity·AI Logic 서버 적용 미검증 |
 | 공개 GitHub/GitLab·오픈소스 라이선스 | 로컬 소스·재현 안내 | 라이선스/권리자 결정·공개 승인·실제 접근 |
 | 영어 앱·제출 자료 | 언어 전환·MIRA 영문 초안 | 실제 답변·설명·시험 안내 최종 검토 |
 | 공개 YouTube·3분 이하·영어/자막 | 2분 50초 대본·샷 목록 | 실제 장면 촬영·권리 검토·업로드·URL |
@@ -18,7 +18,22 @@
 
 한 플랫폼으로 참가할 수 있습니다. Codex 사용은 허용됩니다. 멀티플랫폼·Google IDE·Firebase Agent Skills·다른 Firebase 제품은 권장 항목이며, 이들을 모두 구현하는 작업을 핵심 기능보다 앞세우지 않습니다. 호스팅 URL은 권장되지만 소스의 재현 안내와 작동 가능한 시험 접근 조건은 준비해야 합니다.
 
-FAQ가 기능별 ONLY_ON_DEVICE·ONLY_IN_CLOUD 구성을 허용하므로 개인 대화의 자동 cloud fallback은 추가하지 않습니다. 다만 앱 AI 추론 전체가 Firebase AI Logic을 거쳐야 한다는 조건이 있습니다. 기존 Android STT/TTS 보조 기능이 예외인지는 확인되지 않았습니다. 핵심 시연에서 제외하는 것만으로 참가 적격을 보장하지 않으며, 주최측 해석을 확인하고 필요하면 제출 구성을 조정해야 합니다.
+FAQ가 기능별 ONLY_ON_DEVICE·ONLY_IN_CLOUD 구성을 허용하므로 개인 대화의 자동 cloud fallback은 추가하지 않습니다. 다만 앱 AI 추론 전체가 Firebase AI Logic을 거쳐야 한다는 조건이 있습니다. Android STT/TTS·얼굴 탐지, ML Kit OCR·이미지 라벨링, OpenCV 얼굴 검출·인식 모델은 Firebase AI Logic을 거치지 않습니다. 11월 28일 확인한 공식 FAQ의 외부 SDK 허용 답변에는 이 모델 경로에 대한 예외가 명시돼 있지 않습니다. PDF 렌더링·해시·휴지통·공유 인텐트는 모델 호출 없이 수행합니다. 핵심 시연에서 제외하는 것만으로 참가 적격을 보장하지 않으며, 주최측 해석을 확인하고 필요하면 제출 구성을 조정해야 합니다.
+
+공식 규정은 제출에 App Check 디버그 토큰을 허용합니다. 심사 환경의 인증 접근과 서버 강제 적용을 확인합니다. Play Integrity는 운영 배포 검증 항목으로 별도 추적합니다. [공식 규정](https://firebasehybridaihackathon.devpost.com/rules)
+
+### 보조 추론과 제출 APK 범위
+
+| 경로 | 현재 호출 | 해당 경로를 제외할 때 남길 수 있는 동작 |
+| --- | --- | --- |
+| 음성 대화와 음성 진단 | Android SpeechRecognizer·TextToSpeech | 텍스트 대화와 모델 상태 조회 |
+| 사진·생성 초상화 | Android FaceDetector, OpenCV YuNet·SFace | 수동 사진 자르기, 기존 초상화 표시, 파일 해시 기반 중복 그룹 |
+| 추억 퀴즈 사진 분류 | ML Kit 이미지 라벨링 | 사용자가 직접 선택한 사진과 위치·날짜 메타데이터 |
+| 문서·캡처·설정 스크린샷 | ML Kit OCR | PDF 렌더링, 지원 형식의 텍스트 읽기, 수동 가림 및 공유 |
+
+주최측에 이 네 경로의 허용 범위를 한 번에 확인합니다. 허용하지 않는 경로가 있으면 제출 구성에서 해당 진입점과 호출 어댑터를 함께 제거하고, 제외 대상으로 정해진 모델 파일과 네이티브 의존성이 APK에 들어가지 않는지 확인합니다. 현재 영어·ABI 빌드 옵션은 이 경로를 제외하지 않습니다. 제외한 빌드에서도 텍스트 Nano 대화와 Firebase AI Logic 클라우드 계획·복구를 별도로 검증합니다.
+
+전체 제출 범위를 포괄하는 주최측 답변을 받으면 `verification-summary.json`에 `auxiliary_inference_rules` 객체의 `organizer_confirmation_received`와 `covers_submitted_build`를 boolean으로 기록하고, 공개 가능한 답변 식별자를 `evidence_reference`에 적습니다. 로컬 점검은 기록이 갖춰지면 수동 대조를 의미하는 `REVIEW`를 표시합니다.
 
 ## 문서와 데이터 입력
 
@@ -42,7 +57,7 @@ submission-manifest.json에는 실제 공개 저장소·영상 URL, 영상 길�
 ./dev.ps1 verify
 ```
 
-검사는 파일·기존 기록만 읽고 네트워크·모델·게시를 호출하지 않습니다. 설정 원문·키·토큰·입력 URL을 출력하지 않습니다. FORMAT_ONLY는 형식만, DRAFT는 초안, REVIEW는 수동 증거 검토 필요를 뜻합니다. required=false인 시험 빌드 URL·보조 음성 기록은 권장 항목으로 별도 집계합니다. 허용 여부 미확정인 speech_rules는 계속 조치 대상으로 남습니다.
+검사는 파일·기존 기록만 읽고 네트워크·모델·게시를 호출하지 않습니다. 설정 원문·키·토큰·입력 URL을 출력하지 않습니다. FORMAT_ONLY는 형식만, DRAFT는 초안, REVIEW는 수동 증거 검토 필요를 뜻합니다. required=false인 시험 빌드 URL·보조 음성 기록은 권장 항목으로 별도 집계합니다. `speech_rules`는 Android 음성·얼굴 탐지와 ML Kit·OpenCV를 포함한 보조 추론 경로의 미확정 상태를 표시합니다.
 
 실제 추론 플래그는 [검증 요약](verification-summary.json)에서 읽습니다. App Check는 app_check_runtime을 우선하고 이전 implementation_review.appcheck는 호환용으로만 사용합니다. 실제 토큰 교환과 서버 적용은 각각 boolean으로 기록하며 미확정 값은 false를 유지합니다. 성공 주장은 수동 검토 대상으로 표시하고 적격 확정으로 승격하지 않습니다.
 
@@ -57,10 +72,10 @@ submission-manifest.json에는 실제 공개 저장소·영상 URL, 영상 길�
 
 ## 다음 실제 작업
 
-1. 사용자가 프로젝트 MIRA와 Android 앱 com.aislebyte.mira를 등록하고 실제 설정 파일을 비공개 경로에 준비합니다.
-2. S25+ 연결 후 App Check 토큰 교환과 Nano 모델 버전·실제 응답을 구분해 확인합니다.
-3. 별도 승인한 추상 서사를 1회 실행해 검증·후속 반응·일시 연출·복구를 기록합니다.
+1. 심사에 사용될 Firebase 프로젝트와 Android 앱 등록을 확정하고, 해당 설정 파일을 비공개 경로에 준비합니다. 현재 파일은 형식과 앱 ID를 확인했습니다.
+2. S25+에서 SDK 모델 이름과 실제 `ON_DEVICE` 응답을 확인합니다. Nano 4가 확인되지 않으면 공식 FAQ에 명시된 기기로 재검사합니다.
+3. 최종 빌드에서 실제 Nano와 클라우드 장면이 결합된 흐름을 확인합니다. 운영 앱의 서명·Play 배포 설정과 Play Integrity 등록을 맞추고 AI Logic 서버 강제 적용을 별도로 확인합니다. 요청 검증이 필요하면 승인 후 인증 앱 요청의 허용과 미인증 요청의 거부를 기록합니다.
 4. 실제 근거로 영문 자료·공개 라이선스·기간 중 변경 내역을 완성합니다.
 5. 사용자가 승인한 자료만 게시하고, 영어·영상 길이·공개 접근을 직접 확인합니다.
 
-권장 주최측 질문(초안, 전송하지 않음): “Does the requirement that all AI inference use Firebase AI Logic also cover optional Android on-device SpeechRecognizer and TextToSpeech services? If so, should those integrations be removed from the submitted build or routed through Firebase AI Logic?”
+권장 주최측 질문(초안, 전송하지 않음): “Does the Firebase AI Logic requirement cover auxiliary Android on-device speech recognition and TTS, Android face detection, ML Kit OCR and image labeling, and bundled OpenCV face detection/recognition models? If so, is removing these inference paths from the submitted build sufficient?”

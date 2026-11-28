@@ -1,5 +1,6 @@
 package com.aislebyte.mira.briefing
 
+import androidx.core.content.edit
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -39,15 +40,17 @@ internal fun androidFocusBriefing(context: Context): FocusBriefing {
         ),
         access = access,
         persist = { enabled, packages ->
-            val editor = preferences.edit().putBoolean("enabled", enabled)
-            if (packages.isEmpty()) editor.remove(selectionKey)
-            else try {
-                editor.putString(selectionKey, cipher.encrypt(JSONArray(packages.toList()).toString(), selectionKey))
-            } catch (_: Exception) {
-                // Keep this session usable, but never restore a stale allowlist after a Keystore failure.
-                editor.remove(selectionKey).putBoolean("enabled", false)
+            preferences.edit {
+                putBoolean("enabled", enabled)
+                if (packages.isEmpty()) remove(selectionKey)
+                else try {
+                    putString(selectionKey, cipher.encrypt(JSONArray(packages.toList()).toString(), selectionKey))
+                } catch (_: Exception) {
+                    // Keep this session usable, but never restore a stale allowlist after a Keystore failure.
+                    remove(selectionKey)
+                    putBoolean("enabled", false)
+                }
             }
-            editor.apply()
         },
         elapsed = SystemClock::elapsedRealtime,
         scheduleExpiry = { delay, action ->

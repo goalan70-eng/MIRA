@@ -1,10 +1,12 @@
 package com.aislebyte.mira.ui
 
+import androidx.core.graphics.get
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -50,7 +52,7 @@ private fun maskColor(bitmap: Bitmap, pixels: Rect, cover: ScreenshotCover): Int
     val neighbors = ArrayList<Int>(64)
     fun sample(x: Int, y: Int) {
         if (x !in 0 until bitmap.width || y !in 0 until bitmap.height) return
-        val color = bitmap.getPixel(x, y)
+        val color = bitmap[x, y]
         if (Color.alpha(color) == 255) neighbors.add(color)
     }
 
@@ -87,7 +89,7 @@ internal fun createRedactedScreenshot(
     val pixelMasks = masks.map { mask ->
         requireNotNull(mask.toPixelRect(width, height)) { "Invalid mask bounds" }
     }
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val output = createBitmap(width, height, Bitmap.Config.ARGB_8888)
     try {
         val canvas = Canvas(output)
         // Draw into a new pixel buffer instead of editing or re-encoding the original file.

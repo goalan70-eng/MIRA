@@ -165,7 +165,7 @@ internal fun IllusionOverlay(cue: SceneEffect?, progress: Float, returning: Bool
         cue == SceneEffect.STATUS_ECHO -> if (progress < .55f) "MIRA  /  SIGNAL  ▰▱▱  1%" else "MIRA  /  LENS  ●"
         cue == SceneEffect.TYPING_STALL -> if (progress < .8f) t("누군가 입력 중…", "Someone is typing…") else t("응", "Yes")
         cue == SceneEffect.DRAFT_TAKEOVER && progress >= .82f -> t("나가지 마", "Stay here")
-        returning -> t("자리를 비운 사이 커서가 한 칸 움직였다.", "The cursor moved one space while you were away.")
+        returning || cue == SceneEffect.RETURN_ECHO -> t("자리를 비운 사이 커서가 한 칸 움직였다.", "The cursor moved one space while you were away.")
         else -> null
     }
     if (cue == SceneEffect.MICRO_SHADOW && progress >= 0f && progress * durationMs < 50f) {

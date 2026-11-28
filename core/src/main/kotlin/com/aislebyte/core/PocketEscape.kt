@@ -9,6 +9,9 @@ private val quotedText = Regex("""“[^”]*”|‘[^’]*’|"[^"]*"|(?<![\p{L}
 private val reportedRequest = Regex("""(?:만들어|제작해|시작해)\s*(?:줘요?|주세요)\s*(?:하(?:면|는|라고)|라고|라는|했(?:는데|을))""")
 private val koGenreShorthand = Regex("""레이싱|카드\s*배틀|덱\s*빌[딩더]|로그라이[크트]|타워\s*디펜스|슈팅""")
 private val enGenreShorthand = Regex("""\b(?:racing|card battle|deck[ -]?builder|rogue(?:like|lite)|tower defen[cs]e|shooter)(?=\s*(?:[.!?]|$)|\s+(?:game|with|where|about|set in)\b)""", RegexOption.IGNORE_CASE)
+// Photo-memory requests are handled by the private gallery quiz before general games.
+private val photoQuiz = Regex("""(?:사진(?:들)?|갤러리)(?:으로|로)?\s*(?:추억\s*)?퀴즈|\b(?:photo|picture|gallery)\s+(?:memory\s+)?quiz\b|\bquiz\b.*\bmy\b.*\b(?:photos|pictures|gallery)\b""", RegexOption.IGNORE_CASE)
+private val askForQuiz = Regex("""퀴즈(?:를)?\s*(?:내\s*줘요?|내\s*주세요|풀자|하자)[.!?~\s]*$|^(?:please\s+)?quiz me\b""", RegexOption.IGNORE_CASE)
 private val avoidGame = Regex("""(?:하지\s*마|지\s*마|말아|말고|싶지\s*않|만들어야|어떻게\s*(?:만들|제작)|\b(?:don't|do not|how (?:do|to)|did|does)\b)""", RegexOption.IGNORE_CASE)
 
 fun isPocketGameRequest(text: String): Boolean {
@@ -16,6 +19,8 @@ fun isPocketGameRequest(text: String): Boolean {
     if (value.length !in 2..240) return false
     val unquoted = quotedText.replace(value, " ")
     if (avoidGame.containsMatchIn(unquoted) || reportedRequest.containsMatchIn(unquoted)) return false
+    if (photoQuiz.containsMatchIn(unquoted)) return false
+    if (askForQuiz.containsMatchIn(unquoted)) return true
     val nouns = normalizeGenreNames(unquoted)
         .replace(koGenreShorthand, "게임")
         .replace(enGenreShorthand, "game")

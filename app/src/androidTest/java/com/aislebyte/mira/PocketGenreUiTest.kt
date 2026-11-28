@@ -85,7 +85,7 @@ class PocketGenreRealModelTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MiraApplication
         assertNull(app.getSystemService(ConnectivityManager::class.java).activeNetwork)
         assertEquals(Availability.AVAILABLE, app.localEngine.status())
-        for (genre in PocketGenre.entries.filter { it != PocketGenre.ESCAPE }) {
+        for (genre in PocketGenre.entries.filter { it !in setOf(PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY) }) {
             withTimeout(90_000) {
                 val prompt = arcadeDesignPrompt(genre, "달 기지에서 놀기", true)
                 val spec = parseArcadeDesign(genre, app.localEngine.gameText(prompt)) ?:

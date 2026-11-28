@@ -61,8 +61,8 @@ class OutsideFacePlatformTest {
                 usable.inset(metrics.windowInsets.getInsetsIgnoringVisibility(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()))
                 notices.sync(NoticeGate(loaded = true, stage = Stage.OBSESSION, horror = true,
-                    intensity = 2, hasDialogue = true, overlayAllowed = true))
-                assertTrue(notices.leave(NoticeSituation.CHECK_IN))
+                    intensity = 2, hasDialogue = true, overlayAllowed = true, directed = true))
+                assertTrue(notices.leave(NoticeSituation.CHECK_IN, outlets = setOf(com.aislebyte.core.SceneOutlet.FACE)))
                 val ticket = requireNotNull(notices.pending)
                 now = ticket.dueAt
                 assertTrue(notices.deliver(ticket.id))

@@ -33,6 +33,8 @@ class ChatSession(
     private val lock = Mutex()
     private val mutable = MutableStateFlow(ChatState(data = StoredData(language = initialLanguage)))
     val state = mutable.asStateFlow()
+    @Volatile private var drafting: Boolean? = null
+    fun updateSceneDrafting(value: Boolean?) { drafting = value }
     private val requestIds = mutableSetOf<String>()
     private var activeDialogue: ActiveDialogue? = null
     private data class ActiveDialogue(val id: String, val job: Job, val firstTurn: Long, val unanswered: Boolean = true)
@@ -48,6 +50,7 @@ class ChatSession(
     // One unused cloud design per session. It contains only validated stage directions.
     private data class HeldScene(val proposal: StoryProposal, val heldAt: Long)
     private var heldScene: HeldScene? = null
+    private var lastRecallReplyId: String? = null
     private fun readyHeld(time: Long) = heldScene?.takeIf { time - it.heldAt in 0L..300_000L }
     private var lastCloudAt: Long? = null
     private var lastUsageAt: Long? = null
@@ -98,7 +101,10 @@ class ChatSession(
             preparingScene?.proposal?.cancel()
             preparingScene = null
         }
-        mutable.value = next
+        val resetScenes = next.data.consent.horror != old.data.consent.horror ||
+            next.data.consent.cloudStory != old.data.consent.cloudStory || next.data.stage != old.data.stage ||
+            next.demo != old.demo || next.data.intensity == 0
+        mutable.value = if (resetScenes) next.copy(directorHistory = DirectorHistory(), usageDirectorHistory = DirectorHistory()) else next
     }
     private fun invalidated(s: ChatState, data: StoredData): ChatState = s.recordEndedScene(interrupted = true).copy(
         data = data.copy(revision = data.revision.copy(generation = data.revision.generation + 1)),
@@ -106,9 +112,10 @@ class ChatSession(
     )
 
     private fun ChatState.recordEndedScene(interrupted: Boolean): ChatState {
-        val envelope = effect?.envelope ?: return this
+        val active = effect ?: return this
+        val envelope = active.envelope
         val scene = envelope.proposal.scene ?: return this
-        val history = directorHistoryFor(envelope.trigger).after(scene, interrupted)
+        val history = directorHistoryFor(envelope.trigger).after(scene, interrupted, active.drawnStrokes())
         return if (envelope.trigger == EventTrigger.APP_USAGE) copy(usageDirectorHistory = history)
         else copy(directorHistory = history)
     }
@@ -189,11 +196,11 @@ class ChatSession(
                 (!s.demo && lastUsageAt?.let { time < it || time - it < 60_000 } == true)) return
             consumedUsageSignals += signal.id
             val requestId = "usage:${signal.id}"
-            try { commit(s.copy(busy = true, activeRequestId = requestId, emotion = Emotion.JEALOUS, interactionPhase = InteractionPhase.PLANNING, notice = Notice.READY)) }
+            try { commit(s.copy(busy = true, activeRequestId = requestId, emotion = Emotion.THINKING, interactionPhase = InteractionPhase.PLANNING, notice = Notice.READY)) }
             catch (c: CancellationException) { throw c }
             catch (_: Exception) { mutable.value = invalidated(s, s.data).copy(loaded = false, notice = Notice.FAILED); return }
             if (!s.demo) lastUsageAt = time
-            PendingStory(requestId, s.data.revision, storyContext(s, Emotion.JEALOUS, EventTrigger.APP_USAGE), s.demo)
+            PendingStory(requestId, s.data.revision, storyContext(s, Emotion.CALM, EventTrigger.APP_USAGE), s.demo)
         }
         try { runIntegratedStory(story) }
         catch (c: CancellationException) { withContext(NonCancellable) { finishCancelled(story.requestId) }; throw c }
@@ -387,10 +394,11 @@ class ChatSession(
 
     // Called under the session lock; reserving a fresh cloud request starts its cooldown.
     private fun reserveChatStory(s: ChatState, id: String, ticket: DialogueWork): PendingStory? {
-        if (ticket.retry != null || s.data.stage != Stage.OBSESSION || !s.data.consent.horror ||
+        if (ticket.context.memories.isNotEmpty() || ticket.retry != null || s.data.stage != Stage.OBSESSION || !s.data.consent.horror ||
             s.data.intensity == 0 || HorrorOptOut.requested(ticket.requestText) || !canPlan(s)) return null
-        val emotion = StageMachine.emotion(s.data.stage, ticket.requestText)
-        if (emotion != Emotion.JEALOUS) return null
+        // The automatic director stages ordinary turns. Keep the older optional AI-usage cue independent.
+        if (!s.directorPreferences.enabled && !StageMachine.mentionsPersonalUse(ticket.requestText)) return null
+        val emotion = StageMachine.conversationEmotion(s.data.stage)
         val time = now()
         if (lastEventAt?.let { time - it < 15_000 } == true) return null
         if (!s.demo && (!cloudSpacing.canStart() || !cloudBuildEnabled || planner == null || !s.data.consent.cloudStory ||
@@ -411,7 +419,7 @@ class ChatSession(
                             commit(s.copy(busy = false, activeRequestId = null, emotion = Emotion.CALM, notice = Notice.FAILED, interactionPhase = InteractionPhase.IDLE)); return@withLock null
                         }
                         val message = result.toMessage(ticket.turn, ticket.context)
-                        val emotion = StageMachine.emotion(s.data.stage, ticket.requestText)
+                        val emotion = StageMachine.conversationEmotion(s.data.stage)
                         val story = if (prepared == null) reserveChatStory(s, requestId, ticket)
                             else prepared.story.takeIf { preparingScene === prepared && current(it) }
                         val eligible = story != null
@@ -430,6 +438,7 @@ class ChatSession(
                             bond = if (previousReplyId == null) (s.bond + 1).coerceAtMost(100) else s.bond,
                             interactionPhase = if (eligible) InteractionPhase.PLANNING else InteractionPhase.IDLE)
                         commit(next)
+                        lastRecallReplyId = message.id.takeIf { ticket.context.memories.isNotEmpty() }
                         return@withLock story
                     }
                     is DialogueResult.Unavailable -> commit(s.copy(busy = false, activeRequestId = null, emotion = Emotion.CALM, interactionPhase = InteractionPhase.IDLE, notice = when (result.reason) {
@@ -500,7 +509,7 @@ class ChatSession(
             return
         }
         lock.withLock {
-            if (current(story)) acceptEventLocked(event, Emotion.JEALOUS)
+            if (current(story)) acceptEventLocked(event)
         }
         finishStoryWithoutEffect(story)
     }
@@ -536,18 +545,23 @@ class ChatSession(
             if (story.demo) { acceptEventLocked(effect); return }
             val user = state.data.messages.lastOrNull { it.turn == reply.turn && it.role == Role.USER } ?: return
             mutable.value = state.copy(interactionPhase = InteractionPhase.REACTING)
-            effect to PrivateSceneContext(plan, user.text, reply.text, story.held != null)
+            effect to PrivateSceneContext(plan, user.text, reply.text, story.held != null, drafting)
         }
         val decision = try {
-            withTimeoutOrNull(8_000) { engine.chooseScene(context) } ?: SceneUse.SKIP
+            withTimeoutOrNull(8_000) { engine.chooseScene(context) }
         } catch (c: CancellationException) { throw c }
-        catch (_: Exception) { SceneUse.SKIP }
+        catch (_: Exception) { null }
         lock.withLock {
             if (!current(story)) return
-            when (decision) {
-                SceneUse.PLAY -> acceptEventLocked(prepared)
+            when (decision?.use) {
+                SceneUse.PLAY -> {
+                    val proposal = decision.stage(event.proposal, event.director ?: return) ?: return
+                    val performance = if (proposal === event.proposal) prepared else
+                        prepared.copy(envelope = event.copy(proposal = proposal))
+                    acceptEventLocked(performance)
+                }
                 SceneUse.HOLD -> if (story.held == null) heldScene = HeldScene(event.proposal, now())
-                SceneUse.SKIP -> Unit
+                SceneUse.SKIP, null -> Unit
             }
         }
     }
@@ -555,12 +569,12 @@ class ChatSession(
     private fun PendingStory.envelope(proposal: StoryProposal) = EventEnvelope(
         UUID.randomUUID().toString(), proposal, revision, context.sequence, source, context.trigger, context.director)
 
-    private suspend fun acceptEventLocked(envelope: EventEnvelope, emotion: Emotion = Emotion.CALM): Boolean {
+    private suspend fun acceptEventLocked(envelope: EventEnvelope): Boolean {
         val target = mutable.value.data.messages.lastOrNull { it.role == Role.MIRA }
-        return acceptEventLocked(ActiveEffect(envelope, target?.id), emotion)
+        return acceptEventLocked(ActiveEffect(envelope, target?.id))
     }
 
-    private suspend fun acceptEventLocked(prepared: ActiveEffect, emotion: Emotion = Emotion.CALM): Boolean {
+    private suspend fun acceptEventLocked(prepared: ActiveEffect): Boolean {
         val s = mutable.value
         val envelope = prepared.envelope
         if (prepared.targetMessageId == null && envelope.trigger != EventTrigger.APP_USAGE) return false
@@ -568,7 +582,7 @@ class ChatSession(
         // Persist the consumed sequence before displaying; active effects are never persisted/replayed.
         try {
             val next = s.copy(data = s.data.copy(nextEventSequence = s.data.nextEventSequence + 1), effect = prepared,
-                busy = false, activeRequestId = null, interactionPhase = InteractionPhase.IDLE, emotion = emotion)
+                busy = false, activeRequestId = null, interactionPhase = InteractionPhase.IDLE, emotion = Emotion.CALM)
             if (envelope.trigger == EventTrigger.APP_USAGE) {
                 if (!usageGranted()) return false
                 persist(next.data)
@@ -606,6 +620,8 @@ class ChatSession(
             val s = mutable.value
             val time = now()
             if (!s.loaded || s.demo || !cloudBuildEnabled || planner == null || !s.data.consent.cloudStory) { mutable.value = s.copy(notice = Notice.CLOUD_DISABLED); return }
+            val lastReply = s.data.messages.lastOrNull { it.role == Role.MIRA } ?: return
+            if (lastReply.memorySourceIds.isNotEmpty() || lastReply.id == lastRecallReplyId) return
             if (HorrorOptOut.requested(s.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())) return
             if (!cloudSpacing.canStart() || s.busy || !s.data.consent.horror || s.data.stage != Stage.OBSESSION || s.data.intensity == 0 || !canPlan(s) || s.effect != null ||
                 s.data.messages.none { it.role == Role.MIRA } ||

@@ -1,5 +1,40 @@
 # Galaxy S25+ 로컬 모델 실기기 검증
 
+## 2026-11-29 실기기 재검증 준비
+
+ADB에 연결된 기기가 없어 실기기 검사를 재실행하지 못했다. 공식 FAQ는 Pixel 10/11, Galaxy S26+, Z Fold8, Z Flip8을 지원 예로 든다. S25+에서 Nano 4 모델을 확인할 수 없으면 FAQ에 명시된 기기로 재검사한다. [공식 FAQ](https://firebasehybridaihackathon.devpost.com/details/faqs)
+
+Firebase 설정을 준비하고 `DEVICE_SERIAL`을 연결한 기기의 일련번호로 바꾼다. 기기 AI 진단에서 검사 대상 모델을 직접 다운로드하고 상태를 확인한다. PREVIEW_FAST는 `verifyLocalStable=false`로 선택한다.
+
+```powershell
+./gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest -PenableCloud=false -PenableAvatarCloud=false
+adb devices -l
+adb -s DEVICE_SERIAL install -r ./app/build/outputs/apk/debug/app-debug.apk
+adb -s DEVICE_SERIAL install -r ./app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s DEVICE_SERIAL shell am instrument -w -e class com.aislebyte.mira.LocalModelConnectionTest -e verifyLocalInference true -e verifyLocalStable true com.aislebyte.mira.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+SDK 모델 이름, `ON_DEVICE` 출처, 응답 유무, 지연 시간과 전체 검사 종료 상태를 확인한다. 모델 이름에서 Nano 4를 특정할 수 없으면 대회 모델 요건은 미확정으로 둔다. 영어 대화와 취소는 합성 입력으로 별도 검증한다.
+
+## 2026-11-28 PC 로컬 모델 실측
+
+RTX 3060 Ti에 설치된 Gemma 4 E2B (Ollama `gemma4:e2b`, Q4_K_M, 모델 ID `b37049369adf`)로 한국어 답변을 생성했다. MIRA의 JVM 대화 세션, 프롬프트 구성, 기억 조회 및 출처 연결 코드를 사용했다. 추론 부분만 PC의 루프백 서버에 연결했고 가상 예문과 메모리 저장소를 사용했다. Android 앱과 Firebase에는 연결하지 않았다.
+
+- 서로 다른 임의 별칭으로 기본 시나리오를 2회 실행했다. 두 번 모두 한국어로 구슬 수를 맞혔고, 최근 대화에서 별칭이 사라진 뒤에도 허용한 기억으로 별칭을 정확히 회상했다. 답변에 연결된 원문 ID도 일치했다.
+- 동일한 과거 대화 상태에서 회상 동의를 철회하고 같은 질문을 다시 보냈다. 두 번 모두 모델 입력과 출력에 별칭이 없었으며 인용된 기억 출처도 없었다.
+- 추가 검사에서 기억이 없으면 ‘모름’ 한 단어로 답하도록 요청했다. 별칭 비노출과 출처 검사는 통과했지만 지정한 답변 형식은 첫 시도에 실패했다. 이 결과만으로 자유 응답의 자연스러움이나 사실성을 보증할 수 없다.
+- 최초 한국어 대화 요청은 PC 측 28초 제한을 초과했다. 예열 후 기본 시나리오에서 생성한 답변 8개의 서버 처리 시간은 0.26~15.13초였다.
+
+Galaxy에서의 Gemini Nano 추론 및 Android 저장소 연동은 이 실측의 범위 밖이다.
+
+## 2026-11-28 첫 대화와 한국어 기억 회상
+
+Android 에뮬레이터에서 기기 AI를 사용할 수 없는 상태로 한국어 인사를 보냈다. 외형 선택을 건너뛰고 채팅 화면에서 예시 답변을 선택하자 원래 인사가 한 번만 남았고 같은 대화 턴에 SCRIPTED_DEMO 답변 한 개가 표시됐다.
+
+KoreanMemoryJourneyTest의 모의 엔진 검사에서는 임의의 별칭을 기억으로 저장한 후 최근 대화에서 원문과 첫 답변이 밀려난 상태를 만들었다. 새 세션이 별칭과 원문 출처를 회상했고, 동일한 시점에서 회상 동의를 철회하자 답변에 별칭과 출처가 포함되지 않았다. 예문은 테스트 전용 메모리 저장소에서만 처리했다.
+
+실제 모델로 같은 시나리오를 실행하는 검사는 KoreanMemoryJourneyTest#realKoreanConversationRecallsAnAuthorizedSource다. 클라우드 기능을 끈 빌드에서 verifyLocalInference=true로 선택한다. 지원 기기에서 실제 엔진이 세 답변을 생성하고 출처와 동의 검사를 통과해야 korean_source_recall_verified=true를 기록한다. 이번에는 실기기 없이 진행해 한국어 답변의 자연스러움과 실제 Nano 회상 결과는 미측정이다.
+
 ## 2026-11-25 현재 빌드
 
 기본 모델은 PREVIEW_FAST다. 설정 → 기기 AI·음성 진단에서 STABLE을 직접 선택할 수 있으며 선택은 앱 프로세스에서만 유지된다. 두 경로 모두 ONLY_ON_DEVICE를 사용하고 SDK가 ON_DEVICE로 확인한 출력만 처리한다.

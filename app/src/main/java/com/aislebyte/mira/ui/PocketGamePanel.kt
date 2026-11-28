@@ -21,12 +21,25 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun PocketGamePanel(
-    initialTheme: String, t: MiraCopy, generate: suspend (String) -> String, onClose: () -> Unit,
+    initialTheme: String, t: MiraCopy, generate: suspend (String) -> String,
+    cloudCreate: (suspend (String, Boolean, PocketGenre?) -> PocketCreation?)? = null,
+    onClose: () -> Unit,
 ) {
-    var theme by remember { mutableStateOf(initialTheme) }
+    var localBrief by remember { mutableStateOf(initialTheme) }
+    var cloudBrief by remember { mutableStateOf("") }
+    val asksForCloud = remember(initialTheme) {
+        initialTheme.contains("클라우드") || Regex("""\bcloud\b""", RegexOption.IGNORE_CASE).containsMatchIn(initialTheme)
+    }
+    var useCloud by remember { mutableStateOf(asksForCloud && cloudCreate != null) }
+    val theme = if (useCloud) cloudBrief else localBrief
+    var scenes by remember { mutableStateOf<GameScenes?>(null) }
+    var gameArt by remember { mutableStateOf<LayerTrace?>(null) }
+    var story by remember { mutableStateOf<DialogueAdventure?>(null) }
+    var quiz by remember { mutableStateOf<PocketQuiz?>(null) }
     var round by remember { mutableStateOf<EscapeRound?>(null) }
     var arcade by remember { mutableStateOf<ArcadeDesign?>(null) }
     var chosen by remember { mutableStateOf(requestedPocketControlMode(initialTheme)) }
+    var pickedGenre by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf<InventedField?>(null) }
     var authored by remember { mutableStateOf<InventedGame?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -36,7 +49,7 @@ internal fun PocketGamePanel(
     var guide by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    fun runModel(work: suspend () -> Unit) {
+    fun runModel(cloudRequest: Boolean = false, work: suspend () -> Unit) {
         if (busy) return
         busy = true
         notice = ""
@@ -51,25 +64,39 @@ internal fun PocketGamePanel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                notice = t("기기 모델의 응답을 받지 못했어요. 다시 시도해 주세요.", "Couldn't get an on-device response. Please try again.")
+                notice = if (cloudRequest) t("클라우드에서 게임을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+                    "Couldn’t get a cloud game. Check your connection and try again.")
+                else t("기기 모델의 응답을 받지 못했어요. 다시 시도해 주세요.", "Couldn't get an on-device response. Please try again.")
             } finally { busy = false }
         }
     }
 
     fun createGame() {
         if (theme.isBlank()) return
-        runModel {
-            when (val created = createPocketGame(theme, t.ko, chosen, generate)) {
-                is PocketCreation.Field -> field = created.design
-                is PocketCreation.Rules -> authored = created.design
-                is PocketCreation.Arcade -> arcade = created.design
-                is PocketCreation.Escape -> round = EscapeRound(created.design)
-                null -> notice = t("이길 수 있는 규칙을 만들지 못했어요. 다시 생성해 주세요.",
+        runModel(cloudRequest = useCloud) {
+            val created = if (useCloud) requireNotNull(cloudCreate)(theme.trim(), t.ko, chosen)
+                else createPocketGame(theme.trim(), t.ko, chosen, generate)
+            gameArt = (created as? DirectedGame)?.art
+            when (val game = (created as? DirectedGame)?.content ?: created) {
+                is DirectedGame -> error("Nested director plans are unsupported")
+                is PocketCreation.Scenes -> scenes = game.design
+                is PocketCreation.Story -> story = game.design
+                is PocketCreation.Quiz -> quiz = game.design
+                is PocketCreation.Field -> field = game.design
+                is PocketCreation.Rules -> authored = game.design
+                is PocketCreation.Arcade -> arcade = game.design
+                is PocketCreation.Escape -> round = EscapeRound(game.design)
+                null -> notice = t("플레이할 수 있는 게임을 만들지 못했어요. 다시 생성해 주세요.",
                     "Couldn't create a playable design. Please generate again.")
             }
         }
     }
-    LaunchedEffect(Unit) { if (initialTheme.isNotBlank()) createGame() }
+    LaunchedEffect(Unit) {
+        if (initialTheme.isNotBlank() && !asksForCloud) createGame()
+        if (asksForCloud && cloudCreate == null)
+            notice = t("이 빌드에서는 클라우드 게임 생성이 꺼져 있어요. 기기에서 만들 수 있어요.",
+                "Cloud game generation is disabled in this build. You can create a game on device.")
+    }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(
         usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn,
@@ -86,13 +113,25 @@ internal fun PocketGamePanel(
                     if (notice.isNotEmpty()) Text(notice, Modifier.testTag("game_notice"))
                     if (busy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(if (play == null) t("기기에서 게임을 만드는 중…", "Designing your game on this device…")
+                        Text(if (useCloud && play == null) t("클라우드에서 게임을 만드는 중…", "Designing your game in the cloud…")
+                            else if (play == null) t("기기에서 게임을 만드는 중…", "Designing your game on this device…")
                             else t("단서를 살펴보는 중…", "Reading the discovered clues…"))
                     }
                     val activeArcade = arcade
                     val rules = authored
                     val spatial = field
-                    if (spatial != null) {
+                    val trivia = quiz
+                    val adventure = story
+                    val directedScenes = scenes
+                    if (directedScenes == null && (trivia != null || rules != null || spatial != null || activeArcade != null || play != null || adventure != null))
+                        gameArt?.let { GameSceneArt(it) }
+                    if (directedScenes != null) {
+                        key(directedScenes) { DirectedSceneGamePlayer(directedScenes, gameArt, t, generate) { scenes = null; notice = "" } }
+                    } else if (adventure != null) {
+                        key(adventure) { DialogueAdventurePlayer(adventure, t) { story = null; notice = "" } }
+                    } else if (trivia != null) {
+                        key(trivia) { PocketQuizPlayer(trivia, t) { quiz = null; notice = "" } }
+                    } else if (spatial != null) {
                         key(spatial) { InventedFieldPlayer(spatial, t,
                             regenerate = { field = null; createGame() },
                             edit = { field = null; notice = "" }) }
@@ -103,25 +142,41 @@ internal fun PocketGamePanel(
                     } else if (activeArcade != null) {
                         key(activeArcade) { ArcadePlayer(activeArcade, t) { arcade = null; chosen = null; notice = "" } }
                     } else if (play == null) {
-                        Text(t("어떤 게임을 하고 싶은지 적어 주세요. 기기의 AI가 요청에 맞춰 맵과 조작 규칙, 또는 턴제 게임의 목표와 선택지를 만들어요.", "Describe the game you want. On-device AI designs a map and movement rules or a turn-based game with its own goals and choices."))
-                        FilterChip(selected = chosen == null, enabled = !busy, onClick = { chosen = null; notice = "" },
+                        if (cloudCreate != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = !useCloud, onClick = { useCloud = false; notice = "" }, enabled = !busy,
+                                    label = { Text(t("기기에서", "On device")) }, modifier = Modifier.testTag("game_local"))
+                                FilterChip(selected = useCloud, onClick = { useCloud = true; notice = "" }, enabled = !busy,
+                                    label = { Text(t("클라우드 Gemini", "Cloud Gemini")) }, modifier = Modifier.testTag("game_cloud"))
+                            }
+                        }
+                        Text(if (useCloud) t("공유할 가상 게임 설명을 새로 입력하세요. Gemini에는 이 설명과 선택한 장르, 언어만 보내요.",
+                            "Write a fictional game brief to share. Gemini receives only this brief, the selected genre and language.")
+                            else t("기기의 AI가 주제에 맞춰 퀴즈, 맵 또는 턴제 게임의 규칙을 만들어요.",
+                                "On-device AI can write a quiz, design a map or invent a turn-based game."))
+                        FilterChip(selected = chosen == null, enabled = !busy, onClick = { pickedGenre = true; chosen = null; notice = "" },
                             label = { Text(t("AI 자유 제작", "Invent a game")) }, modifier = Modifier.testTag("genre_FREE"))
                         PocketGenre.entries.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 row.forEach { option ->
                                     FilterChip(selected = chosen == option, enabled = !busy,
-                                        onClick = { chosen = option; notice = "" },
+                                        onClick = { pickedGenre = true; chosen = option; notice = "" },
                                         label = { Text(t(option.ko, option.en)) },
                                         modifier = Modifier.testTag("genre_" + option.name))
                                 }
                             }
                         }
-                        OutlinedTextField(theme, { theme = it.take(240); notice = "" }, enabled = !busy,
+                        OutlinedTextField(theme, {
+                            val edited = it.take(240)
+                            if (useCloud) cloudBrief = edited else localBrief = edited
+                            if (!pickedGenre) chosen = requestedPocketControlMode(edited)
+                            notice = ""
+                        }, enabled = !busy,
                             label = { Text(t("어떤 게임을 만들까요?", "Describe your game")) },
                             placeholder = { Text(t("예: 달 기지의 산소를 아껴 구조 신호를 보내는 게임", "Send a distress signal before the moon base runs out of oxygen")) },
                             modifier = Modifier.fillMaxWidth().testTag("game_theme"))
                         Button(::createGame, enabled = theme.isNotBlank() && !busy, modifier = Modifier.testTag("game_create")) {
-                            Text(t("이 주제로 만들기", "Create game"))
+                            Text(if (useCloud) t("Gemini에 보내 게임 만들기", "Send to Gemini and create") else t("이 주제로 만들기", "Create game"))
                         }
                     } else if (play.won) {
                         Text(t("탈출 성공!", "You escaped!"), Modifier.testTag("game_won"), style = MaterialTheme.typography.headlineMedium)
@@ -160,7 +215,7 @@ internal fun PocketGamePanel(
                         HorizontalDivider()
                         if (guide.isNotEmpty()) Text(guide, Modifier.testTag("game_reply"))
                         OutlinedTextField(question, { question = it.take(160) }, enabled = !busy,
-                            label = { Text(t("찾은 단서에 대해 MIRA에게 묻기", "Ask MIRA about your discoveries")) },
+                            label = { Text(t("기기에서 MIRA에게 단서 묻기", "Ask MIRA about clues on device")) },
                             modifier = Modifier.fillMaxWidth().testTag("game_question"))
                         TextButton({
                             val prompt = play.guidePrompt(question, t.ko)

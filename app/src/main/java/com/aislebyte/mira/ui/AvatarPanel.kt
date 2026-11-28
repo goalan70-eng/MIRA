@@ -35,9 +35,29 @@ internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean) {
             photoPicker = { AvatarPhotoPicker(ko, !state.busy && state.loaded, vm::importAvatar) },
             extraContent = {
                 AvatarExpressionControls(state, vm.avatarExpressionsAvailable, ko, vm::generateAvatarExpressions)
+                if (vm.avatarController.directedPortraitAvailable)
+                    DirectedPortraitControl(state, ko, vm::prepareDirectedPortrait)
                 HomeShortcutControls(homeShortcut,state.loaded && state.active!=null,ko,vm::pinHomeShortcut,vm::setHomeShortcutHorror,vm::previewHomeShortcutHorror,vm::restoreHomeShortcut) })
         }
     }
+}
+
+@Composable
+internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, prepare: (AvatarImage) -> Unit) {
+    val image = state.active?.takeIf { it.cloudGenerated } ?: return
+    var confirm by remember(image, state.consent, state.busy) { mutableStateOf(false) }
+    val enabled = state.consent && !state.busy && state.preview == null
+    OutlinedButton(onClick = { confirm = true }, enabled = enabled,
+        modifier = Modifier.fillMaxWidth().testTag("avatar_directed_portrait")) {
+        Text(if (ko) "감독에게 글리치 초상화 맡기기" else "Let the director design a glitch portrait")
+    }
+    if (confirm && enabled) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text(if (ko) "글리치 초상화를 만들까요?" else "Create a glitch portrait?") },
+        text = { Text(if (ko) "Gemini가 연출을 구상하고, 이미지 모델에 지금 선택한 AI 초상화를 보내 한 장을 만들어요. 완성되면 글리치 장면에 쓸 공포 표정으로 저장해요. 두 모델 호출에 비용이 발생할 수 있어요."
+            else "Gemini invents the effect, then the image model edits your selected AI portrait. The result replaces the eerie expression used in glitch scenes. Both model calls may incur charges.") },
+        confirmButton = { Button(onClick = { confirm = false; prepare(image) },
+            modifier = Modifier.testTag("avatar_directed_confirm")) { Text(if (ko) "초상화 보내고 만들기" else "Send portrait and create") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(if (ko) "취소" else "Cancel") } })
 }
 
 @Composable
@@ -90,6 +110,8 @@ fun AvatarPanelContent(state: AvatarCreationState, cloudAvailable: Boolean, ko: 
         if (state.notice != AvatarNotice.NONE) Text(when (state.notice) {
             AvatarNotice.CONSENT_REQUIRED -> text("외형 선택지 전송을 먼저 허용해 주세요.", "Allow sending appearance choices first.")
             AvatarNotice.SETUP_REQUIRED -> text("Firebase 이미지 생성 설정을 확인해 주세요.", "Check the Firebase image generation setup.")
+            AvatarNotice.DIRECTION_FAILED -> text("감독의 연출안을 받지 못했어요.", "The director could not provide a usable idea.")
+            AvatarNotice.DIRECTED_IMAGE_FAILED -> text("감독은 연출을 구상했지만 초상화를 완성하지 못했어요. 현재 표정을 계속 사용해요.", "The director designed an effect, but the portrait could not be completed. Your current expression is still in use.")
             AvatarNotice.GENERATION_FAILED -> text("이미지를 만들지 못했어요. 그림 스타일을 바꾸거나 다시 시도해 주세요.", "Could not generate an image. Change the portrait style or try again.")
             AvatarNotice.STORAGE_FAILED -> text("이미지 저장소를 확인하지 못했어요. 기존 이미지는 덮어쓰지 않았어요.", "Could not access avatar storage. The existing image was not replaced.")
             AvatarNotice.CANCELLED -> text("새 이미지 요청을 취소했어요.", "The new image request was cancelled.")

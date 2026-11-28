@@ -63,6 +63,25 @@ class HomeShortcutControllerTest {
         val p=Port().apply{isPinned=true};val c=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
         c.setGate(ready);c.scene(scene());assertTrue(p.looks.isEmpty())
     }
+    @Test fun sandboxOnlyChangesTheShortcutWhenItsProgramRequestsIt() = runTest {
+        val port = Port().apply { isPinned = true }
+        val controller = HomeShortcutController(port, backgroundScope, { testScheduler.currentTime })
+        controller.setGate(ready); controller.setAllowed(true)
+        val ctx = requireNotNull(SceneRules.context(DirectorPreferences(enabled = true, reducedMotion = false,
+            outlets = setOf(SceneOutlet.ICON)), 2, EventTrigger.CHAT))
+        fun event(id: String, suffix: String): EventEnvelope {
+            val code = "PLAY:PAUSE:ORIGINAL:400;PLAY:AVATAR_FREEZE:STARE:500$suffix"
+            val wire = """{"style":"ECHO","delivery":"DEADPAN","program":"$code"}"""
+            return scene(id).copy(proposal = requireNotNull(CloudStoryboard.compile(wire, ctx).proposal), director = ctx)
+        }
+        controller.scene(event("without", ""))
+        assertFalse(HomeIconLook.ECHO in port.looks)
+        controller.scene(event("with", ";HOST:ICON"))
+        assertEquals(HomeIconLook.ECHO, port.looks.last())
+        controller.restore()
+        assertEquals(HomeIconLook.NORMAL, port.looks.last())
+    }
+
     @Test fun cloudSelectedStyleIsAppliedOnceThenRestoredAfterLease()=runTest {
         val p=Port().apply{isPinned=true};val c=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
         c.setGate(ready);c.setAllowed(true);c.scene(scene(style=SceneStyle.ECHO));runCurrent()

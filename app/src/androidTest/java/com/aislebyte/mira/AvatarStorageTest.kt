@@ -27,6 +27,20 @@ class AvatarStorageTest {
             store.clear(); assertNull(FileAvatarAssetStore(directory).load())
         } finally { directory.listFiles()?.forEach { it.delete() }; directory.delete() }
     }
+    @Test fun cloudProvenanceIsBoundToTheEncryptedSelectedPortrait() = runBlocking {
+        val directory = directory()
+        try {
+            val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            val local = try { FileAvatarAssetStore.fromBitmap(bitmap) } finally { bitmap.recycle() }
+            val store = FileAvatarAssetStore(directory)
+            store.save(local.copy(cloudGenerated = true))
+            val reopened = FileAvatarAssetStore(directory)
+            assertTrue(reopened.load()!!.cloudGenerated)
+            reopened.save(local)
+            assertFalse(store.load()!!.cloudGenerated)
+        } finally { directory.listFiles()?.forEach { it.delete() }; directory.delete() }
+    }
+
     @Test fun legacyPortraitIsEncryptedWhenReopened() = runBlocking {
         val directory = directory()
         check(directory.mkdirs())

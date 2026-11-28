@@ -10,7 +10,7 @@ enum class NoticeSituation(val delayMs: Long) { CHECK_IN(120_000), JEALOUS_ECHO(
 data class NoticeGate(val loaded: Boolean = false, val stage: Stage = Stage.ASSISTANT, val horror: Boolean = false,
     val intensity: Int = 0, val optedIn: Boolean = false, val permission: Boolean = false, val hasDialogue: Boolean = false,
     val revision: Revision = Revision(), val language: Language = Language.KO, val appUsage: Boolean = false,
-    val overlayAllowed: Boolean = false)
+    val overlayAllowed: Boolean = false, val directed: Boolean = false)
 data class HorrorNotice(val id: String, val situation: NoticeSituation, val language: Language, val revision: Revision,
     val plannedAt: Long, val dueAt: Long, val expiresAt: Long, val notification: Boolean = true, val overlay: Boolean = false)
 
@@ -38,16 +38,20 @@ class HorrorNoticePolicy(private val id: () -> String = { UUID.randomUUID().toSt
         (gate.overlayAllowed || (gate.optedIn && gate.permission)) && gate.hasDialogue
     fun enter() { foreground = true; pending = null }
     fun cancel() { pending = null }
-    fun leave(situation: NoticeSituation, now: Long): HorrorNotice? {
+    fun leave(situation: NoticeSituation, now: Long, outlets: Set<SceneOutlet>? = null): HorrorNotice? {
         if (!foreground) return null
         foreground = false
         if (!eligible() || now < 0 || now > Long.MAX_VALUE - NoticeSituation.LATE_CHECK_IN.delayMs - 600_000) return null
         if (lastPostedAt?.let { now < it || now - it < 900_000 } == true) return null
+        if (outlets != null && !gate.directed) return null
+        val post = gate.optedIn && gate.permission && (outlets == null || SceneOutlet.NOTICE in outlets)
+        val face = gate.overlayAllowed && (outlets == null || SceneOutlet.FACE in outlets)
+        if (!post && !face) return null
         val eventId = id()
         if (eventId.isBlank() || eventId in consumed) return null
         val allowedSituation = if (situation == NoticeSituation.USAGE_ECHO && !gate.appUsage) NoticeSituation.CHECK_IN else situation
         return HorrorNotice(eventId, allowedSituation, gate.language, gate.revision, now,
-            now + allowedSituation.delayMs, now + 600_000 + (if (allowedSituation == NoticeSituation.LATE_CHECK_IN) allowedSituation.delayMs else 0L), gate.optedIn && gate.permission, gate.overlayAllowed).also { pending = it }
+            now + allowedSituation.delayMs, now + 600_000 + (if (allowedSituation == NoticeSituation.LATE_CHECK_IN) allowedSituation.delayMs else 0L), post, face).also { pending = it }
     }
     fun take(ticketId: String, now: Long): HorrorNotice? {
         val notice = pending?.takeIf { it.id == ticketId } ?: return null

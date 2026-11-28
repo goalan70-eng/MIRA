@@ -19,11 +19,13 @@ class AppearanceStore(context: Context, name: String = "mira-appearance-v1") {
         val reduceMotion = runCatching { prefs.getBoolean("reduceMotion", false) }.getOrDefault(false)
         val name = string("editorTheme", "")
         val theme = EditorTheme.entries.firstOrNull { it.name == name }
-        return AppearanceSettings(font, size, string("background", BackgroundPreset.INK.hex), reduceMotion, theme).normalized()
+        val terminalChat = runCatching { prefs.getBoolean("terminalChat", true) }.getOrDefault(true)
+        return AppearanceSettings(font, size, string("background", BackgroundPreset.INK.hex), reduceMotion, theme, terminalChat).normalized()
     }
     private val mutable = MutableStateFlow(read())
     val state = mutable.asStateFlow()
     suspend fun setReduceMotion(reduce: Boolean) = update { it.copy(reduceMotion = reduce) }
+    suspend fun setTerminalChat(enabled: Boolean) = update { it.copy(terminalChat = enabled) }
     suspend fun setFont(font: FontChoice) = update { it.copy(font = font) }
     suspend fun setEditorTheme(theme: EditorTheme?) = update { it.copy(editorTheme = theme) }
     suspend fun setStyle(style: AppearanceStyle) = update(style::applyTo)
@@ -38,7 +40,7 @@ class AppearanceStore(context: Context, name: String = "mira-appearance-v1") {
     private suspend fun update(transform: (AppearanceSettings) -> AppearanceSettings) = lock.withLock {
         val next = transform(mutable.value).normalized()
         withContext(Dispatchers.IO) {
-            check(prefs.edit().putString("font", next.font.name).putInt("fontSize", next.fontSizePercent).putString("background", next.backgroundHex).putBoolean("reduceMotion", next.reduceMotion).putString("editorTheme", next.editorTheme?.name).commit()) { "Appearance preferences could not be saved" }
+            check(prefs.edit().putString("font", next.font.name).putInt("fontSize", next.fontSizePercent).putString("background", next.backgroundHex).putBoolean("reduceMotion", next.reduceMotion).putString("editorTheme", next.editorTheme?.name).putBoolean("terminalChat", next.terminalChat).commit()) { "Appearance preferences could not be saved" }
         }
         mutable.value = next
     }

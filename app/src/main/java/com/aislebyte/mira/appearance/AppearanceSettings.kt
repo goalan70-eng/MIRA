@@ -11,7 +11,7 @@ enum class BackgroundPreset(val hex: String) {
     INK("#0C1018"), NAVY("#111D32"), FOREST("#10251F"), PLUM("#271D30"), CREAM("#F5F0E7"), WHITE("#FAFAFA")
 }
 
-data class AppearanceSettings(val font: FontChoice = FontChoice.SANS, val fontSizePercent: Int = 100, val backgroundHex: String = BackgroundPreset.INK.hex, val reduceMotion: Boolean = false, val editorTheme: EditorTheme? = null) {
+data class AppearanceSettings(val font: FontChoice = FontChoice.SANS, val fontSizePercent: Int = 100, val backgroundHex: String = BackgroundPreset.INK.hex, val reduceMotion: Boolean = false, val editorTheme: EditorTheme? = null, val terminalChat: Boolean = true) {
     fun normalized() = copy(fontSizePercent = fontSizePercent.coerceIn(90, 140), backgroundHex = AppearancePolicy.normalizeHex(backgroundHex) ?: BackgroundPreset.INK.hex)
 }
 

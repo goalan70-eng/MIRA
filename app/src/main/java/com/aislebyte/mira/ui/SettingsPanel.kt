@@ -274,6 +274,8 @@ internal fun SettingsPanel(
                                     }
                                     SettingsGroup(t("공포 연출", "Horror effects")) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Text(t("클라우드 감독을 켜면 Gemini가 공포 장면을 설계하고 Nano가 기기에서 재생·보류·건너뛰기를 결정해요. 개인 대화와 기억, 사진, 문서는 감독에게 보내지 않아요.",
+                                                "With the cloud director enabled, Gemini designs horror scenes and Nano decides on device whether to play, hold or skip. Private chats, memories, photos and documents stay on this device."), style = MaterialTheme.typography.bodySmall)
                                             Text(t("연출 강도", "Intensity"), style = MaterialTheme.typography.bodyMedium)
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (1..2).forEach { n ->
                                                 FilterChip(selected = state.data.intensity.coerceAtLeast(1) == n, onClick = { vm.setIntensity(n) }, enabled = state.loaded,

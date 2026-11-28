@@ -43,14 +43,16 @@ fun MiraAvatar(
     terminal: Boolean = false,
     revealEyes: Boolean = false,
 ) {
+    // Terminal portraits keep their selected expression while their only idle motion is scanning.
+    val faceEmotion = if (terminal && !horrorActive && !revealEyes && emotion != Emotion.WARM) Emotion.CALM else emotion
     LocalAvatarImage.current?.let { image ->
-        GeneratedPortrait(image, stage, emotion, !reducedMotion && !frozen, description, stateLabel, modifier, horrorActive, terminal, revealEyes)
+        GeneratedPortrait(image, stage, faceEmotion, !reducedMotion && !frozen, description, stateLabel, modifier, horrorActive, terminal, revealEyes)
         return
     }
-    val expression = portraitExpression(stage, emotion, horrorActive)
+    val expression = portraitExpression(stage, faceEmotion, horrorActive)
     val eerie = expression == AvatarExpression.HORROR_NEUTRAL
     val accent = MiraPalette.accent(stage)
-    val moving = !reducedMotion && !frozen
+    val moving = !terminal && !reducedMotion && !frozen
     val opening = if (moving) LocalSpeechOpening.current.coerceIn(0f, 1f) else 0f
     val breath = if (moving) {
         val transition = rememberInfiniteTransition(label = "mira breathing")
@@ -119,7 +121,13 @@ fun MiraAvatar(
                     drawLine(hairDark.copy(alpha = .55f), Offset(eyeX - 8f, 79f), Offset(eyeX + 7f, 79f), 1.5f)
                 }
                 drawLine(Color(0xFFCD9D95).copy(alpha = .6f), Offset(103f, 102f), Offset(101f, 110f), .9f)
-                val mouth = Path().apply { moveTo(96f, 122f); quadraticTo(103f, if (expression == AvatarExpression.SMILE) 129f else 125f, 110f, 121f) }
+                val mouth = Path().apply {
+                    if (terminal && expression == AvatarExpression.SMILE) {
+                        moveTo(93f, 120f); quadraticTo(103f, 134f, 113f, 119f)
+                    } else {
+                        moveTo(96f, 122f); quadraticTo(103f, if (expression == AvatarExpression.SMILE) 129f else 125f, 110f, 121f)
+                    }
+                }
                 if (opening > 0f) drawOval(Color(0xFF9F6578), Offset(97f, 121f), Size(12f, 2f + 8f * opening))
                 else drawPath(mouth, Color(0xFFB87F87), style = Stroke(1.5f))
                 val bangs = Path().apply {
@@ -138,11 +146,13 @@ fun MiraAvatar(
                 drawCircle(hairDark, 4f, Offset(102f, 173f)); drawCircle(accent, 2f, Offset(102f, 173f))
                 drawLine(accent, Offset(139f, 61f), Offset(151f, 65f), 2.4f)
                 drawLine(accent, Offset(139f, 66f), Offset(150f, 70f), 2.4f)
-                if (emotion == Emotion.LISTENING) drawArc(accent.copy(alpha = .7f), -55f, 110f, false, Offset(154f, 88f), Size(13f, 22f), style = Stroke(1.5f))
+                if (faceEmotion == Emotion.LISTENING) drawArc(accent.copy(alpha = .7f), -55f, 110f, false, Offset(154f, 88f), Size(13f, 22f), style = Stroke(1.5f))
             }
         }
     }
-    Canvas(modifier.size(160.dp).clipToBounds().semantics { contentDescription = description; stateDescription = stateLabel }) {
+    Canvas(modifier.size(160.dp).clipToBounds()
+        .terminalScan(terminal && !reducedMotion && !frozen && !horrorActive && !revealEyes, accent)
+        .semantics { contentDescription = description; stateDescription = stateLabel }) {
         if (grid == null || raster == null) {
             drawFace()
         } else {

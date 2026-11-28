@@ -13,6 +13,32 @@ class HorrorVisualPolicyTest {
         return ChatState(data=data,loaded=true,effect=ActiveEffect(EventEnvelope("synthetic-$sequence",
             StoryProposal(EventType.JEALOUS_GLITCH,2100,intensity),data.revision,sequence),message.id))
     }
+    @Test fun routeLegsStopWhenConsentMotionOrTheTargetChanges() {
+        val prefs = DirectorPreferences(enabled = true, atmosphere = true, closeUp = true, reducedMotion = false)
+        val ctx = SceneRules.context(prefs, 2, EventTrigger.CHAT)!!
+        val wire = """{"style":"ECHO","delivery":"BRIGHT","program":"PLAY:TEXT_GLITCH:SMILE:500;PLAY:PAUSE:ORIGINAL:500","route":"DOT__RIGHT__ALWAYS__DIM__TITLE__AVATAR__REPLY"}"""
+        val proposal = requireNotNull(CloudStoryboard.compile(wire, ctx).proposal)
+        val base = state()
+        val active = base.copy(directorPreferences = prefs, effect = ActiveEffect(
+            base.effect!!.envelope.copy(proposal = proposal, director = ctx), message.id))
+        fun leg(s: ChatState = active, time: Long = 400, atmosphere: Boolean = true,
+            unicode: Boolean = true, reduce: Boolean = false): RouteLeg? {
+            val moment = active.effect!!.timeline!!.at(time)
+            return HorrorVisualPolicy.frame(s, moment.phase, unicode = unicode, atmosphere = atmosphere,
+                reducedMotion = reduce, sceneEffect = moment.effect, faceOnly = moment.faceOnly).routeLeg
+        }
+        // The first beat settles the face before its end. The mark still meets the next leg.
+        assertEquals(LayerTarget.AVATAR, leg()!!.to)
+        assertEquals(leg()!!.to, leg(time = 500)!!.from)
+        assertNull(leg(time = 1050))
+        assertNull(leg(reduce = true))
+        assertNull(leg(unicode = false))
+        assertNull(leg(atmosphere = false))
+        assertNull(leg(active.copy(directorPreferences = prefs.copy(closeUp = false))))
+        assertNull(leg(active.copy(data = active.data.copy(consent = Consent(horror = false)))))
+        assertNull(leg(active.copy(data = active.data.copy(messages = emptyList()))))
+    }
+
     @Test fun directorRoutesNewInterfaceCuesOnlyForTheApprovedBeat() {
         val prefs = DirectorPreferences(enabled = true, atmosphere = true, reducedMotion = false)
         val dc = SceneRules.context(prefs, 2, EventTrigger.CHAT)!!

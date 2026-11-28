@@ -20,7 +20,7 @@ enum class AvatarState { IDLE, LISTENING, THINKING, HAPPY, JEALOUS, FROZEN, RECO
         LISTENING -> if (ko) "이야기를 듣는 중" else "Listening"
         THINKING -> if (ko) "생각하는 중" else "Thinking"
         HAPPY -> if (ko) "반갑게 미소 짓는 중" else "Smiling warmly"
-        JEALOUS -> if (ko) "허구의 질투 표정" else "Fictional jealous expression"
+        JEALOUS -> if (ko) "시선이 고정된 표정" else "Fixed gaze"
         FROZEN -> if (ko) "허구의 연출로 잠시 멈춤" else "Brief fictional freeze"
         RECOVERING -> if (ko) "평소 모습으로 복구 중" else "Returning to normal"
         FICTIONAL_EVENT -> if (ko) "허구의 이야기 연출 중 · 모션 감소" else "Fictional story event · reduced motion"

@@ -38,6 +38,7 @@ class MiraViewModel @JvmOverloads constructor(
     val state = session.state
     internal val diagnosticsEngine get() = app.localEngine
     internal val chatDraft = mutableStateOf("")
+    internal fun updateSceneDrafting(value: Boolean?) = session.updateSceneDrafting(value)
     internal val greetingDraft = mutableStateOf("")
     internal val needsGreeting = mutableStateOf(app.applicationLanguage() == null)
     internal val languageSweep = androidx.compose.runtime.mutableIntStateOf(0)
@@ -109,6 +110,9 @@ class MiraViewModel @JvmOverloads constructor(
     private var lastNoticeSituation = NoticeSituation.CHECK_IN
     private var lastSceneAt = Long.MIN_VALUE
     private var lastSceneId: String? = null
+    private data class ExitSelection(val id: String, val sequence: Long, val revision: Revision,
+        val turn: Long, val time: Long, val outlets: Set<SceneOutlet> = emptySet())
+    private var directedExit: ExitSelection? = null
     private var usageNoticeOptOut = false
     private fun syncHorrorNotices() {
         val s = state.value
@@ -125,32 +129,42 @@ class MiraViewModel @JvmOverloads constructor(
         app.horrorNotices.sync(NoticeGate(s.loaded, s.data.stage, s.data.consent.horror, s.data.intensity,
             horrorOptionsState.value.outsideNotifications, permitted, s.data.messages.any { it.role == Role.MIRA },
             s.data.revision, s.data.language, appUsage = usageAllowed,
-            overlayAllowed = horrorOptionsState.value.outsideFace && !directorReducedMotion))
+            overlayAllowed = horrorOptionsState.value.outsideFace && !directorReducedMotion,
+            directed = horrorOptionsState.value.autoDirector && s.data.consent.cloudStory && !directorReducedMotion))
     }
     private var directorReducedMotion = true // Fail closed until the screen reports user and OS settings.
     private fun syncDirectorPreferences() { viewModelScope.launch {
         val o = horrorOptionsState.value
         session.configureDirector(DirectorPreferences(o.autoDirector,o.unicode,o.atmosphere,o.closeUp,directorReducedMotion,
-            if (o.textStyle == HorrorTextStyle.VARIED) null else SceneStyle.valueOf(o.textStyle.name), sound = o.sound))
+            if (o.textStyle == HorrorTextStyle.VARIED) null else SceneStyle.valueOf(o.textStyle.name), sound = o.sound,
+            outlets = buildSet {
+                if (o.outsideNotifications && app.horrorNotices.canPost()) add(SceneOutlet.NOTICE)
+                if (o.outsideFace && app.horrorNotices.canOverlay()) add(SceneOutlet.FACE)
+                if (app.homeShortcut.state.value.let { it.allowed && it.pinned }) add(SceneOutlet.ICON)
+            }))
     } }
-    fun updateDirectorMotion(reduced: Boolean) { directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
-    fun setAutoDirector(enabled: Boolean) { horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences() }
+    private fun discardExitSelection() { directedExit = directedExit?.copy(outlets = emptySet()) }
+    fun updateDirectorMotion(reduced: Boolean) { if (reduced) discardExitSelection(); directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
+    fun setAutoDirector(enabled: Boolean) { if (!enabled) discardExitSelection(); horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences();syncHorrorNotices() }
     fun setHorrorCloseUp(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = enabled);syncDirectorPreferences() }
     fun setHorrorUnicode(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(unicode = enabled);syncDirectorPreferences() }
     fun setHorrorTextStyle(style: HorrorTextStyle) { horrorOptionsState.value = horrorOptionsState.value.copy(textStyle = style);syncDirectorPreferences() }
     fun setHorrorSound(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(sound = enabled); syncDirectorPreferences() }
     fun setHorrorAtmosphere(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(atmosphere = enabled);syncDirectorPreferences() }
     fun setHorrorNotifications(enabled: Boolean) {
+        if (!enabled) directedExit = directedExit?.let { it.copy(outlets = it.outlets - SceneOutlet.NOTICE) }
         horrorOptionsState.value = horrorOptionsState.value.copy(outsideNotifications = enabled && app.horrorNotices.canPost())
-        syncHorrorNotices()
+        syncHorrorNotices(); syncDirectorPreferences()
     }
     fun setOutsideFace(enabled: Boolean) {
+        if (!enabled) directedExit = directedExit?.let { it.copy(outlets = it.outlets - SceneOutlet.FACE) }
         val data = state.value.data
         horrorOptionsState.value = horrorOptionsState.value.copy(outsideFace = enabled && state.value.loaded &&
             data.stage == Stage.OBSESSION && data.consent.horror && data.intensity > 0 && app.horrorNotices.canOverlay())
-        syncHorrorNotices()
+        syncHorrorNotices(); syncDirectorPreferences()
     }
     private fun stopExtraHorror() {
+        discardExitSelection()
         app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
         horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false)
         syncDirectorPreferences()
@@ -201,12 +215,13 @@ class MiraViewModel @JvmOverloads constructor(
             !s.busy && s.effect == null && (s.demo || availability.value == Availability.AVAILABLE)
     }
     fun onForeground() {
+        if (!foreground) directedExit = null
         monitoringOutside = false
         parked = false
         foreground = true
-        app.shortcutScope.launch { syncHomeShortcutGate(); app.homeShortcut.refresh() }
+        app.shortcutScope.launch { syncHomeShortcutGate(); app.homeShortcut.refresh(); syncDirectorPreferences() }
         app.horrorNotices.enter()
-        syncHorrorNotices()
+        syncHorrorNotices(); syncDirectorPreferences()
         voice.sync(voiceEnvironment())
         app.applicationLanguage()?.let { if (state.value.loaded && state.value.data.language != it) setLanguage(it) }
         refreshAvailability()
@@ -223,7 +238,7 @@ class MiraViewModel @JvmOverloads constructor(
         cloud?.cancel()
         download?.cancel()
         usageRefresh.cancel()
-        avatarGeneration?.cancel()
+        avatarActions.activeJob?.cancel()
         avatarController.cancel()
         dismissExpressionOffer()
         chatAttachment.value = null
@@ -235,7 +250,10 @@ class MiraViewModel @JvmOverloads constructor(
         app.homeShortcut.setAllowed(false)
     }
     fun onBackground() { if (foreground) {
-        if (state.value.emotion == Emotion.JEALOUS && state.value.effect?.envelope?.trigger != EventTrigger.APP_USAGE) {
+        state.value.effect?.envelope?.takeIf { it.proposal.scene?.outlets != null }?.let {
+            directedExit = ExitSelection(it.id, it.sequence, it.revision.copy(generation = 0), state.value.data.nextTurn, SystemClock.elapsedRealtime())
+        }
+        if (state.value.effect?.envelope?.trigger == EventTrigger.CHAT) {
             lastNoticeSituation = NoticeSituation.JEALOUS_ECHO; lastSceneAt = SystemClock.elapsedRealtime()
         }
         foreground = false; cancelWork(preserveCompletedAvatar = true)
@@ -246,11 +264,19 @@ class MiraViewModel @JvmOverloads constructor(
         if (!monitoringOutside) { app.horrorNotices.enter(); return }
         val now = SystemClock.elapsedRealtime()
         val situation = if (lastSceneAt >= 0 && now >= lastSceneAt && now - lastSceneAt <= 300_000) lastNoticeSituation else NoticeSituation.CHECK_IN
+        val data = state.value.data
+        val selection = directedExit
+        directedExit = null
+        val outlets = selection?.let {
+            if (now - it.time in 0L..300_000L && it.turn == data.nextTurn &&
+                it.sequence == data.nextEventSequence - 1 && it.revision == data.revision.copy(generation = 0))
+                it.outlets else emptySet()
+        }
         val portrait = avatarState.value
         val later = java.time.LocalTime.now().plusHours(2)
         val notice = if (situation == NoticeSituation.CHECK_IN && horrorOptionsState.value.outsideNotifications &&
             !horrorOptionsState.value.outsideFace && later.hour in 0..4) NoticeSituation.LATE_CHECK_IN else situation
-        app.horrorNotices.leave(notice, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL])
+        app.horrorNotices.leave(notice, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL], outlets)
     }
     fun usageSettingsFailed() { usageError.value = true }
     fun checkAiUsage() {
@@ -275,7 +301,7 @@ class MiraViewModel @JvmOverloads constructor(
     val homeShortcutState = app.homeShortcut.state
     fun pinHomeShortcut() { app.shortcutScope.launch { app.homeShortcut.pin() } }
     fun restoreHomeShortcut() { app.shortcutScope.launch { app.homeShortcut.restore() } }
-    fun setHomeShortcutHorror(allowed:Boolean) { app.shortcutScope.launch { app.homeShortcut.setAllowed(allowed) } }
+    fun setHomeShortcutHorror(allowed:Boolean) { app.shortcutScope.launch { app.homeShortcut.setAllowed(allowed); syncDirectorPreferences() } }
     fun previewHomeShortcutHorror() { app.shortcutScope.launch { syncHomeShortcutGate();app.homeShortcut.preview() } }
     private suspend fun syncHomeShortcutGate() {
         if (!foreground) return
@@ -283,59 +309,25 @@ class MiraViewModel @JvmOverloads constructor(
         app.homeShortcut.setGate(HomeShortcutGate(current.loaded,current.data.stage,current.data.consent.horror,
             current.data.intensity,directorReducedMotion,current.data.revision.copy(generation=0)))
     }
-    val avatarCloudAvailable get() = avatarController.cloudAvailable
-    val avatarExpressionsAvailable get() = avatarController.expressionAvailable
-    private val expressionOfferState = MutableStateFlow<AvatarImage?>(null)
-    val expressionOffer = expressionOfferState.asStateFlow()
-    fun dismissExpressionOffer() { expressionOfferState.value = null }
-
-    internal fun importAvatar(photo: LocalAvatarPreview) {
-        if (avatarGeneration?.isActive == true) return
-        avatarGeneration = viewModelScope.launch {
-            avatarController.importPhoto { photo }
-        }
-    }
-
-    fun generateAvatarExpressions(reference: AvatarImage, targets: List<AvatarExpression>) {
-        dismissExpressionOffer()
-        if (avatarGeneration?.isActive == true) return
-        avatarGeneration = viewModelScope.launch { avatarController.generateExpressions(reference, targets) }
-    }
-    private var avatarGeneration: Job? = null
-    private var avatarCloudGeneration: Job? = null
-    fun setAvatarConsent(allowed: Boolean) {
-        if (avatarState.value.consent == allowed) return
-        val cloudJob = avatarCloudGeneration
-        viewModelScope.launch {
-            avatarController.setConsent(allowed)
-            cloudJob?.cancel()
-        }
-    }
-    fun generateAvatar(request: AvatarRequest) {
-        if (avatarGeneration?.isActive == true) return
-        avatarGeneration = viewModelScope.launch { avatarController.generate(request) }.also { avatarCloudGeneration = it }
-    }
-    fun updateAvatarPreferences(preferences: AvatarPreferences) { avatarGeneration?.cancel();viewModelScope.launch { avatarController.updatePreferences(preferences) } }
-    fun setAvatarQuestionStep(step: Int) { avatarGeneration?.cancel();viewModelScope.launch { avatarController.setQuestionStep(step) } }
-    fun generateAvatarCandidates(preferences: AvatarPreferences) {
-        if (avatarGeneration?.isActive == true) return
-        avatarGeneration = viewModelScope.launch { avatarController.generateCandidates(preferences) }.also { avatarCloudGeneration = it }
-    }
-    fun selectAvatarCandidate(index: Int) { viewModelScope.launch { avatarController.selectCandidate(index) } }
-    fun skipAvatarOnboarding() { avatarGeneration?.cancel();viewModelScope.launch { avatarController.skipOnboarding() } }
-    fun retryAvatarLoad() { viewModelScope.launch { avatarController.initialize() } }
-    fun applyAvatar() {
-        viewModelScope.launch {
-            val before = avatarState.value
-            avatarController.apply()
-            val after = avatarState.value
-            if (before.needsOnboarding && after.applicationRevision != before.applicationRevision && avatarExpressionsAvailable) {
-                expressionOfferState.value = after.active
-            }
-        }
-    }
-    fun resetAvatar() { avatarGeneration?.cancel(); viewModelScope.launch { avatarController.reset() } }
-    fun cancelAvatar() { avatarGeneration?.cancel(); viewModelScope.launch { avatarController.cancel() } }
+    private val avatarActions = AvatarActions(avatarController, viewModelScope)
+    val avatarCloudAvailable get() = avatarActions.avatarCloudAvailable
+    val avatarExpressionsAvailable get() = avatarActions.avatarExpressionsAvailable
+    val expressionOffer = avatarActions.expressionOffer
+    fun dismissExpressionOffer() = avatarActions.dismissExpressionOffer()
+    internal fun importAvatar(photo: LocalAvatarPreview) = avatarActions.importAvatar(photo)
+    fun generateAvatarExpressions(reference: AvatarImage, targets: List<AvatarExpression>) = avatarActions.generateAvatarExpressions(reference, targets)
+    fun prepareDirectedPortrait(reference: AvatarImage) = avatarActions.prepareDirectedPortrait(reference)
+    fun setAvatarConsent(allowed: Boolean) = avatarActions.setAvatarConsent(allowed)
+    fun generateAvatar(request: AvatarRequest) = avatarActions.generateAvatar(request)
+    fun updateAvatarPreferences(preferences: AvatarPreferences) = avatarActions.updateAvatarPreferences(preferences)
+    fun setAvatarQuestionStep(step: Int) = avatarActions.setAvatarQuestionStep(step)
+    fun generateAvatarCandidates(preferences: AvatarPreferences) = avatarActions.generateAvatarCandidates(preferences)
+    fun selectAvatarCandidate(index: Int) = avatarActions.selectAvatarCandidate(index)
+    fun skipAvatarOnboarding() = avatarActions.skipAvatarOnboarding()
+    fun retryAvatarLoad() = avatarActions.retryAvatarLoad()
+    fun applyAvatar() = avatarActions.applyAvatar()
+    fun resetAvatar() = avatarActions.resetAvatar()
+    fun cancelAvatar() = avatarActions.cancelAvatar()
     private val appearanceErrorState = MutableStateFlow(false)
     val appearanceSaveFailed = appearanceErrorState.asStateFlow()
     private fun appearanceChange(action: suspend () -> Unit) { viewModelScope.launch {
@@ -346,6 +338,7 @@ class MiraViewModel @JvmOverloads constructor(
     fun setReduceMotion(reduce: Boolean) = appearanceChange { app.appearanceStore.setReduceMotion(reduce) }
     fun setFont(font: FontChoice) = appearanceChange { app.appearanceStore.setFont(font) }
     fun setEditorTheme(theme: EditorTheme?) = appearanceChange { app.appearanceStore.setEditorTheme(theme) }
+    fun setTerminalChat(enabled: Boolean) = appearanceChange { app.appearanceStore.setTerminalChat(enabled) }
     fun setAppearanceStyle(style: AppearanceStyle) = appearanceChange { app.appearanceStore.setStyle(style) }
     fun setFontSize(percent: Int) = appearanceChange { app.appearanceStore.setSize(percent) }
     fun adjustFontSize(delta: Int) = appearanceChange { app.appearanceStore.adjustSize(delta) }
@@ -366,11 +359,14 @@ class MiraViewModel @JvmOverloads constructor(
             return@collect
         }
         syncHomeShortcutGate()
-        s.effect?.envelope?.takeIf { it.id==state.value.effect?.envelope?.id }?.let { app.homeShortcut.scene(it) }
         s.effect?.envelope?.let { event -> if (event.id != lastSceneId) {
             lastSceneId = event.id; lastSceneAt = SystemClock.elapsedRealtime()
+            directedExit = event.proposal.scene?.outlets?.let {
+                ExitSelection(event.id, event.sequence, event.revision.copy(generation = 0), s.data.nextTurn, lastSceneAt)
+            }
             lastNoticeSituation = if (event.trigger == EventTrigger.APP_USAGE) NoticeSituation.USAGE_ECHO else NoticeSituation.JEALOUS_ECHO
         } }
+        s.effect?.envelope?.takeIf { it.id == state.value.effect?.envelope?.id }?.let { app.homeShortcut.scene(it) }
         syncHorrorNotices()
     } };viewModelScope.launch {
         var initialized=false
@@ -434,7 +430,7 @@ class MiraViewModel @JvmOverloads constructor(
         pendingDrafts.clear()
         cloud?.cancel(); download?.cancel(); usageRefresh.cancel()
         if(preserveCompletedAvatar) {
-            val previousAvatarJob=avatarGeneration
+            val previousAvatarJob=avatarActions.activeJob
             // Invalidate first, so cancellation cleanup cannot erase already completed portraits.
             viewModelScope.launch { avatarController.cancel(preserveCompleted=true);previousAvatarJob?.cancel() }
         } else cancelAvatar()
@@ -486,6 +482,17 @@ class MiraViewModel @JvmOverloads constructor(
             }
         }
     }
+    fun tryChatDemo(unanswered: ReplyRetryTarget?) {
+        if (state.value.demo || state.value.busy || state.value.effect != null) return
+        stopVoice()
+        chatScope.launch {
+            if (state.value.demo || state.value.replyRetryTarget != unanswered) return@launch
+            session.setDemo(true)
+            if (unanswered != null && unanswered.previousReplyId == null && state.value.demo)
+                session.retryLastReply(unanswered.userId, null)
+        }
+    }
+
     fun setDemo(demo: Boolean) { stopVoice(); viewModelScope.launch { session.setDemo(demo) } }
     fun setIntensity(intensity: Int) { stopVoice(); if (intensity <= 0) stopExtraHorror(); viewModelScope.launch { session.setIntensity(intensity) } }
     private fun clearPhotoCleanup() {
@@ -508,6 +515,7 @@ class MiraViewModel @JvmOverloads constructor(
     suspend fun correctMemory(id: String, text: String): Boolean { stopVoice(); return session.correctMemory(id, text) }
     fun stopEffect(id: String? = null, completed: Boolean = false) {
         if (id == null) {
+            discardExitSelection()
             restoreHomeShortcut()
             invalidateAutoRead()
         }
@@ -518,6 +526,14 @@ class MiraViewModel @JvmOverloads constructor(
                 val pending = deferredReplyRead?.takeIf { it.effectId == currentEffectId }
                 if (pending != null) deferredReplyRead = null
                 session.stopEffect(id, completed)
+                val event = currentEffect.envelope
+                val outlets = event.proposal.scene?.outlets
+                if (outlets != null && directedExit?.id == event.id) {
+                    val stage = state.value
+                    directedExit = directedExit?.copy(outlets = if (completed && foreground && stage.effect == null &&
+                        stage.data.revision == event.revision && stage.data.nextEventSequence - 1 == event.sequence)
+                        outlets else emptySet())
+                }
                 if (completed && pending != null && pending.serial == voiceSendSerial && foreground &&
                     voiceState.value.autoRead && state.value.data.revision == pending.revision && state.value.effect == null) {
                     readMessage(pending.messageId)
@@ -529,6 +545,14 @@ class MiraViewModel @JvmOverloads constructor(
         if (cloud?.isActive == true) return
         cloud = viewModelScope.launch { session.requestCloudStory() }
     }
+    internal suspend fun suggestPhotoQuizRules() = app.photoQuizRuleDirector.propose()
+    internal val cloudGamesConfigured get() = BuildConfig.GAME_CLOUD_ENABLED && app.firebaseReady
+
+    internal suspend fun createCloudGame(brief: String, korean: Boolean, genre: PocketGenre?): PocketCreation? {
+        if (!foreground) throw CancellationException()
+        return app.cloudGameDesigner.create(brief, korean, genre)
+    }
+
     internal suspend fun gameText(prompt: String): String {
         if (!foreground) throw CancellationException()
         return app.localEngine.gameText(prompt)
