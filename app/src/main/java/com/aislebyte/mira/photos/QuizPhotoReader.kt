@@ -98,35 +98,62 @@ private fun ContentResolver.readHeifHeader(uri: Uri): PhotoHeader? {
     }
 }
 
+private fun ContentResolver.readSeekableExifHeader(uri: Uri): PhotoHeader? {
+    val descriptor = openFileDescriptor(uri, "r") ?: return null
+    return try {
+        val size = descriptor.statSize
+        if (size == 0L) null
+        else if (size !in 1..MAX_HEIF_BYTES) PhotoHeader(null)
+        else PhotoHeader(readAvailable { ExifInterface(descriptor.fileDescriptor) })
+    } finally {
+        descriptor.close()
+    }
+}
+
 private fun ContentResolver.readHeader(uri: Uri, mimeType: String): PhotoHeader? = readAvailable {
     if (mimeType in heifTypes) return@readAvailable readHeifHeader(uri)
     val input = openInputStream(uri) ?: return@readAvailable null
-    try {
-        val first = input.read()
-        if (first < 0) return@readAvailable null
-        if (first != 0xff || input.read() != 0xd8) return@readAvailable PhotoHeader(null)
+    var isSeekableContainer = false
+    val header = try {
         val bytes = ByteArray(MAX_HEADER_BYTES)
-        bytes[0] = 0xff.toByte()
-        bytes[1] = 0xd8.toByte()
-        var count = 2
+        var count = 0
         while (count < bytes.size) {
             val next = input.read(bytes, count, bytes.size - count)
             if (next <= 0) break
             count += next
         }
-        PhotoHeader(ExifInterface(ByteArrayInputStream(bytes, 0, count)))
+        if (count < 4) return@readAvailable null
+        val isJpeg = bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte()
+        val isPng = bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4e.toByte() && bytes[3] == 0x47.toByte()
+        val isWebp = count >= 12 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() && bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        if (!isJpeg && !isPng && !isWebp) return@readAvailable PhotoHeader(null)
+        // WebP EXIF and PNG trailing eXIf chunks frequently live past the first 512 KiB.
+        if ((isWebp || isPng) && count == bytes.size) {
+            isSeekableContainer = true
+            null
+        } else {
+            PhotoHeader(readAvailable { ExifInterface(ByteArrayInputStream(bytes, 0, count)) })
+        }
     } finally {
         input.close()
     }
+    if (isSeekableContainer) readSeekableExifHeader(uri) ?: PhotoHeader(null) else header
 }
 
 private fun ExifInterface.cameraDay(): LocalDate? {
-    val timestamp = getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: return null
-    return try {
-        LocalDateTime.parse(timestamp.trim(), cameraTimestamp).toLocalDate().takeIf { it.year > 0 }
-    } catch (_: DateTimeParseException) {
-        null
+    for (tag in listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED)) {
+        val raw = getAttribute(tag)?.trim() ?: continue
+        val normalized = raw.replace('-', ':').replace('/', ':').replace(Regex("""\s+"""), " ")
+        val parsed = try {
+            LocalDateTime.parse(normalized, cameraTimestamp).toLocalDate().takeIf { it.year > 0 }
+        } catch (_: DateTimeParseException) {
+            null
+        }
+        if (parsed != null) return parsed
     }
+    return null
 }
 
 private fun ExifInterface.coordinates(): FloatArray? = FloatArray(2).takeIf {
@@ -186,6 +213,7 @@ internal suspend fun readQuizPhoto(
             PackageManager.PERMISSION_GRANTED
         var captureDate = selected.exif?.cameraDay()
         var offset = captureOffset(selected.exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+            ?: captureOffset(selected.exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED))
         var coordinates = if (locationAllowed) selected.exif?.coordinates() else null
         if (captureDate == null || (locationAllowed && coordinates == null)) {
             val mediaUri = if (uri.isMediaStoreImageItem()) uri else
@@ -200,7 +228,9 @@ internal suspend fun readQuizPhoto(
                         val original = resolver.readHeader(MediaStore.setRequireOriginal(mediaUri), mimeType)?.exif
                         coordinates = original?.coordinates()
                         captureDate = captureDate ?: original?.cameraDay()
-                        offset = offset ?: captureOffset(original?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+                        offset = offset
+                            ?: captureOffset(original?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+                            ?: captureOffset(original?.getAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED))
                     }
                 }
                 // A MediaStore instant alone cannot identify the local calendar day on a trip.

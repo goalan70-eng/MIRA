@@ -34,7 +34,7 @@ private fun themeName(theme: EditorTheme?, t: MiraCopy): String = when (theme) {
 @Composable
 internal fun EditorThemeSelector(settings: AppearanceSettings, t: MiraCopy, apply: (EditorTheme?) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val current = remember(settings.editorTheme, settings.backgroundHex) { AppearancePolicy.colors(settings) }
+    val current = remember(settings.editorTheme, settings.backgroundHex, settings.terminalChat) { AppearancePolicy.colors(settings) }
     Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("open_editor_themes"),
         shape = RoundedCornerShape(8.dp), color = MiraPalette.Panel, border = BorderStroke(1.dp, MiraPalette.Line)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -48,7 +48,7 @@ internal fun EditorThemeSelector(settings: AppearanceSettings, t: MiraCopy, appl
     }
     if (open) {
         var candidate by rememberSaveable { mutableStateOf(settings.editorTheme) }
-        val preview = remember(candidate, settings.backgroundHex) { AppearancePolicy.colors(settings.copy(editorTheme = candidate)) }
+        val preview = remember(candidate, settings.backgroundHex, settings.terminalChat) { AppearancePolicy.colors(settings.copy(editorTheme = candidate)) }
         AlertDialog(onDismissRequest = { open = false }, title = { Text(t("색 테마 선택", "Select color theme")) },
             text = {
                 BoxWithConstraints {
@@ -86,12 +86,13 @@ internal fun EditorThemeSelector(settings: AppearanceSettings, t: MiraCopy, appl
 @Composable
 private fun TerminalThemeSample(colors: AppearanceColors, t: MiraCopy, modifier: Modifier) {
     val mono = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace)
-    val shape = RoundedCornerShape(4.dp)
+    val monoBody = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+    val shape = RoundedCornerShape(2.dp)
     Column(modifier.fillMaxWidth().background(Color(colors.background), shape).border(1.dp, Color(colors.line), shape)
         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(t("나 ›", "You ›"), style = mono, color = Color(colors.muted))
-        Text(t("오늘 일정을 정리해 줘.", "Help me plan my day."), style = MaterialTheme.typography.bodyMedium, color = Color(colors.text))
+        Text(t("오늘 일정을 정리해 줘.", "Help me plan my day."), style = monoBody, color = Color(colors.text))
         Text("MIRA ›", style = mono, color = Color(colors.sage))
-        Text(t("어떤 일부터 시작할까요?", "What would you like to start with?"), style = MaterialTheme.typography.bodyMedium, color = Color(colors.text))
+        Text(t("어떤 일부터 시작할까요?", "What would you like to start with?"), style = monoBody, color = Color(colors.text))
     }
 }

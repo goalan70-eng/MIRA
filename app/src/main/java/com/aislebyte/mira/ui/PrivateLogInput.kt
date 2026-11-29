@@ -15,7 +15,7 @@ import com.aislebyte.mira.sharing.PrivateRewriteDialog
 import com.aislebyte.mira.sharing.Term
 
 @Composable
-internal fun PrivateLogInput(t: MiraCopy, suggest: suspend (String) -> List<Term>?) {
+internal fun PrivateLogInput(t: MiraCopy, suggest: suspend (String) -> com.aislebyte.core.ModelSuggestions<List<Term>>?) {
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
         var source by remember { mutableStateOf("") }
         var review by remember { mutableStateOf(false) }

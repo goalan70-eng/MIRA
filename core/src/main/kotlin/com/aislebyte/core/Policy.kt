@@ -35,13 +35,14 @@ object StageMachine {
 }
 /** Deliberately accepts only the small, flat story contract. No objects, escapes, extra or duplicate keys. */
 object StrictStoryParser {
-    private val motionField = Regex("""\s*"motion"\s*:\s*("[A-Z0-9:;\-]{1,200}")\s*""")
-    private val scoreField = Regex("""\s*"program"\s*:\s*("[A-Z0-9_:; ]{1,320}")\s*""")
-    private val layerField = Regex("""\s*"layers"\s*:\s*("[A-Z0-9:;-]{1,320}")\s*""")
+    private val motionField = Regex("""\s*"motion"\s*:\s*("[A-Z0-9:;\- ]{1,200}")\s*""")
+    private val scoreField = Regex("""\s*"program"\s*:\s*("[A-Za-z0-9_:; ]{1,320}")\s*""")
+    private val layerField = Regex("""\s*"layers"\s*:\s*("[A-Z0-9:;\- ]{1,320}")\s*""")
     internal fun flatFields(json: String): Map<String, String>? {
         if (json.length > 1408 || (json.length > 1088 && !json.contains("\"program\"")) ||
             (json.length > 768 && !json.contains("\"layers\"") && !json.contains("\"program\""))) return null
-        val body = json.trim().takeIf { it.startsWith('{') && it.endsWith('}') }?.drop(1)?.dropLast(1) ?: return null
+        val unwrapped = ModelReplyText.unwrap(json)
+        val body = unwrapped.trim().takeIf { it.startsWith('{') && it.endsWith('}') }?.drop(1)?.dropLast(1) ?: return null
         val parts = body.split(',')
         val fields = mutableMapOf<String, String>()
         for (part in parts) {

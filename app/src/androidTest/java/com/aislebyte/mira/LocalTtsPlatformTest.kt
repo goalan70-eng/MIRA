@@ -32,6 +32,46 @@ class LocalTtsPlatformTest {
     @Test fun englishInstalledOfflineVoiceOrGracefulUnavailability() = verify(Language.EN, Locale.US)
     @Test fun koreanInstalledOfflineVoiceOrGracefulUnavailability() = verify(Language.KO, Locale.KOREA)
 
+    @Test fun reconnectsAfterInstalledEngineIsStoppedOnEmulator() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue(
+            InstrumentationRegistry.getArguments().getString("verifyTtsReconnect") == "true" &&
+                android.os.Build.FINGERPRINT.startsWith("google/sdk_gphone"),
+        )
+        val engine = "com.google.android.tts"
+        ActivityScenario.launch(MainActivity::class.java).use {
+            runBlocking {
+                val context = instrument.targetContext
+                val output = withContext(Dispatchers.Main.immediate) {
+                    val probe = TextToSpeech(context, null)
+                    try { assertEquals(engine, probe.defaultEngine) } finally { probe.shutdown() }
+                    AndroidLocalSpeechOutput(context)
+                }
+                try {
+                    assertEquals(VoiceReadiness.READY, output.checkReadiness(Language.EN))
+                    instrument.uiAutomation.executeShellCommand("am force-stop $engine")
+                        .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { stream -> stream.readBytes() } }
+                    // Let the live adapter observe the disconnect before the next readiness request.
+                    val disconnected = withContext(Dispatchers.Main.immediate) {
+                        output.speak("Synthetic offline speech check.", "pre-reconnect") { }
+                    }
+                    assertFalse("The stopped engine must reject playback", disconnected)
+                    assertEquals(VoiceReadiness.READY, output.checkReadiness(Language.EN))
+                    val terminal = CompletableDeferred<Boolean>()
+                    withContext(Dispatchers.Main.immediate) {
+                        assertTrue(output.speak("Local synthesis is available again.", "reconnected") { event ->
+                            if (event == VoiceOutputEvent.Finished) terminal.complete(true)
+                            if (event == VoiceOutputEvent.Failed) terminal.complete(false)
+                        })
+                    }
+                    assertEquals(true, withTimeoutOrNull(30_000) { terminal.await() })
+                } finally {
+                    withContext(Dispatchers.Main.immediate) { output.close() }
+                }
+            }
+        }
+    }
+
     private fun verify(language: Language, locale: Locale) {
         ActivityScenario.launch(MainActivity::class.java).use {
             runBlocking {

@@ -118,9 +118,7 @@ internal class LocalPersonPhotoMatcher(context: Context) {
             }
         } catch (_: IOException) {
             null
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
+        } catch (_: RuntimeException) {
             null
         }
     }

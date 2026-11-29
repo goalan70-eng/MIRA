@@ -22,9 +22,12 @@ import com.aislebyte.mira.photos.isPersonalBreakupDisclosure
 import com.aislebyte.mira.ui.ScreenshotRedactionState
 import com.aislebyte.mira.voice.*
 import com.aislebyte.mira.rooms.DEFAULT_ROOM
+import com.aislebyte.mira.rooms.BackupDeletionFailure
+import com.aislebyte.mira.rooms.MemoryCorrection
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -33,9 +36,17 @@ class MiraViewModel @JvmOverloads constructor(
     room: String = DEFAULT_ROOM,
     sharedAvatar: AvatarController? = null,
     private val session: ChatSession = (application as MiraApplication).newSession(room),
+    private val availabilityLookup: suspend () -> Availability = { (application as MiraApplication).localEngine.status() },
 ) : AndroidViewModel(application) {
     private val app = application as MiraApplication
+    internal val roomId: String = room
     val state = session.state
+    private val backupDeletionFailureState = MutableStateFlow<BackupDeletionFailure?>(null)
+    internal val backupDeletionFailure = backupDeletionFailureState.asStateFlow()
+    private val legacyForgetState = MutableStateFlow<String?>(null)
+    internal val legacyForget = legacyForgetState.asStateFlow()
+    private var pendingMemoryDeleteId: String? = null
+    private val backupCleanup get() = app.backupCleanup
     internal val diagnosticsEngine get() = app.localEngine
     internal val chatDraft = mutableStateOf("")
     internal fun updateSceneDrafting(value: Boolean?) = session.updateSceneDrafting(value)
@@ -43,6 +54,35 @@ class MiraViewModel @JvmOverloads constructor(
     internal val needsGreeting = mutableStateOf(app.applicationLanguage() == null)
     internal val languageSweep = androidx.compose.runtime.mutableIntStateOf(0)
     internal val greetingPending = mutableStateOf(false)
+
+    internal fun completeFirstRunSetup(language: Language, terminalChat: Boolean) {
+        if (!needsGreeting.value || greetingPending.value || !state.value.loaded) return
+        greetingPending.value = true
+        chatScope.launch {
+            try {
+                if (state.value.data.language != language) session.setLanguage(language)
+                if (!state.value.loaded || state.value.data.language != language) return@launch
+                try {
+                    app.appearanceStore.setTerminalChat(terminalChat)
+                    if (!terminalChat && app.appearanceStore.state.value.let {
+                            it.editorTheme == null && it.backgroundHex == com.aislebyte.mira.appearance.BackgroundPreset.INK.hex
+                        }) {
+                        app.appearanceStore.setBackground(com.aislebyte.mira.appearance.BackgroundPreset.WHITE.hex)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled // Setup stays open so the chosen layout can be saved again.
+                } catch (_: Exception) {
+                    appearanceErrorState.value = true
+                }
+                app.rememberApplicationLanguage(language)
+                needsGreeting.value = false
+                greetingDraft.value = ""
+                languageSweep.intValue++
+            } finally {
+                greetingPending.value = false
+            }
+        }
+    }
 
     internal fun acceptGreeting(language: Language, submit: Boolean) {
         if (!needsGreeting.value || greetingPending.value || !state.value.acceptsChatMessage) return
@@ -288,12 +328,18 @@ class MiraViewModel @JvmOverloads constructor(
         try {
             val access = app.usageReader.hasAccess()
             session.setUsageAccess(access)
+            // An unfinished availability check is not ineligibility: polling now would erase the armed
+            // interval. Revoked permission or consent does not wait.
+            if (access && state.value.data.consent.appUsage && !state.value.demo) {
+                availabilityChecking.first { !it }
+                if (!foreground) return
+            }
             val revision = state.value.data.revision
             val signal = usageMonitor.poll(state.value.data.consent.appUsage, access, canInspectUsage())
             usageError.value = false
             if (signal != null && foreground && state.value.data.revision == revision && app.usageReader.hasAccess()) session.onAiUsage(signal)
         } catch (c: CancellationException) { throw c }
-        catch (_: Exception) { usageError.value = true; session.setUsageAccess(false) }
+        catch (_: Exception) { usageError.value = true; session.setUsageAccess(app.usageReader.hasAccess()) }
     }
     val appearance = app.appearanceStore.state
     internal val avatarController = sharedAvatar ?: app.newAvatarController()
@@ -338,13 +384,25 @@ class MiraViewModel @JvmOverloads constructor(
     fun setReduceMotion(reduce: Boolean) = appearanceChange { app.appearanceStore.setReduceMotion(reduce) }
     fun setFont(font: FontChoice) = appearanceChange { app.appearanceStore.setFont(font) }
     fun setEditorTheme(theme: EditorTheme?) = appearanceChange { app.appearanceStore.setEditorTheme(theme) }
-    fun setTerminalChat(enabled: Boolean) = appearanceChange { app.appearanceStore.setTerminalChat(enabled) }
+    fun setTerminalChat(enabled: Boolean) = appearanceChange {
+        val current = app.appearanceStore.state.value
+        app.appearanceStore.setTerminalChat(enabled)
+        if (!enabled && current.editorTheme == null && current.backgroundHex == com.aislebyte.mira.appearance.BackgroundPreset.INK.hex) {
+            app.appearanceStore.setBackground("#FFFFFF")
+        } else if (enabled && current.editorTheme == null && current.backgroundHex in setOf("#FFFFFF", com.aislebyte.mira.appearance.BackgroundPreset.WHITE.hex)) {
+            app.appearanceStore.setBackground(com.aislebyte.mira.appearance.BackgroundPreset.INK.hex)
+        }
+    }
     fun setAppearanceStyle(style: AppearanceStyle) = appearanceChange { app.appearanceStore.setStyle(style) }
     fun setFontSize(percent: Int) = appearanceChange { app.appearanceStore.setSize(percent) }
     fun adjustFontSize(delta: Int) = appearanceChange { app.appearanceStore.adjustSize(delta) }
+    fun setChatPalette(dark: Boolean) = appearanceChange {
+        if (dark) app.appearanceStore.setEditorTheme(EditorTheme.DARK_MODERN)
+        else check(app.appearanceStore.setBackground("#FFFFFF"))
+    }
     fun setBackground(hex: String) = appearanceChange { check(app.appearanceStore.setBackground(hex)) }
     fun resetAppearance() = appearanceChange { app.appearanceStore.reset() }
-    private val aiAvailability = AiAvailabilityMonitor(viewModelScope) { app.localEngine.status() }
+    private val aiAvailability = AiAvailabilityMonitor(viewModelScope, availabilityLookup)
     val availability = aiAvailability.state
     val availabilityChecking = aiAvailability.checking
     private fun newChatScope() = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
@@ -378,7 +436,14 @@ class MiraViewModel @JvmOverloads constructor(
             }
         }
     } }
-    fun retryOpen() { viewModelScope.launch { session.initialize() } }
+    fun retryOpen() {
+        viewModelScope.launch {
+            app.roomBackupMutex.withLock {
+                session.initialize()
+                resumeBackupCleanup()
+            }
+        }
+    }
     fun refreshAvailability() { if (!state.value.busy && download?.isActive != true) aiAvailability.refresh() }
     fun send(text: String, onAccepted: () -> Unit = {}) {
         if (text in pendingDrafts) return
@@ -452,7 +517,20 @@ class MiraViewModel @JvmOverloads constructor(
             syncHorrorNotices()
         }
         viewModelScope.launch {
-            session.updateConsent(scope, allowed)
+            if (scope == ConsentScope.HISTORY || scope == ConsentScope.MEMORY) {
+                app.roomBackupMutex.withLock {
+                    if (allowed) {
+                        if (resumeBackupCleanup()) session.updateConsent(scope, true)
+                    } else {
+                        dismissBackupDeletionFailure()
+                        val pending = backupCleanup.getString(roomId, null)
+                        val requested = if (pending == ConsentScope.HISTORY.name) ConsentScope.HISTORY.name else scope.name
+                        if (removeBackups(BackupDeletionFailure.CONSENT) {
+                            check(backupCleanup.edit().putString(roomId, requested).commit())
+                        }) resumeBackupCleanup()
+                    }
+                }
+            } else session.updateConsent(scope, allowed)
             if (scope == ConsentScope.APP_USAGE && !allowed) try { usageMonitor.reset() }
             catch (c: CancellationException) { throw c }
             catch (_: Exception) { usageError.value = true }
@@ -497,7 +575,6 @@ class MiraViewModel @JvmOverloads constructor(
     fun setIntensity(intensity: Int) { stopVoice(); if (intensity <= 0) stopExtraHorror(); viewModelScope.launch { session.setIntensity(intensity) } }
     private fun clearPhotoCleanup() {
         breakupPhotoOffer.value = false
-        duplicatePhotos.value?.commit?.cancel()
         duplicatePhotos.value = null
         captureQuestion.value = null
         gameTheme.value = null
@@ -506,13 +583,163 @@ class MiraViewModel @JvmOverloads constructor(
         personPhotoCleanup.value?.work?.cancel()
         personPhotoCleanup.value = null
     }
-    fun clear() { stopVoice(); stopExtraHorror(); usageRefresh.cancel(); clearPhotoCleanup(); viewModelScope.launch {
-        session.clearConversation()
-        try { usageMonitor.reset() } catch (c: CancellationException) { throw c } catch (_: Exception) { usageError.value = true }
-    } }
+    private suspend fun resumeBackupCleanup(): Boolean {
+        val pending = backupCleanup.getString(roomId, null) ?: return true
+        val scope = ConsentScope.valueOf(pending)
+        if (!storeWithdrawal(scope)) return false
+        return removeBackups(BackupDeletionFailure.CONSENT) {
+            if (scope == ConsentScope.HISTORY) app.roomBackups.clearBackups(roomId)
+            else app.roomBackups.forgetMemories(roomId)
+            check(backupCleanup.edit().remove(roomId).commit())
+        }
+    }
+
+    private suspend fun storeWithdrawal(scope: ConsentScope): Boolean {
+        session.updateConsent(scope, false) // No-op if the room is not loaded.
+        if (state.value.loaded) return true
+        backupDeletionFailureState.value = BackupDeletionFailure.CONSENT
+        return false
+    }
+
+    /**
+     * Call only after erasing this room's backups, while holding roomBackupMutex. The pending marker
+     * is the only record of an unfinished withdrawal, so it stays until that withdrawal is stored.
+     */
+    private suspend fun settlePendingWithdrawal(): Boolean {
+        val pending = backupCleanup.getString(roomId, null) ?: return true
+        if (!state.value.loaded) session.initialize()
+        if (!storeWithdrawal(ConsentScope.valueOf(pending))) return false
+        return removeBackups(BackupDeletionFailure.CONSENT) {
+            check(backupCleanup.edit().remove(roomId).commit())
+        }
+    }
+
+    internal fun retryBackupCleanup() {
+        dismissBackupDeletionFailure()
+        retryOpen()
+    }
+
+    internal fun clearCorruptedBackupsAndResume() {
+        val failure = backupDeletionFailureState.value ?: return
+        val pendingDelete = pendingMemoryDeleteId.takeIf { failure == BackupDeletionFailure.MEMORY }
+        viewModelScope.launch {
+            app.roomBackupMutex.withLock {
+                // A failed erase keeps the same dialog, with its recovery action, on screen.
+                if (!removeBackups(failure) { app.roomBackups.clearBackups(roomId) }) return@withLock
+                if (!settlePendingWithdrawal()) return@withLock
+                dismissBackupDeletionFailure()
+                if (pendingDelete != null) session.deleteMemory(pendingDelete)
+            }
+        }
+    }
+
+    internal fun dismissBackupDeletionFailure() {
+        backupDeletionFailureState.value = null
+        pendingMemoryDeleteId = null
+    }
+
+    private suspend fun removeBackups(kind: BackupDeletionFailure, action: () -> Unit): Boolean {
+        return try {
+            withContext(Dispatchers.IO) { action() }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            backupDeletionFailureState.value = kind
+            false
+        }
+    }
+
+    /** [onCleared] runs only after this room's backups and conversation were erased. */
+    fun clear(onCleared: () -> Unit = {}) {
+        stopVoice()
+        stopExtraHorror()
+        usageRefresh.cancel()
+        clearPhotoCleanup()
+        viewModelScope.launch {
+            val cleared = app.roomBackupMutex.withLock {
+                if (!removeBackups(BackupDeletionFailure.ROOM) { app.roomBackups.clearBackups(roomId) }) {
+                    return@withLock false
+                }
+                pendingMemoryDeleteId = null
+                session.clearConversation()
+                if (!state.value.loaded) return@withLock false
+                settlePendingWithdrawal() // Reports its own failure; the conversation is already cleared.
+                true
+            }
+            if (!cleared) return@launch
+            onCleared()
+            try { usageMonitor.reset() } catch (c: CancellationException) { throw c } catch (_: Exception) { usageError.value = true }
+        }
+    }
+
     fun remember(id: String) { stopVoice(); viewModelScope.launch { session.remember(id) } }
-    fun deleteMemory(id: String) { stopVoice(); viewModelScope.launch { session.deleteMemory(id) } }
-    suspend fun correctMemory(id: String, text: String): Boolean { stopVoice(); return session.correctMemory(id, text) }
+    fun deleteMemory(id: String) = deleteMemory(id, false)
+
+    internal fun confirmLegacyForget(confirmed: Boolean) {
+        val id = legacyForgetState.value ?: return
+        legacyForgetState.value = null
+        if (confirmed) deleteMemory(id, true)
+    }
+
+    private fun deleteMemory(id: String, clearLegacy: Boolean) {
+        stopVoice()
+        viewModelScope.launch {
+            app.roomBackupMutex.withLock {
+                val memory = state.value.data.memories.find { it.id == id } ?: return@withLock
+                var needsConfirmation = false
+                val cleaned = removeBackups(BackupDeletionFailure.MEMORY) {
+                    val legacy = memory.incompleteLineage && app.roomBackups.hasLegacyBackups(roomId)
+                    when {
+                        legacy && !clearLegacy -> needsConfirmation = true
+                        legacy -> app.roomBackups.clearBackups(roomId)
+                        else -> app.roomBackups.forgetMemories(roomId, memory.lineageIds)
+                    }
+                }
+                if (needsConfirmation) legacyForgetState.value = id
+                else if (cleaned) {
+                    pendingMemoryDeleteId = null
+                    session.deleteMemory(id)
+                } else {
+                    pendingMemoryDeleteId = id
+                }
+            }
+        }
+    }
+    /**
+     * Old revisions leave the backups before the new one is stored. A failure at any step can leave a
+     * backup without this memory, but never lets a saved correction coexist with superseded text.
+     */
+    internal suspend fun correctMemory(id: String, text: String, eraseLegacyBackups: Boolean = false): MemoryCorrection {
+        stopVoice()
+        return app.roomBackupMutex.withLock {
+            val current = state.value
+            val old = current.data.takeIf { current.loaded }?.correctableMemory(id, text)
+                ?: return@withLock MemoryCorrection.NOT_SAVED
+            var needsErase = false
+            var holders = emptySet<String>()
+            val cleaned = removeBackups(BackupDeletionFailure.CORRECTION) {
+                val legacy = old.incompleteLineage && app.roomBackups.hasLegacyBackups(roomId)
+                when {
+                    legacy && !eraseLegacyBackups -> needsErase = true
+                    legacy -> app.roomBackups.clearBackups(roomId)
+                    else -> holders = app.roomBackups.forgetMemories(roomId, old.lineageIds)
+                }
+            }
+            if (!cleaned) return@withLock MemoryCorrection.BACKUP_FAILED
+            if (needsErase) return@withLock MemoryCorrection.NEEDS_LEGACY_ERASE
+            if (!session.correctMemory(id, text)) return@withLock MemoryCorrection.NOT_SAVED
+            val stored = state.value.data.memories.firstOrNull { it.supersedes == id }
+            if (stored != null && holders.isNotEmpty()) try {
+                withContext(Dispatchers.IO) { app.roomBackups.restoreMemory(roomId, holders, stored) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The correction is saved; a backup missing the new revision holds nothing stale.
+            }
+            MemoryCorrection.SAVED
+        }
+    }
     fun stopEffect(id: String? = null, completed: Boolean = false) {
         if (id == null) {
             discardExitSelection()
@@ -564,8 +791,53 @@ class MiraViewModel @JvmOverloads constructor(
     internal suspend fun suggestPrivateTerms(source: String) =
         if (foreground) app.localEngine.suggestPrivateTerms(source) else null
 
-    internal suspend fun suggestScreenshotRedactions(lines: List<String>): Set<Int>? =
+    internal suspend fun suggestScreenshotRedactions(lines: List<String>): ModelSuggestions<Set<Int>>? =
         if (foreground) app.localEngine.suggestScreenshotRedactions(lines) else null
+
+    /** Runs ONLY_ON_DEVICE summarization when foreground and not in scripted demo mode. */
+    internal suspend fun summarizeRoomOnDevice(messages: List<Message>, korean: Boolean): String? {
+        if (!foreground || state.value.demo) return null
+        val visible = messages.filterNot { it.role == Role.MEMORY_SOURCE }.takeLast(16)
+        if (visible.isEmpty()) return null
+        val transcript = visible.joinToString("\n") { msg ->
+            val speaker = if (msg.role == Role.USER) "User" else "MIRA"
+            "$speaker: ${msg.text.replace('\n', ' ').take(180)}"
+        }.take(2_400)
+        return app.localEngine.summarizeConversation(transcript, korean)
+    }
+
+    internal suspend fun exportEncryptedBackup(roomTitle: String?): com.aislebyte.mira.rooms.EncryptedBackupInfo =
+        app.roomBackupMutex.withLock {
+            val current = state.value
+            val consent = current.data.consent
+            check(current.loaded && !backupCleanup.contains(roomId) && (consent.history || consent.memory)) {
+                "Conversation backup is unavailable"
+            }
+            val messages = if (consent.history) current.data.messages else emptyList()
+            val memories = if (consent.memory) current.data.memories else emptyList()
+            withContext(Dispatchers.IO) {
+                app.roomBackups.exportRoom(roomId, roomTitle, messages, memories)
+            }
+        }
+
+    internal suspend fun listEncryptedBackups(): List<com.aislebyte.mira.rooms.EncryptedBackupInfo> =
+        app.roomBackupMutex.withLock {
+            check(!backupCleanup.contains(roomId)) { "Backup cleanup is pending" }
+            withContext(Dispatchers.IO) { app.roomBackups.listBackups(roomId) }
+        }
+
+    internal suspend fun clearEncryptedBackups(): Int =
+        app.roomBackupMutex.withLock {
+            val removed = withContext(Dispatchers.IO) { app.roomBackups.clearBackups(roomId) }
+            check(settlePendingWithdrawal()) { "Backup cleanup is pending" }
+            removed
+        }
+
+    internal suspend fun readEncryptedBackup(fileName: String): com.aislebyte.mira.rooms.DecryptedRoomBackup =
+        app.roomBackupMutex.withLock {
+            check(!backupCleanup.contains(roomId)) { "Backup cleanup is pending" }
+            withContext(Dispatchers.IO) { app.roomBackups.readBackup(roomId, fileName) }
+        }
 
     val stableLocalModel get() = app.localEngine.stableSelected
     fun selectStableLocalModel(stable: Boolean) {

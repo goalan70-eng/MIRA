@@ -39,7 +39,7 @@ internal fun plainField(text: String, max: Int): Boolean =
 // Six lines. Only plain labels, descriptions and a permutation reach the game engine.
 fun parseEscapeGame(raw: String): EscapeGame? {
     if (raw.length > 800) return null
-    val lines = raw.trim().lines().map(String::trim)
+    val lines = normalizedDesignLines(raw)
     if (lines.size != 6 || !plainField(lines[0], 48) || '|' in lines[0]) return null
     fun pair(line: String) = line.split('|').map(String::trim)
     val rooms = pair(lines[1])
@@ -50,8 +50,9 @@ fun parseEscapeGame(raw: String): EscapeGame? {
         EscapeClue(fields[0], fields[1])
     }
     if (clues.map { it.objectName.lowercase() }.distinct().size != 3) return null
-    if (lines[5].toSet() != setOf('1','2','3') || lines[5].length != 3) return null
-    return EscapeGame(lines[0], rooms, clues, lines[5].map { it.digitToInt() - 1 })
+    val perm = lines[5].filterNot(Char::isWhitespace)
+    if (perm.toSet() != setOf('1','2','3') || perm.length != 3) return null
+    return EscapeGame(lines[0], rooms, clues, perm.map { it.digitToInt() - 1 })
 }
 
 fun escapeDesignPrompt(theme: String, ko: Boolean): String = """

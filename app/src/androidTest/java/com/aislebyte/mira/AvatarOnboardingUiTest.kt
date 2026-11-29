@@ -27,14 +27,22 @@ class AvatarOnboardingUiTest {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val directory=File(context.cacheDir,"onboarding-${UUID.randomUUID()}")
         try {
-            val images=(1..3).map { index ->
+            val images=(1..6).map { index ->
                 val bitmap=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888).apply { eraseColor(0xff000000.toInt() or (index*0x304050)) }
                 FileAvatarAssetStore.fromBitmap(bitmap).also { bitmap.recycle() }
             }
             val requests=mutableListOf<AvatarRequest>()
+            val releases = List(images.size) { CompletableDeferred<Unit>() }
             val store=FileAvatarAssetStore(directory)
             val completion=InMemoryAvatarOnboardingStore()
-            val controller=AvatarController(object:AvatarGenerator { override suspend fun generate(request:AvatarRequest):AvatarImage { requests.add(request);return images[requests.lastIndex] } },store,{true},onboarding=completion)
+            val controller=AvatarController(object : AvatarGenerator {
+                override suspend fun generate(request: AvatarRequest): AvatarImage {
+                    val index = requests.size
+                    requests.add(request)
+                    releases[index].await()
+                    return images[index]
+                }
+            },store,{true},onboarding=completion)
             runBlocking { controller.initialize() }
             compose.setContent {
                 val state by controller.state.collectAsState();val scope=rememberCoroutineScope()
@@ -60,6 +68,17 @@ class AvatarOnboardingUiTest {
             compose.onNodeWithTag("onboarding_generate").assertIsNotEnabled()
             compose.onNodeWithTag("onboarding_consent").performScrollTo().performClick()
             compose.onNodeWithTag("onboarding_generate").performClick()
+            releases[0].complete(Unit)
+            compose.waitUntil(10_000) { controller.state.value.candidates.firstOrNull()?.status == AvatarCandidateStatus.READY }
+            compose.onNodeWithTag("onboarding_progress").assertIsDisplayed()
+            compose.onNodeWithTag("onboarding_skip").assertIsNotEnabled()
+            compose.onNodeWithTag("onboarding_candidate_0").assertIsNotEnabled()
+            compose.onNodeWithTag("onboarding_apply").assertDoesNotExist()
+            compose.onNodeWithTag("onboarding_regenerate").assertDoesNotExist()
+            compose.onNodeWithTag("onboarding_cancel").assertIsEnabled()
+            assertFalse(completion.completed)
+            releases[1].complete(Unit)
+            releases[2].complete(Unit)
             compose.waitUntil(10_000) { !controller.state.value.busy && controller.state.value.candidates.size==3 }
             assertEquals(3, requests.size)
             assertTrue(requests.all {
@@ -70,9 +89,19 @@ class AvatarOnboardingUiTest {
             assertNull(runBlocking { store.load() })
             compose.onNodeWithTag("onboarding_apply").assertIsNotEnabled()
             compose.onNodeWithTag("onboarding_candidate_2").performScrollTo().performClick()
+            compose.onNodeWithTag("onboarding_apply").assertIsEnabled()
+            compose.onNodeWithTag("onboarding_regenerate").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("onboarding_progress").assertIsDisplayed()
+            assertNull(controller.state.value.selectedCandidate)
+            assertNull(runBlocking { store.load() })
+            releases.drop(3).forEach { it.complete(Unit) }
+            compose.waitUntil(10_000) { !controller.state.value.busy && controller.state.value.candidates.size == 3 }
+            assertEquals(6, requests.size)
+            compose.onNodeWithTag("onboarding_apply").assertIsNotEnabled()
+            compose.onNodeWithTag("onboarding_candidate_2").performScrollTo().performClick()
             compose.onNodeWithTag("onboarding_apply").performClick()
             compose.waitUntil(10_000) { controller.state.value.active!=null }
-            assertArrayEquals(images[2].png,runBlocking { FileAvatarAssetStore(directory).load() }!!.png)
+            assertArrayEquals(images[5].png,runBlocking { FileAvatarAssetStore(directory).load() }!!.png)
             assertTrue(completion.completed)
         } finally { directory.listFiles()?.forEach { it.delete() };directory.delete() }
     }
@@ -113,5 +142,54 @@ class AvatarOnboardingUiTest {
         compose.waitUntil(5000) {controller.state.value.loaded}
         compose.onNodeWithTag("avatar_retry_load").assertDoesNotExist()
         assertEquals(2,reads);assertEquals(0,writes);assertEquals(0,clears)
+    }
+
+    @Test fun customInputOptionAppearsAndFlowsIntoSummaryAndRequest() {
+        val requests = mutableListOf<AvatarRequest>()
+        val controller = AvatarController(object : AvatarGenerator {
+            override suspend fun generate(request: AvatarRequest): AvatarImage {
+                requests += request
+                val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF224466.toInt()) }
+                return FileAvatarAssetStore.fromBitmap(bitmap).also { bitmap.recycle() }
+            }
+        }, object : AvatarAssetStore {
+            override suspend fun load(): AvatarImage? = null
+            override suspend fun save(image: AvatarImage) = Unit
+            override suspend fun clear() = Unit
+        }, { true })
+        runBlocking { controller.initialize() }
+        compose.setContent {
+            val state by controller.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            MiraTheme(AppearanceSettings()) {
+                AvatarQuestionnaireContent(
+                    state, true, true,
+                    { scope.launch { controller.updatePreferences(it) } },
+                    { scope.launch { controller.setQuestionStep(it) } },
+                    { scope.launch { controller.setConsent(it) } },
+                    { scope.launch { controller.generateCandidates(it) } },
+                    { scope.launch { controller.selectCandidate(it) } },
+                    { scope.launch { controller.apply() } },
+                    { scope.launch { controller.skipOnboarding() } },
+                    { scope.launch { controller.cancel() } },
+                    Modifier.fillMaxSize(),
+                )
+            }
+        }
+        compose.onNodeWithTag("onboarding_gender_CUSTOM").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding_gender_custom_input").performScrollTo().performTextInput("따뜻한 인상")
+        compose.onNodeWithTag("onboarding_next").performClick()
+        compose.onNodeWithTag("onboarding_next").performClick()
+        compose.onNodeWithTag("onboarding_next").performClick()
+        compose.onNodeWithTag("onboarding_next").performClick()
+        compose.onNodeWithTag("onboarding_style_CUSTOM").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding_style_custom_input").performScrollTo().performTextInput("수채화풍")
+        compose.onNodeWithTag("onboarding_next").performClick()
+        compose.onNodeWithTag("onboarding_summary").assertTextContains("따뜻한 인상", substring = true)
+        compose.onNodeWithTag("onboarding_summary").assertTextContains("수채화풍", substring = true)
+        compose.onNodeWithTag("onboarding_consent").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding_generate").performClick()
+        compose.waitUntil(10_000) { !controller.state.value.busy && requests.size == 3 }
+        assertTrue(requests.all { it.prompt().contains("따뜻한 인상") && it.prompt().contains("수채화풍") })
     }
 }

@@ -23,7 +23,7 @@ internal class FirebaseHorrorPortraitDirector(
     private val writer by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName, onDeviceConfig = OnDeviceConfig(mode = InferenceMode.ONLY_IN_CLOUD),
-            generationConfig = generationConfig { temperature = 1f; maxOutputTokens = 384 },
+            generationConfig = generationConfig { temperature = 1f; maxOutputTokens = 768 },
         )
     }
 

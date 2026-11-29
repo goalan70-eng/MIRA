@@ -10,7 +10,7 @@ data class MessageEntity(
     val memorySourceCipherText: String? = null,
 )
 @Entity(tableName = "memories", indices = [Index("ownerId"), Index("sourceMessageId")])
-data class MemoryEntity(@PrimaryKey val id: String, val ownerId: String, val sourceMessageId: String, val cipherText: String, val evidence: String, val revision: Long, val supersedes: String?)
+data class MemoryEntity(@PrimaryKey val id: String, val ownerId: String, val sourceMessageId: String, val cipherText: String, val evidence: String, val revision: Long, val supersedes: String?, val lineageCipherText: String? = null)
 @Entity(tableName = "settings")
 data class SettingsEntity(@PrimaryKey val id: Int = 1, val payload: String)
 
@@ -36,11 +36,16 @@ interface MiraDao {
     @Query("DELETE FROM memories") suspend fun clearMemories()
 }
 
-@Database(entities = [MessageEntity::class, MemoryEntity::class, SettingsEntity::class], version = 2, exportSchema = false)
+@Database(entities = [MessageEntity::class, MemoryEntity::class, SettingsEntity::class], version = 3, exportSchema = false)
 abstract class MiraDatabase : RoomDatabase() {
     abstract fun dao(): MiraDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE memories ADD COLUMN lineageCipherText TEXT")
+            }
+        }
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN memorySourceCipherText TEXT")

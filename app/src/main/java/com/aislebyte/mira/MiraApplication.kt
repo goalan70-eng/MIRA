@@ -7,9 +7,14 @@ import android.os.LocaleList
 import android.os.SystemClock
 import com.aislebyte.mira.shortcut.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.aislebyte.core.ConsentScope
+import com.aislebyte.mira.rooms.RoomEncryptedBackupStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import androidx.core.content.edit
 import androidx.room.Room
 import com.aislebyte.core.ChatSession
 import com.aislebyte.core.Language
@@ -31,6 +36,9 @@ class MiraApplication : Application() {
         private set
     private val historyChanges = MutableStateFlow(0L)
     internal val savedHistoryVersion = historyChanges.asStateFlow()
+    internal val roomBackupMutex = Mutex()
+    internal val backupCleanup by lazy { getSharedPreferences("mira-backup-cleanup", MODE_PRIVATE) }
+    internal val roomBackups by lazy { RoomEncryptedBackupStore(this) }
     private val databases = mutableMapOf<String, MiraDatabase>()
     private fun databaseName(room: String): String {
         require(validRoomId(room))
@@ -39,18 +47,35 @@ class MiraApplication : Application() {
     private fun database(room: String) = synchronized(databases) {
         databases.getOrPut(room) {
             Room.databaseBuilder(this, MiraDatabase::class.java, databaseName(room))
-                .addMigrations(MiraDatabase.MIGRATION_1_2).build()
+                .addMigrations(MiraDatabase.MIGRATION_1_2, MiraDatabase.MIGRATION_2_3).build()
         }
     }
     internal fun deleteRoomStorage(room: String) {
         require(room != DEFAULT_ROOM)
         val name = databaseName(room)
+        roomBackups.clearBackups(room)
         synchronized(databases) {
             databases.remove(room)?.close()
             if (getDatabasePath(name).exists()) check(deleteDatabase(name))
         }
         roomCipher(room).deleteKey()
         deleteSharedPreferences("mira-usage-$room")
+        getSharedPreferences(com.aislebyte.mira.rooms.AUTO_TITLE_PREFERENCES, MODE_PRIVATE).edit { remove(room) }
+        if (backupCleanup.contains(room)) check(backupCleanup.edit().remove(room).commit())
+    }
+    internal suspend fun resumeInactiveRoomBackupCleanup(room: String) = roomBackupMutex.withLock {
+        val pending = backupCleanup.getString(room, null) ?: return@withLock
+        val scope = ConsentScope.valueOf(pending)
+        val session = newSession(room)
+        session.initialize()
+        session.updateConsent(scope, false) // No-op if the room did not load.
+        // The session reports storage failures as state; throw so the room list retries later.
+        check(session.state.value.loaded) { "Pending backup cleanup could not store the withdrawal" }
+        withContext(Dispatchers.IO) {
+            if (scope == ConsentScope.HISTORY) roomBackups.clearBackups(room)
+            else roomBackups.forgetMemories(room)
+            check(backupCleanup.edit().remove(room).commit())
+        }
     }
     private val languagePreferences by lazy { getSharedPreferences("mira-language", MODE_PRIVATE) }
     internal fun applicationLanguage() = if (BuildConfig.COMPETITION_ENGLISH) Language.EN else Language.entries.firstOrNull {

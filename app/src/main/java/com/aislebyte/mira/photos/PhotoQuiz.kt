@@ -25,7 +25,7 @@ internal data class QuizQuestion(
 private const val KO_PHOTOS = """(?:(?:내|제|나의|우리)\s*)?(?:(?:갤러리(?:에\s*있는|의)?|앨범(?:에\s*있는|의)?|여행지?|풍경|추억)\s*){0,2}사진(?:들)?"""
 private const val KO_ACTION = """(?:시작(?:해|하자)|만들어|내|풀어|해|하자|할래|풀자|부탁해(?:요)?)(?:\s*(?:줘요?|주세요|보자|볼래요?))?"""
 private val koreanQuizRequest = Regex(
-    """(?:$KO_PHOTOS(?:으로|로|을\s*보고)?\s*(?:추억\s*)?퀴즈|(?:내\s*)?갤러리\s*퀴즈)(?:를)?\s*(?:$KO_ACTION)?""",
+    """(?:$KO_PHOTOS(?:으로|로|을\s*보고)?\s*(?:추억\s*)?퀴즈|(?:내\s*)?갤러리\s*퀴즈|추억\s*퀴즈)(?:를)?\s*(?:$KO_ACTION|하고\s*싶어(?:요)?)?""",
 )
 private val englishQuizRequest = Regex(
     """(?:please\s+)?(?:(?:(?:start|play|make|create)\s+(?:me\s+)?(?:a\s+)?)?(?:my\s+)?(?:gallery(?:\s+photo)?|photo|picture)\s+(?:memory\s+)?quiz|""" +

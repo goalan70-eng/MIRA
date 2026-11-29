@@ -38,8 +38,8 @@ fun fieldDesignPrompt(theme: String, ko: Boolean, motion: FieldMotion?): String 
 """.trimIndent()
 
 fun parseInventedField(raw: String, motionHint: FieldMotion? = null, pushRequired: Boolean = false): InventedField? {
-    if (raw.length > 540) return null
-    val lines = raw.trim().lines().map { it.trim() }
+    if (raw.length > 720) return null
+    val lines = normalizedDesignLines(raw, "FIELD")
     if (lines.size !in 8..12 || lines[0] != "FIELD" || !plainField(lines[1],48)) return null
     val names = lines[2].split('|').map(String::trim)
     if (names.size != 2 || names.any { !plainField(it,20) } || names[0].equals(names[1], true)) return null

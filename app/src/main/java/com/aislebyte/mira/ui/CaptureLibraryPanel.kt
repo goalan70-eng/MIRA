@@ -99,7 +99,7 @@ internal fun CaptureLibraryPanel(
     question: String?,
     t: MiraCopy,
     suggestTerms: suspend (String) -> List<String> = { emptyList() },
-    suggestRedactions: suspend (List<String>) -> Set<Int>? = { null },
+    suggestRedactions: suspend (List<String>) -> com.aislebyte.core.ModelSuggestions<Set<Int>>? = { null },
     onClose: () -> Unit,
 ) {
     val entries by library.entries.collectAsState()
@@ -350,7 +350,7 @@ internal fun CaptureLibraryPanel(
 @Composable
 private fun CapturePreview(
     library: CaptureLibrary, capture: SavedCapture, bounds: ScreenshotBounds?, t: MiraCopy,
-    suggestRedactions: suspend (List<String>) -> Set<Int>?,
+    suggestRedactions: suspend (List<String>) -> com.aislebyte.core.ModelSuggestions<Set<Int>>?,
 ) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loaded by remember { mutableStateOf(false) }

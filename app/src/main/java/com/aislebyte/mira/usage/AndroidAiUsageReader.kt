@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Returns one local aggregate. No event, cross-app identifier, or class name leaves this call. */
 class AndroidAiUsageReader(context: Context) : AiUsageReader {
@@ -36,8 +37,9 @@ class AndroidAiUsageReader(context: Context) : AiUsageReader {
                 if (!hasAccess()) return@withContext null
                 val manager = appContext.getSystemService(UsageStatsManager::class.java) ?: return@withContext null
                 // Android R+ can return null while the user is not unlocked.
-                val events = manager.queryEvents(fromMillis, toMillis) ?: return@withContext null
-                val reducer = UsageEventsReducer(fromMillis, toMillis)
+                val warmup = (fromMillis - UsageEventsReducer.MAX_WINDOW_MILLIS).coerceAtLeast(0L)
+                val events = manager.queryEvents(warmup, toMillis) ?: return@withContext null
+                val reducer = UsageEventsReducer(fromMillis, toMillis, warmup)
                 val event = UsageEvents.Event()
                 // getInstanceId is NOT part of the public SDK, including API 36.1. Use only
                 // short-lived allowlisted activity identities, with no reflection/hidden APIs.
@@ -46,8 +48,10 @@ class AndroidAiUsageReader(context: Context) : AiUsageReader {
                 var count = 0
                 while (events.hasNextEvent()) {
                     currentCoroutineContext().ensureActive()
-                    if (++count > UsageEventsReducer.MAX_EVENTS || !events.getNextEvent(event)) return@withContext null
+                    if (!events.getNextEvent(event)) throw IOException("Incomplete usage interval")
                     val kind = eventKind(event.eventType)
+                    if (kind == UsageEventKind.OTHER) continue
+                    if (++count > UsageEventsReducer.MAX_EVENTS) throw IOException("Incomplete usage interval")
                     var target: AiApp? = null
                     var activityId = 0
                     if (kind == UsageEventKind.RESUMED || kind == UsageEventKind.PAUSED || kind == UsageEventKind.STOPPED) {
@@ -61,7 +65,7 @@ class AndroidAiUsageReader(context: Context) : AiUsageReader {
                     }
                     reducer.accept(event.timeStamp, kind, target, activityId)
                 }
-                if (!hasAccess()) null else reducer.totalMillis()
+                if (!hasAccess()) null else reducer.totalMillis() ?: throw IOException("Invalid usage interval")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: RuntimeException) {

@@ -135,17 +135,26 @@ internal class FocusBriefing(
                     refreshAccess()
                     ensureActive()
                 }
-                val labels = withTimeoutOrNull(30_000L) {
-                    infer(batch.map { it.title to it.text })
-                } ?: return@launch
+                val labels = MutableList(batch.size) { BriefingPriority.UNSORTED }
+                repeat(2) {
+                    ensureActive()
+                    val unresolved = labels.indices.filter { labels[it] == BriefingPriority.UNSORTED }
+                    if (unresolved.isNotEmpty()) {
+                        val result = withTimeoutOrNull(15_000L) {
+                            infer(unresolved.map { batch[it].title to batch[it].text })
+                        }
+                        if (result?.size == unresolved.size) {
+                            unresolved.zip(result).forEach { (index, priority) -> labels[index] = priority }
+                        }
+                    }
+                }
                 synchronized(this@FocusBriefing) {
                     refreshAccess()
                     ensureActive()
-                    if (labels.size != batch.size || labels.any { it == BriefingPriority.UNSORTED }) return@launch
                     workingKeys = workingKeys - batch.map { it.key }.toSet()
                     batch.zip(labels).forEach { (entry, label) ->
                         val current = items[entry.key]
-                        if (current?.entry === entry) items[entry.key] = current.copy(entry = entry.copy(priority = label))
+                        if (current?.entry === entry && label != BriefingPriority.UNSORTED) items[entry.key] = current.copy(entry = entry.copy(priority = label))
                     }
                     publish()
                 }

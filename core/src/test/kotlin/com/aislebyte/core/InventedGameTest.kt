@@ -114,4 +114,16 @@ Cool|*|-1 1"""
         assertTrue(prompts.all { "다리를 완성" in it })
         assertNotEquals(prompts[0], prompts[1])
     }
+
+    @Test fun parsersTolerateMarkdownFencesBlankLinesAndKoreanQuizAnswerSuffixes() = runBlocking {
+        val fencedRules = "Here is your game:\n```text\n$rescue\n```".replace("B>=6", "B>=6\n")
+        assertNotNull(parseInventedGame(fencedRules))
+        val doubleEqOrbit = orbit.replace("A=5", "A==5")
+        assertNotNull(parseInventedGame(doubleEqOrbit))
+        val fencedQuiz = "```\n우주 퀴즈\n\n붉은 행성은? | 화성 | 금성 | 지구 | 1번 | 화성은 붉어요.\n지구의 위성은? | 태양 | 달 | 화성 | 2번 | 달은 지구를 돌아요.\n별은? | 금성 | 수성 | 태양 | 3번 | 태양은 별이에요.\n```"
+        val quiz = requireNotNull(createPocketGame("우주 퀴즈", true, PocketGenre.QUIZ) { fencedQuiz } as? PocketCreation.Quiz)
+        assertEquals(listOf(0, 1, 2), quiz.design.questions.map { it.answer })
+        val spacedArcade = "```text\nDUEL\n\n별빛 결투\n기사 | 드래곤\n1 2 3 1 2 3\n```"
+        assertNotNull(parseArcadeDesign(PocketGenre.DUEL, spacedArcade))
+    }
 }

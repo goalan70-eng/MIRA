@@ -83,9 +83,21 @@ class AppearanceUiTest {
             val pixels = compose.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
             return pixels[pixels.width * 3 / 4, pixels.height / 12].toArgb()
         }
+        fun assertPreview(expected: Int, tag: String) {
+            val actual = sampleBackground(tag)
+            // The emulator can round an opaque color by one step during screenshot capture.
+            for (shift in listOf(0, 8, 16, 24)) {
+                val expectedChannel = (expected ushr shift) and 0xff
+                val actualChannel = (actual ushr shift) and 0xff
+                org.junit.Assert.assertTrue(
+                    "Unexpected background for $tag: ${actual.toUInt().toString(16)}",
+                    kotlin.math.abs(expectedChannel - actualChannel) <= 1,
+                )
+            }
+        }
         open()
         choose("LIGHT_MODERN")
-        org.junit.Assert.assertEquals(EditorTheme.LIGHT_MODERN.colors.background, sampleBackground("candidate_preview"))
+        assertPreview(EditorTheme.LIGHT_MODERN.colors.background, "candidate_preview")
         compose.onNodeWithTag("editor_theme_LIGHT_MODERN").assertIsSelected()
         org.junit.Assert.assertEquals(custom, store.state.value)
         compose.onNodeWithTag("cancel_editor_theme").performClick()
@@ -95,7 +107,7 @@ class AppearanceUiTest {
         compose.onNodeWithTag("apply_editor_theme").performClick()
         val chosen = custom.copy(editorTheme = EditorTheme.MIDNIGHT)
         compose.waitUntil(5000) { store.state.value == chosen }
-        org.junit.Assert.assertEquals(EditorTheme.MIDNIGHT.colors.background, sampleBackground("appearance_preview"))
+        assertPreview(EditorTheme.MIDNIGHT.colors.background, "appearance_preview")
         compose.activityRule.scenario.recreate()
         org.junit.Assert.assertEquals(chosen, com.aislebyte.mira.appearance.AppearanceStore(compose.activity).state.value)
         open()

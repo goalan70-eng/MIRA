@@ -9,6 +9,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -108,7 +110,7 @@ private fun Modifier.directedMove(frame: HorrorVisualFrame, surface: SceneSurfac
 }
 
 @Composable
-internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: HorrorVisualFrame, availability: Availability, t: MiraCopy, accent: Color, setDemo: (Boolean) -> Unit, title: String, rooms: () -> Unit, settings: () -> Unit, exit: () -> Unit, glitch: SceneEffect? = frame.intrusion, menuState: MutableState<Boolean> = remember { mutableStateOf(false) }, sceneProgress: Float = 0f) {
+internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: HorrorVisualFrame, availability: Availability, t: MiraCopy, accent: Color, setDemo: (Boolean) -> Unit, title: String, rooms: () -> Unit, settings: () -> Unit, exit: () -> Unit, glitch: SceneEffect? = frame.intrusion, menuState: MutableState<Boolean> = remember { mutableStateOf(false) }, sceneProgress: Float = 0f, onNewChat: (() -> Unit)? = null) {
     var modeMenu by menuState
     val headerShift = if (glitch != SceneEffect.HEADER_SHIFT) Modifier else Modifier.testTag("glitch_header_shift").drawWithContent {
         drawContent()
@@ -131,117 +133,382 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
     val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val compactPortrait = WindowInsets.ime.getBottom(density) > 0 || windowHeight < 540.dp || density.fontScale >= 1.3f
     val terminal = LocalAppearanceSettings.current.terminalChat
-    val portraitSize = if (compactPortrait) 48.dp else if (terminal) 96.dp else 72.dp
-    Row(Modifier.fillMaxWidth().then(seam).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = rooms, modifier = Modifier.size(48.dp).testTag("conversation_rooms_button")) {
-            Icon(MiraIcons.Rooms, t("대화방", "Conversations"), Modifier.size(19.dp), tint = MiraPalette.Muted)
+    val portraitSize = when {
+        !terminal -> if (compactPortrait) 44.dp else 64.dp
+        compactPortrait -> 56.dp
+        else -> 84.dp
+    }
+    val statusDotColor = when {
+        state.demo -> accent
+        availability == Availability.AVAILABLE -> MiraPalette.Sage
+        availability == Availability.DOWNLOADING -> accent.copy(alpha = .7f)
+        else -> MiraPalette.Muted.copy(alpha = .55f)
+    }
+    val statusSummary = if (state.demo) {
+        t("스크립트 데모 · 실제 AI 추론 아님", "Scripted demo · no AI inference")
+    } else {
+        val aiStatus = when (availability) {
+            Availability.AVAILABLE -> t("기기 AI", "On-device AI")
+            Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing on-device AI")
+            else -> t("기기 AI 준비 필요", "On-device AI not ready")
         }
-        Column(Modifier.weight(1f).then(headerShift), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.testTag("portrait_creep") else Modifier) {
-                MiraAvatar(state.data.stage, avatar.emotion, avatar.frozen, "MIRA", Modifier.size(portraitSize).sceneAnchor(LayerTarget.AVATAR).sceneLayers(LayerTarget.AVATAR, frame.layers, sceneProgress).directedMove(frame, SceneSurface.AVATAR, sceneProgress).then(
-                    if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.clip(CircleShape).drawWithContent {
-                        val zoom = 1f + sceneProgress * (.10f + .017f * state.data.nextTurn.coerceIn(1L, 12L))
-                        scale(zoom) { this@drawWithContent.drawContent() }
-                        drawCircle(Color.Black.copy(alpha = .17f * sceneProgress))
-                    } else Modifier).testTag("mira_avatar"),
-                    reducedMotion = !avatar.animate, stateLabel = avatar.state.label(t.ko), terminal = terminal,
-                    revealEyes = state.data.consent.horror && glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f,
-                    horrorActive = state.data.consent.horror && (avatar.horrorActive ||
-                        glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f))
-                if (frame.intrusion == SceneEffect.PORTRAIT_ABSENCE) {
-                    Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).size(18.dp)
-                        .border(1.dp, MiraPalette.Muted, CircleShape).testTag("director_empty_portrait"))
-                }
-                if (frame.avatarMark != null) Text(frame.avatarMark, style = MaterialTheme.typography.labelMedium,
-                    color = MiraPalette.Text, modifier = Modifier.align(Alignment.BottomEnd)
-                        .background(MiraPalette.Panel, CircleShape).testTag("director_mark_avatar").clearAndSetSemantics {})
+        t.modeTitle(state.data.chatMode) + " · " + aiStatus
+    }
+    val headerBg = if (terminal) MiraPalette.Panel else MiraPalette.Ink
+    val portraitNode: @Composable () -> Unit = {
+        Box(if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.testTag("portrait_creep") else Modifier) {
+            MiraAvatar(state.data.stage, avatar.emotion, avatar.frozen, "MIRA", Modifier.size(portraitSize).sceneAnchor(LayerTarget.AVATAR).sceneLayers(LayerTarget.AVATAR, frame.layers, sceneProgress).directedMove(frame, SceneSurface.AVATAR, sceneProgress).then(
+                if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.clip(CircleShape).drawWithContent {
+                    val zoom = 1f + sceneProgress * (.10f + .017f * state.data.nextTurn.coerceIn(1L, 12L))
+                    scale(zoom) { this@drawWithContent.drawContent() }
+                    drawCircle(Color.Black.copy(alpha = .17f * sceneProgress))
+                } else Modifier).testTag("mira_avatar"),
+                reducedMotion = !avatar.animate, stateLabel = avatar.state.label(t.ko), terminal = terminal,
+                revealEyes = state.data.consent.horror && glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f,
+                horrorActive = state.data.consent.horror && (avatar.horrorActive ||
+                    glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f))
+            if (frame.intrusion == SceneEffect.PORTRAIT_ABSENCE) {
+                Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).size(18.dp)
+                    .border(1.dp, MiraPalette.Muted, CircleShape).testTag("director_empty_portrait"))
             }
-            Box(contentAlignment = Alignment.Center) {
-                TextButton(onClick = { modeMenu = true }, enabled = state.loaded, modifier = Modifier.fillMaxWidth().testTag("mode_button"), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val roll = if (glitch != SceneEffect.TITLE_ROLL) Modifier else Modifier.testTag("glitch_title_roll").drawWithContent {
-                                val split = size.height * .42f
-                                clipRect(bottom = size.height - split) {
-                                    translate(top = -split) { this@drawWithContent.drawContent() }
-                                }
-                                clipRect(top = size.height - split) {
-                                    translate(top = size.height - split) { this@drawWithContent.drawContent() }
-                                }
-                            }
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).sceneAnchor(LayerTarget.TITLE).sceneLayers(LayerTarget.TITLE, frame.layers, sceneProgress).directedMove(frame, SceneSurface.TITLE, sceneProgress).then(roll),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.titleMedium.fontFamily), color = MiraPalette.Text)
-                            Icon(MiraIcons.Chevron, null, Modifier.padding(start = 5.dp).size(13.dp), tint = MiraPalette.Muted)
+            if (frame.avatarMark != null) Text(frame.avatarMark, style = MaterialTheme.typography.labelMedium,
+                color = MiraPalette.Text, modifier = Modifier.align(Alignment.BottomEnd)
+                    .background(MiraPalette.Panel, CircleShape).testTag("director_mark_avatar").clearAndSetSemantics {})
+        }
+    }
+    val titleMenuNode: @Composable (Modifier) -> Unit = { boxModifier ->
+        Box(boxModifier, contentAlignment = Alignment.Center) {
+            TextButton(
+                onClick = { modeMenu = true },
+                enabled = state.loaded,
+                shape = RoundedCornerShape(if (terminal) 2.dp else 12.dp),
+                modifier = Modifier.testTag("mode_button"),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val roll = if (glitch != SceneEffect.TITLE_ROLL) Modifier else Modifier.testTag("glitch_title_roll").drawWithContent {
+                        val split = size.height * .42f
+                        clipRect(bottom = size.height - split) {
+                            translate(top = -split) { this@drawWithContent.drawContent() }
                         }
-                        val subtitle = if (state.demo) {
-                            t("스크립트 데모 · 실제 AI 추론 아님", "Scripted demo · no AI inference")
-                        } else {
-                            val status = when (availability) {
-                                Availability.AVAILABLE -> t("기기 AI", "On-device AI")
-                                Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing on-device AI")
-                                else -> t("기기 AI 준비 필요", "On-device AI not ready")
-                            }
-                            t.modeTitle(state.data.chatMode) + " · " + status
+                        clipRect(top = size.height - split) {
+                            translate(top = size.height - split) { this@drawWithContent.drawContent() }
                         }
-                        Text(subtitle, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall, color = if (state.demo) accent else MiraPalette.Muted)
+                    }
+                    Text(
+                        title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).sceneAnchor(LayerTarget.TITLE).sceneLayers(LayerTarget.TITLE, frame.layers, sceneProgress).directedMove(frame, SceneSurface.TITLE, sceneProgress).then(roll),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.titleMedium.fontFamily,
+                        ),
+                        color = MiraPalette.Text,
+                    )
+                    Icon(MiraIcons.Chevron, null, Modifier.padding(start = 5.dp).size(13.dp), tint = MiraPalette.Muted)
+                }
+            }
+            DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }, containerColor = MiraPalette.Panel) {
+                DropdownMenuItem(text = { Column { Text(t("기기 AI", "On-device AI")); Text(availabilityLabel(availability, t), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted) } },
+                    leadingIcon = { Icon(MiraIcons.Shield, null, Modifier.size(18.dp)) },
+                    trailingIcon = { if (!state.demo) Icon(MiraIcons.Check, t("선택됨", "Selected"), Modifier.size(18.dp)) },
+                    onClick = { setDemo(false); modeMenu = false })
+                DropdownMenuItem(text = { Column { Text(t("스크립트 데모", "Scripted demo")); Text(t("고정 대사 · 실제 AI 추론 아님", "Preset dialogue · no AI inference"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted) } },
+                    leadingIcon = { Icon(MiraIcons.Spark, null, Modifier.size(18.dp)) },
+                    trailingIcon = { if (state.demo) Icon(MiraIcons.Check, t("선택됨", "Selected"), Modifier.size(18.dp)) },
+                    onClick = { setDemo(true); modeMenu = false }, modifier = Modifier.testTag("demo_switch"))
+                HorizontalDivider(color = MiraPalette.Line)
+                Text(if (state.data.consent.history) t("이 기기에만 대화 저장", "Chat saved on this device") else
+                    t("대화 저장 꺼짐", "Chat saving off"),
+                    style = MaterialTheme.typography.labelMedium, color = MiraPalette.Muted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                DropdownMenuItem(text = { Text(t("앱 나가기", "Exit app")) },
+                    leadingIcon = { Icon(MiraIcons.Exit, null, Modifier.size(18.dp)) },
+                    onClick = { modeMenu = false; exit() }, modifier = Modifier.testTag("menu_exit"))
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(headerBg).then(seam)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = rooms, modifier = Modifier.size(48.dp).testTag("conversation_rooms_button")) {
+                Icon(
+                    if (terminal) MiraIcons.Rooms else MiraIcons.Menu,
+                    if (terminal) t("대화방", "Conversations") else t("채팅 목록 열기", "Open chat list"),
+                    Modifier.size(19.dp),
+                    tint = MiraPalette.Muted,
+                )
+            }
+            titleMenuNode(Modifier.weight(1f).then(headerShift))
+            if (!terminal && onNewChat != null) {
+                IconButton(onClick = onNewChat, modifier = Modifier.size(44.dp).testTag("header_new_chat")) {
+                    Icon(MiraIcons.Compose, t("새 채팅", "New chat"), Modifier.size(19.dp), tint = MiraPalette.Text.copy(alpha = .78f))
+                }
+            }
+            IconButton(onClick = settings, modifier = Modifier.size(48.dp).testTag("settings_button")) {
+                Icon(MiraIcons.Settings, t("설정", "Settings"), Modifier.size(19.dp), tint = if (terminal) MiraPalette.Muted else MiraPalette.Text.copy(alpha = .78f))
+            }
+        }
+        if (terminal) {
+            // Pinned avatar viewport inside the terminal window frame, always visible while scrolling.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = if (compactPortrait) 4.dp else 8.dp)
+                    .background(MiraPalette.Ink, RoundedCornerShape(2.dp))
+                    .border(1.dp, MiraPalette.Line.copy(alpha = .85f), RoundedCornerShape(2.dp))
+                    .padding(horizontal = 10.dp, vertical = if (compactPortrait) 6.dp else 8.dp)
+                    .testTag("terminal_pinned_avatar_pane"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .border(1.dp, MiraPalette.Sage.copy(alpha = .45f), RoundedCornerShape(2.dp))
+                        .padding(3.dp),
+                ) {
+                    portraitNode()
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
+                        Text(
+                            if (state.demo) "MIRA // DEMO" else "MIRA // LIVE",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MiraPalette.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        statusSummary,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = if (state.demo) accent else MiraPalette.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!compactPortrait) {
+                        Text(
+                            "> status: ${avatar.state.label(t.ko)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MiraPalette.Sage.copy(alpha = .85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }, containerColor = MiraPalette.Panel) {
-                    DropdownMenuItem(text = { Column { Text(t("기기 AI", "On-device AI")); Text(availabilityLabel(availability, t), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted) } },
-                        leadingIcon = { Icon(MiraIcons.Shield, null, Modifier.size(18.dp)) },
-                        trailingIcon = { if (!state.demo) Icon(MiraIcons.Check, t("선택됨", "Selected"), Modifier.size(18.dp)) },
-                        onClick = { setDemo(false); modeMenu = false })
-                    DropdownMenuItem(text = { Column { Text(t("스크립트 데모", "Scripted demo")); Text(t("고정 대사 · 실제 AI 추론 아님", "Preset dialogue · no AI inference"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted) } },
-                        leadingIcon = { Icon(MiraIcons.Spark, null, Modifier.size(18.dp)) },
-                        trailingIcon = { if (state.demo) Icon(MiraIcons.Check, t("선택됨", "Selected"), Modifier.size(18.dp)) },
-                        onClick = { setDemo(true); modeMenu = false }, modifier = Modifier.testTag("demo_switch"))
-                    HorizontalDivider(color = MiraPalette.Line)
-                    Text(if (state.data.consent.history) t("이 기기에만 대화 저장", "Chat saved on this device") else
-                        t("대화 저장 꺼짐", "Chat saving off"),
-                        style = MaterialTheme.typography.labelMedium, color = MiraPalette.Muted,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-                    DropdownMenuItem(text = { Text(t("앱 나가기", "Exit app")) },
-                        leadingIcon = { Icon(MiraIcons.Exit, null, Modifier.size(18.dp)) },
-                        onClick = { modeMenu = false; exit() }, modifier = Modifier.testTag("menu_exit"))
+            }
+        } else {
+            // Pinned avatar anchor bar for classic chatbot mode, always visible above the chat stream.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (compactPortrait) 4.dp else 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MiraPalette.Card,
+                    border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .65f)),
+                    modifier = Modifier.testTag("classic_pinned_avatar_bar"),
+                ) {
+                    Row(
+                        Modifier.padding(
+                            start = if (compactPortrait) 6.dp else 8.dp,
+                            end = if (compactPortrait) 14.dp else 16.dp,
+                            top = if (compactPortrait) 4.dp else 6.dp,
+                            bottom = if (compactPortrait) 4.dp else 6.dp,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        portraitNode()
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
+                                Text(
+                                    "MIRA",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MiraPalette.Text,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                statusSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.demo) accent else MiraPalette.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
-        IconButton(onClick = settings, modifier = Modifier.size(48.dp).testTag("settings_button")) { Icon(MiraIcons.Settings, t("설정", "Settings"), Modifier.size(19.dp), tint = MiraPalette.Muted) }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatWelcome(t: MiraCopy, compact: Boolean,
-    showStarters: Boolean, pickPhoto: () -> Unit, fillDraft: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = if (compact) 12.dp else 22.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(t("무슨 이야기를 나눌까요?", "What's on your mind?"), textAlign = TextAlign.Center,
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, maxLines = 2)
+    showStarters: Boolean, pickPhoto: () -> Unit, fillDraft: (String) -> Unit,
+    reviewDocument: (() -> Unit)? = null, runCommand: ((String) -> Unit)? = null) {
+    val appearance = LocalAppearanceSettings.current
+    val terminal = appearance.terminalChat
+    val bodyFont = terminalFontFamily(appearance)
+    Column(Modifier.fillMaxWidth().padding(top = if (compact) 14.dp else 24.dp, bottom = 18.dp),
+        horizontalAlignment = if (terminal) Alignment.Start else Alignment.CenterHorizontally) {
+        if (terminal) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "›",
+                    color = MiraPalette.Sage,
+                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+                Text(
+                    t("무슨 이야기를 나눌까요?", "What's on your mind?"),
+                    textAlign = TextAlign.Start,
+                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontFamily = bodyFont),
+                    maxLines = 2,
+                )
+            }
+        } else {
+            Text(
+                t("무슨 이야기를 나눌까요?", "What's on your mind?"),
+                textAlign = TextAlign.Center,
+                style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontFamily = bodyFont),
+                maxLines = 2,
+            )
+        }
+        Text(
+            t("대화·사진·문서를 폰 밖으로 보내지 않는 로컬 AI", "Private AI & local tools — everything stays on your device"),
+            textAlign = if (terminal) TextAlign.Start else TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont),
+            color = MiraPalette.Muted,
+            modifier = Modifier.padding(top = 6.dp).testTag("welcome_core_value"),
+        )
         if (showStarters) {
             FlowRow(Modifier.padding(top = 18.dp).fillMaxWidth(), maxItemsInEachRow = 2,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Starter(t("오늘 있었던 일 이야기하기", "Talk about my day"), Modifier.testTag("starter_check_in")) {
+                horizontalArrangement = Arrangement.spacedBy(10.dp, if (terminal) Alignment.Start else Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Starter(t("오늘 있었던 일 이야기하기", "Talk about my day"), terminal, bodyFont, Modifier.testTag("starter_check_in"), icon = MiraIcons.Chat) {
                     fillDraft(t("오늘 하루를 정리하고 싶어", "I'd like to talk about my day"))
                 }
-                Starter(t("사진에서 글자 가리기", "Hide text in a photo"), Modifier.testTag("starter_redact_photo"), pickPhoto)
+                Starter(t("사진에서 글자 가리기", "Hide text in a photo"), terminal, bodyFont, Modifier.testTag("starter_redact_photo"), icon = MiraIcons.Image, action = pickPhoto)
+                if (reviewDocument != null) {
+                    Starter(t("문서 민감정보 검토", "Review a document"), terminal, bodyFont, Modifier.testTag("starter_review_document"), icon = MiraIcons.File, action = reviewDocument)
+                }
+                if (terminal && runCommand != null) {
+                    Starter(t("/help 명령어", "/help"), true, bodyFont, Modifier.testTag("starter_terminal_help")) {
+                        runCommand("/help")
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Starter(label: String, modifier: Modifier = Modifier, action: () -> Unit) {
-    OutlinedButton(onClick = action, modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(6.dp), border = BorderStroke(.5.dp, MiraPalette.Line),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiraPalette.Text),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall)
+internal fun TerminalCommandBlock(
+    entry: TerminalOutputEntry,
+    t: MiraCopy,
+    onClear: () -> Unit,
+) {
+    val appearance = LocalAppearanceSettings.current
+    val bodyFont = terminalFontFamily(appearance)
+    val railColor = if (entry.isError) MiraPalette.Rose.copy(alpha = .75f) else MiraPalette.Sage.copy(alpha = .5f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("terminal_command_output"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "$ ",
+                color = MiraPalette.Sage,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            Text(
+                entry.command,
+                color = MiraPalette.Text,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onClear,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 32.dp).testTag("terminal_output_clear"),
+            ) {
+                Text(
+                    t("지우기", "clear"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MiraPalette.Muted,
+                )
+            }
+        }
+        SelectionContainer(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawLine(railColor, Offset(1.dp.toPx(), 2.dp.toPx()), Offset(1.dp.toPx(), size.height - 2.dp.toPx()), 1.5.dp.toPx())
+                }
+                .padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
+        ) {
+            Text(
+                entry.lines.joinToString("\n"),
+                color = if (entry.isError) MiraPalette.Rose else MiraPalette.Text.copy(alpha = .92f),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = bodyFont,
+                    lineHeight = MaterialTheme.typography.bodySmall.fontSize * 1.55f,
+                ),
+            )
+        }
     }
 }
 
+@Composable
+private fun Starter(label: String, terminal: Boolean, bodyFont: FontFamily, modifier: Modifier = Modifier, icon: ImageVector? = null, action: () -> Unit) {
+    OutlinedButton(
+        onClick = action,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(if (terminal) 2.dp else 99.dp),
+        border = BorderStroke(if (terminal) 1.dp else .8.dp, MiraPalette.Line),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (terminal) MiraPalette.Panel else MiraPalette.Ink,
+            contentColor = MiraPalette.Text,
+        ),
+        contentPadding = PaddingValues(horizontal = if (terminal) 12.dp else 16.dp, vertical = 10.dp),
+    ) {
+        if (terminal) {
+            Text(
+                "$ ",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                color = MiraPalette.Sage,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        } else if (icon != null) {
+            Icon(icon, null, Modifier.size(16.dp), tint = MiraPalette.Muted)
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatMessage(
     message: Message, state: ChatState, frame: HorrorVisualFrame, t: MiraCopy,
@@ -249,72 +516,179 @@ internal fun ChatMessage(
     read: () -> Unit, showSources: (() -> Unit)?, remember: () -> Unit, projected: String? = null,
     spatialCue: SceneEffect? = null, sceneProgress: Float = 0f,
 ) {
+    val appearance = LocalAppearanceSettings.current
+    val terminal = appearance.terminalChat
+    val bodyFont = terminalFontFamily(appearance)
     val typography = MaterialTheme.typography.bodyLarge
-    val chatBody = typography.copy(lineHeight = typography.fontSize * 1.75f)
+    val chatBody = typography.copy(fontFamily = bodyFont, lineHeight = typography.fontSize * (if (terminal) 1.55f else 1.72f))
     val user = message.role == Role.USER
-    val terminal = LocalAppearanceSettings.current.terminalChat
     val affected = state.effect?.targetMessageId == message.id
     val context = LocalContext.current
     var copied by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
     val display = projected ?: if (affected) HorrorVisualPolicy.render(message.text, frame) else message.text
+    val miraRailColor = if (affected) MiraPalette.Rose.copy(alpha = .75f) else MiraPalette.Sage.copy(alpha = .45f)
     Column(
         Modifier.fillMaxWidth().then(if (highlighted) {
-            Modifier.background(MiraPalette.Sage.copy(alpha = .12f), RoundedCornerShape(12.dp))
+            Modifier.background(MiraPalette.Sage.copy(alpha = .12f), RoundedCornerShape(if (terminal) 2.dp else 14.dp))
+                .padding(horizontal = 6.dp, vertical = 4.dp)
                 .testTag("conversation_search_target")
         } else Modifier),
         horizontalAlignment = if (!terminal && user) Alignment.End else Alignment.Start,
     ) {
-        if (terminal || !user) Text(if (!terminal) "MIRA" else if (user) t("나 ›", "You ›") else "MIRA ›",
-            color = if (user) MiraPalette.Muted else MiraPalette.Sage,
-            style = if (terminal) MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace) else MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 3.dp))
-        if (user) {
-            val bubble = if (terminal) Modifier else Modifier.padding(start = 28.dp).widthIn(max = 480.dp)
-                .background(MiraPalette.UserBubble, RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-            SelectionContainer(bubble) {
-                Text(display, style = chatBody, modifier = Modifier.testTag("message_USER"))
+        if (terminal) {
+            Text(
+                if (user) t("나 ›", "You ›") else "MIRA ›",
+                color = if (user) MiraPalette.Muted else MiraPalette.Sage,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (user) FontWeight.Medium else FontWeight.Bold,
+                ),
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
+        } else if (!user) {
+            Row(
+                Modifier.padding(bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .background(MiraPalette.Elevated, CircleShape)
+                        .border(.5.dp, MiraPalette.Line, CircleShape)
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(MiraIcons.Spark, null, Modifier.size(11.dp), tint = MiraPalette.Text)
+                }
+                Text(
+                    "MIRA",
+                    color = MiraPalette.Text,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
             }
-            if (state.data.consent.memory) TextButton(onClick = remember, enabled = !saved, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 40.dp)) {
+        }
+        if (user) {
+            if (terminal) {
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.Top) {
+                    Text(
+                        "$ ",
+                        color = MiraPalette.Sage,
+                        style = chatBody.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                    SelectionContainer(Modifier.weight(1f)) {
+                        Text(display, style = chatBody, modifier = Modifier.testTag("message_USER"))
+                    }
+                }
+            } else {
+                val bubble = Modifier.padding(start = 52.dp).widthIn(max = 460.dp)
+                    .background(MiraPalette.UserBubble, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                SelectionContainer(bubble) {
+                    Text(display, style = chatBody, modifier = Modifier.testTag("message_USER"))
+                }
+            }
+            if (state.data.consent.memory) TextButton(
+                onClick = remember,
+                enabled = !saved,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MiraPalette.Muted),
+                modifier = Modifier.heightIn(min = 34.dp),
+            ) {
                 Icon(MiraIcons.Bookmark, null, Modifier.size(13.dp)); Spacer(Modifier.width(5.dp)); Text(if (saved) t("기억했어요", "Remembered") else t("기억하기", "Remember"), style = MaterialTheme.typography.labelSmall)
             }
         } else {
-            if (message.provider == Provider.SCRIPTED_DEMO) {
-                Text(t("스크립트 데모", "Scripted demo"), style = MaterialTheme.typography.labelSmall,
-                    color = MiraPalette.Muted, modifier = Modifier.padding(bottom = 6.dp).testTag("provider_SCRIPTED_DEMO"))
-            } else if (message.provider == Provider.ON_DEVICE && state.demo) {
-                Text(t("기기 AI", "On-device AI"), style = MaterialTheme.typography.labelSmall,
-                    color = MiraPalette.Muted, modifier = Modifier.padding(bottom = 6.dp))
+            val providerLabel = when {
+                message.provider == Provider.SCRIPTED_DEMO -> t("스크립트 데모", "Scripted demo")
+                message.provider == Provider.ON_DEVICE && state.demo -> t("기기 AI", "On-device AI")
+                else -> null
             }
-            val replyWidth = if (terminal) Modifier.fillMaxWidth() else Modifier.padding(end = 28.dp).widthIn(max = 520.dp)
-            Surface(color = if (affected || !terminal) MiraPalette.Panel else Color.Transparent,
-                shape = if (terminal) RoundedCornerShape(8.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp), modifier = replyWidth
-                .then(when (spatialCue) {
+            if (providerLabel != null) {
+                val badgeShape = RoundedCornerShape(if (terminal) 2.dp else 99.dp)
+                Surface(
+                    color = MiraPalette.Panel,
+                    shape = badgeShape,
+                    border = BorderStroke(.5.dp, MiraPalette.Line),
+                    modifier = Modifier.padding(bottom = 6.dp),
+                ) {
+                    Text(
+                        providerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.labelSmall.fontFamily,
+                        ),
+                        color = MiraPalette.Muted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            .then(if (message.provider == Provider.SCRIPTED_DEMO) Modifier.testTag("provider_SCRIPTED_DEMO") else Modifier),
+                    )
+                }
+            }
+            val replyWidth = if (terminal) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(end = 8.dp)
+            val replyShape = if (terminal) RoundedCornerShape(2.dp) else RoundedCornerShape(16.dp)
+            Surface(
+                color = if (affected) MiraPalette.Panel else Color.Transparent,
+                shape = replyShape,
+                modifier = replyWidth.then(when (spatialCue) {
                     SceneEffect.TYPE_LURCH -> Modifier.testTag("type_lurch")
                     SceneEffect.STYLE_ECHO -> if (projected != null) Modifier.testTag("style_echo") else Modifier
                     SceneEffect.ACROSTIC_REPLY -> Modifier.testTag("acrostic_reply")
                     SceneEffect.BUBBLE_DRIFT -> Modifier.testTag("bubble_drift").padding(start = (80f * sceneProgress).dp)
                     else -> Modifier
-                })) {
-                Row(modifier = if (terminal) Modifier else Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Bottom) {
-                    SelectionContainer(Modifier.weight(1f, fill = false)) {
-                        val label: @Composable () -> Unit = {
-                            val lurch = spatialCue == SceneEffect.TYPE_LURCH
-                            val scale = if (!lurch) 1f else if (sceneProgress < .70f) 1f - sceneProgress * .45f else 1.55f
-                            var endpoint by remember(message.id, display) { mutableStateOf<Offset?>(null) }
-                            Text(display, onTextLayout = { layout ->
-                                if (display.isNotEmpty()) endpoint = layout.getBoundingBox(display.lastIndex).center
-                            }, color = when {
-                                affected && frame.intrusion == SceneEffect.REPLY_VOID -> Color.Transparent
-                                lurch && sceneProgress < .70f -> MiraPalette.Muted
-                                else -> Color.Unspecified
-                            }, style = chatBody.copy(fontSize = chatBody.fontSize * scale, lineHeight = chatBody.lineHeight * scale),
-                                modifier = (if (affected) Modifier.sceneAnchor(LayerTarget.REPLY, endpoint).sceneLayers(LayerTarget.REPLY, frame.layers, sceneProgress).directedMove(frame, SceneSurface.REPLY, sceneProgress) else Modifier)
-                                    .testTag("message_MIRA").clearAndSetSemantics { text = AnnotatedString(message.text) })
+                }),
+            ) {
+                Row(
+                    modifier = if (terminal) {
+                        Modifier.drawBehind {
+                            drawLine(miraRailColor, Offset(1.dp.toPx(), 2.dp.toPx()), Offset(1.dp.toPx(), size.height - 2.dp.toPx()), 1.5.dp.toPx())
+                        }.padding(start = 10.dp, end = if (affected) 10.dp else 0.dp, top = 2.dp, bottom = 2.dp)
+                    } else if (affected) {
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    } else {
+                        Modifier.padding(vertical = 2.dp)
+                    },
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    val useCodeBlocks = !affected && projected == null && hasRichMarkdownBlock(display)
+                    if (useCodeBlocks) {
+                        MarkdownMessageBody(
+                            text = display,
+                            style = chatBody,
+                            terminal = terminal,
+                            t = t,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("message_MIRA")
+                                .semantics { text = AnnotatedString(message.text) },
+                        )
+                    } else {
+                        SelectionContainer(Modifier.weight(1f, fill = false)) {
+                            val codeBg = MiraPalette.Elevated
+                            val codeFg = MiraPalette.Text
+                            val mdAccent = if (terminal) MiraPalette.Sage else MiraPalette.Muted
+                            val rendered = remember(display, affected, projected, codeBg, codeFg, mdAccent) {
+                                if (!affected && projected == null) {
+                                    renderInlineMarkdown(display, codeBg, codeFg, mdAccent)
+                                } else {
+                                    AnnotatedString(display)
+                                }
+                            }
+                            val label: @Composable () -> Unit = {
+                                val lurch = spatialCue == SceneEffect.TYPE_LURCH
+                                val scale = if (!lurch) 1f else if (sceneProgress < .70f) 1f - sceneProgress * .45f else 1.55f
+                                var endpoint by remember(message.id, rendered) { mutableStateOf<Offset?>(null) }
+                                Text(rendered, onTextLayout = { layout ->
+                                    if (rendered.isNotEmpty()) endpoint = layout.getBoundingBox(rendered.lastIndex).center
+                                }, color = when {
+                                    affected && frame.intrusion == SceneEffect.REPLY_VOID -> Color.Transparent
+                                    lurch && sceneProgress < .70f -> MiraPalette.Muted
+                                    else -> Color.Unspecified
+                                }, style = chatBody.copy(fontSize = chatBody.fontSize * scale, lineHeight = chatBody.lineHeight * scale),
+                                    modifier = (if (affected) Modifier.sceneAnchor(LayerTarget.REPLY, endpoint).sceneLayers(LayerTarget.REPLY, frame.layers, sceneProgress).directedMove(frame, SceneSurface.REPLY, sceneProgress) else Modifier)
+                                        .testTag("message_MIRA").clearAndSetSemantics { text = AnnotatedString(message.text) })
+                            }
+                            if (projected != null || (affected && frame.intrusion == SceneEffect.IME_UNSETTLED)) DisableSelection { label() } else label()
                         }
-                        if (projected != null || (affected && frame.intrusion == SceneEffect.IME_UNSETTLED)) DisableSelection { label() } else label()
                     }
                     if (affected && frame.replyMark != null) Text(frame.replyMark, style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.testTag("director_mark_reply").clearAndSetSemantics {})
@@ -345,23 +719,42 @@ internal fun ChatMessage(
                     }
                 }
             }
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                Modifier.padding(top = 0.dp, start = if (terminal) 4.dp else 0.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(onClick = {
                     val clip = ClipData.newPlainText("MIRA", message.text)
                     if (Build.VERSION.SDK_INT >= 33) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                     copied = true
-                }, modifier = Modifier.size(48.dp).testTag("copy_response").semantics { if (copied) liveRegion = LiveRegionMode.Polite }) { Icon(if (copied) MiraIcons.Check else MiraIcons.Copy,
-                    if (copied) t("답변 복사 완료", "Response copied") else t("답변 복사", "Copy response"), Modifier.size(18.dp), tint = if (copied) MiraPalette.Sage else MiraPalette.Muted) }
+                }, modifier = Modifier.size(48.dp).testTag("copy_response").semantics { if (copied) liveRegion = LiveRegionMode.Polite }) {
+                    Icon(
+                        if (copied) MiraIcons.Check else MiraIcons.Copy,
+                        if (copied) t("답변 복사 완료", "Response copied") else t("답변 복사", "Copy response"),
+                        Modifier.size(16.dp),
+                        tint = if (copied) MiraPalette.Sage else MiraPalette.Muted.copy(alpha = .68f),
+                    )
+                }
+                if (copied) {
+                    Text(
+                        t("복사됨", "Copied"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.labelSmall.fontFamily,
+                        ),
+                        color = MiraPalette.Sage,
+                        modifier = Modifier.padding(end = 6.dp).clearAndSetSemantics {},
+                    )
+                }
                 IconButton(onClick = read, enabled = !state.busy && state.effect == null, modifier = Modifier.size(48.dp).testTag("read_response")) {
-                    Icon(if (speaking) MiraIcons.Stop else MiraIcons.Speaker, if (speaking) t("읽기 중단", "Stop reading") else t("답변 읽어주기", "Read response aloud"), Modifier.size(18.dp), tint = if (speaking) MiraPalette.Sage else MiraPalette.Muted)
+                    Icon(if (speaking) MiraIcons.Stop else MiraIcons.Speaker, if (speaking) t("읽기 중단", "Stop reading") else t("답변 읽어주기", "Read response aloud"), Modifier.size(16.dp), tint = if (speaking) MiraPalette.Sage else MiraPalette.Muted.copy(alpha = .68f))
                 }
                 if (retry != null) ReplyRetryButton(t, retry)
-            }
-            if (showSources != null) TextButton(onClick = showSources, modifier = Modifier.testTag("memory_sources")) {
-                Icon(MiraIcons.Bookmark, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(t("기억 출처", "Memory sources"))
+                if (showSources != null) TextButton(onClick = showSources, modifier = Modifier.testTag("memory_sources")) {
+                    Icon(MiraIcons.Bookmark, null, Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(t("기억 출처", "Memory sources"), style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
@@ -374,22 +767,32 @@ internal fun ReplyRetryButton(t: MiraCopy, retry: () -> Unit) {
 
 @Composable
 internal fun PreparingResponse(demo: Boolean, interaction: InteractionPhase, reducedMotion: Boolean, t: MiraCopy, accent: Color, strange: Boolean) {
+    val appearance = LocalAppearanceSettings.current
+    val terminal = appearance.terminalChat
+    val bodyFont = terminalFontFamily(appearance)
     var delayed by remember(strange) { mutableStateOf(false) }
     LaunchedEffect(strange) { if (strange) { delay(10_000); delayed = true } }
-    val progress = if (reducedMotion) 0f else {
-        val transition = rememberInfiniteTransition(label = "response preparation")
-        val value by transition.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "preparation dots")
-        value
+    val statusText = if (delayed) t("누군가 아직 입력 중…", "Someone is still typing…") else when (interaction) {
+        InteractionPhase.PLANNING -> if (demo) t("스크립트 데모 이야기 준비 중", "Preparing scripted demo story") else t("이야기 흐름을 준비 중", "Preparing a story beat")
+        InteractionPhase.REACTING -> t("MIRA의 반응을 준비 중", "Preparing MIRA's reaction")
+        else -> if (demo) t("데모 응답 준비 중", "Preparing demo response") else t("답변을 준비하고 있어요", "Preparing a response")
     }
     Row(Modifier.testTag("response_preparing").semantics { contentDescription = t("응답 준비 중", "Preparing a response") }, verticalAlignment = Alignment.CenterVertically) {
-        Icon(MiraIcons.Spark, null, Modifier.size(17.dp), tint = accent); Spacer(Modifier.width(10.dp))
-        Text(if (delayed) t("누군가 아직 입력 중…", "Someone is still typing…") else when (interaction) {
-            InteractionPhase.PLANNING -> if (demo) t("스크립트 데모 이야기 준비 중", "Preparing scripted demo story") else t("이야기 흐름을 준비 중", "Preparing a story beat")
-            InteractionPhase.REACTING -> t("MIRA의 반응을 준비 중", "Preparing MIRA's reaction")
-            else -> if (demo) t("데모 응답 준비 중", "Preparing demo response") else t("답변을 준비하고 있어요", "Preparing a response")
-        }, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-        Spacer(Modifier.width(8.dp))
-        repeat(3) { index -> Box(Modifier.padding(horizontal = 2.dp).size(4.dp).background(accent.copy(alpha = (.35f + .65f * ((sin(progress - index * 1.1f) + 1f) / 2f))), CircleShape)) }
+        if (terminal) {
+            TerminalSpinner(reducedMotion, accent)
+            Spacer(Modifier.width(8.dp))
+            Text(statusText, style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont), color = MiraPalette.Muted)
+        } else {
+            val progress = if (reducedMotion) 0f else {
+                val transition = rememberInfiniteTransition(label = "response preparation")
+                val value by transition.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "preparation dots")
+                value
+            }
+            Icon(MiraIcons.Spark, null, Modifier.size(17.dp), tint = accent); Spacer(Modifier.width(10.dp))
+            Text(statusText, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            Spacer(Modifier.width(8.dp))
+            repeat(3) { index -> Box(Modifier.padding(horizontal = 2.dp).size(4.dp).background(accent.copy(alpha = (.35f + .65f * ((sin(progress - index * 1.1f) + 1f) / 2f))), CircleShape)) }
+        }
     }
 }
 
@@ -408,22 +811,28 @@ internal fun ChatComposer(
     onRemoveImage: () -> Unit = {},
     onReviewDocument: (() -> Unit)? = null,
     onDuplicatePhotos: (() -> Unit)? = null,
+    onPersonPhotos: (() -> Unit)? = null,
     onAttachDocument: (() -> Unit)? = null,
     onCaptureLibrary: (() -> Unit)? = null,
     onPhotoQuiz: (() -> Unit)? = null,
     onPocketGame: (() -> Unit)? = null,
     onRelay: (() -> Unit)? = null,
+    onRunCommand: ((String) -> Unit)? = null,
+    hasCommandHistory: Boolean = false,
+    onRecallHistory: (() -> Unit)? = null,
     echo: Boolean = false,
     draftProjection: String? = null,
 ) {
-    val largeText = LocalDensity.current.fontScale * LocalAppearanceSettings.current.fontSizePercent / 100f >= 1.3f
-    val terminal = LocalAppearanceSettings.current.terminalChat
+    val appearance = LocalAppearanceSettings.current
+    val largeText = LocalDensity.current.fontScale * appearance.fontSizePercent / 100f >= 1.3f
+    val terminal = appearance.terminalChat
+    val bodyFont = terminalFontFamily(appearance)
     val redactingPhoto = input.isBlank() && attachment is ChatAttachment.Photo
     val documentAttached = attachment is ChatAttachment.Document
     val editor: @Composable (Modifier) -> Unit = { modifier ->
         BasicTextField(
             value = input, onValueChange = onChange, enabled = state.loaded,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MiraPalette.Text),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MiraPalette.Text, fontFamily = bodyFont),
             cursorBrush = SolidColor(MiraPalette.Sage), maxLines = if (largeText) 2 else 5,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
@@ -431,16 +840,16 @@ internal fun ChatComposer(
                 .semantics { contentDescription = t("미라에게 메시지 보내기", "Message MIRA") },
             decorationBox = { field ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (terminal) Text("›", color = MiraPalette.Sage,
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
+                    if (terminal) Text("❯", color = MiraPalette.Sage,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics {})
                     Box(Modifier.weight(1f).padding(start = if (terminal) 0.dp else 8.dp, top = 9.dp, bottom = 9.dp), contentAlignment = Alignment.CenterStart) {
                         if (input.isEmpty()) Text(t("미라에게 메시지 보내기", "Message MIRA"),
-                            style = MaterialTheme.typography.bodyLarge, color = MiraPalette.Muted)
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = bodyFont), color = MiraPalette.Muted)
                         field()
                         if (draftProjection != null) Box(Modifier.matchParentSize().background(MiraPalette.Panel)
                             .testTag("phantom_draft").clearAndSetSemantics {}, contentAlignment = Alignment.CenterStart) {
-                            Text(draftProjection, color = MiraPalette.Text, maxLines = 2)
+                            Text(draftProjection, color = MiraPalette.Text, maxLines = 2, fontFamily = bodyFont)
                         }
                     }
                 }
@@ -448,7 +857,7 @@ internal fun ChatComposer(
         )
     }
     val tools: @Composable () -> Unit = {
-        if (onAttachImage != null || onAttachDocument != null || onReviewDocument != null || onDuplicatePhotos != null || onCaptureLibrary != null || onPhotoQuiz != null || onPocketGame != null || onRelay != null) {
+        if (onAttachImage != null || onAttachDocument != null || onReviewDocument != null || onDuplicatePhotos != null || onPersonPhotos != null || onCaptureLibrary != null || onPhotoQuiz != null || onPocketGame != null || onRelay != null) {
             var expanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { expanded = true }, enabled = state.loaded,
@@ -470,6 +879,15 @@ internal fun ChatComposer(
                         onClick = { expanded = false; onAttachDocument() },
                         modifier = Modifier.testTag("chat_attach_document"),
                     )
+                    if (onReviewDocument != null) DropdownMenuItem(
+                        text = { Text(t("보안 문서 검토", "Review a secure document")) },
+                        leadingIcon = { Icon(MiraIcons.Shield, null, Modifier.size(18.dp)) },
+                        onClick = { expanded = false; onReviewDocument() },
+                        modifier = Modifier.testTag("chat_open_secure_document"),
+                    )
+                    val hasAttach = onAttachImage != null || onAttachDocument != null || onReviewDocument != null
+                    val hasTools = onRelay != null || onPhotoQuiz != null || onPocketGame != null || onCaptureLibrary != null || onDuplicatePhotos != null || onPersonPhotos != null
+                    if (hasAttach && hasTools) HorizontalDivider(color = MiraPalette.Line.copy(alpha = .6f))
                     if (onRelay != null) DropdownMenuItem(
                         text = { Text(t("AI 답변 교차 검토", "Cross-check AI answers")) },
                         leadingIcon = { Icon(MiraIcons.Rooms, null, Modifier.size(18.dp)) },
@@ -493,17 +911,16 @@ internal fun ChatComposer(
                         onClick = { expanded = false; onCaptureLibrary() },
                         modifier = Modifier.testTag("chat_open_captures"),
                     )
+                    if (onPersonPhotos != null) DropdownMenuItem(
+                        text = { Text(t("인물 사진 정리", "Find photos of a person")) },
+                        onClick = { expanded = false; onPersonPhotos() },
+                        modifier = Modifier.testTag("chat_open_person_photos"),
+                    )
                     if (onDuplicatePhotos != null) DropdownMenuItem(
                         text = { Text(t("중복 사진 정리", "Duplicate photos")) },
                         leadingIcon = { Icon(MiraIcons.Copy, null, Modifier.size(18.dp)) },
                         onClick = { expanded = false; onDuplicatePhotos() },
                         modifier = Modifier.testTag("chat_open_duplicate_photos"),
-                    )
-                    if (onReviewDocument != null) DropdownMenuItem(
-                        text = { Text(t("보안 문서 검토", "Review a secure document")) },
-                        leadingIcon = { Icon(MiraIcons.Shield, null, Modifier.size(18.dp)) },
-                        onClick = { expanded = false; onReviewDocument() },
-                        modifier = Modifier.testTag("chat_open_secure_document"),
                     )
                 }
             }
@@ -511,6 +928,20 @@ internal fun ChatComposer(
     }
     val actions: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (terminal && hasCommandHistory && onRecallHistory != null) {
+                IconButton(
+                    onClick = onRecallHistory,
+                    enabled = state.loaded,
+                    modifier = Modifier.size(44.dp).testTag("terminal_history_prev"),
+                ) {
+                    Text(
+                        "↑",
+                        color = MiraPalette.Sage,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.semantics { contentDescription = t("이전 명령어 불러오기", "Recall previous command") },
+                    )
+                }
+            }
             if (state.busy) {
                 IconButton(onClick = cancel, modifier = Modifier.size(48.dp).testTag("cancel_button")) {
                     Icon(MiraIcons.Stop, t("응답 취소", "Cancel response"), Modifier.size(20.dp), tint = MiraPalette.Rose)
@@ -520,33 +951,115 @@ internal fun ChatComposer(
                     Icon(MiraIcons.Mic, t("음성 대화", "Voice conversation"), Modifier.size(21.dp), tint = MiraPalette.Muted)
                 }
             }
-            FilledIconButton(onClick = send, enabled = state.acceptsChatMessage && (input.isNotBlank() || attachment != null),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MiraPalette.Sage, contentColor = MiraPalette.Ink,
-                    disabledContainerColor = MiraPalette.Panel, disabledContentColor = MiraPalette.Muted),
-                modifier = Modifier.size(48.dp).testTag("send_button")) {
+            FilledIconButton(
+                onClick = send,
+                enabled = state.acceptsChatMessage && (input.isNotBlank() || attachment != null),
+                shape = if (terminal) RoundedCornerShape(2.dp) else CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MiraPalette.Sage,
+                    contentColor = MiraPalette.Ink,
+                    disabledContainerColor = if (terminal) MiraPalette.Elevated else MiraPalette.Line.copy(alpha = .7f),
+                    disabledContentColor = MiraPalette.Muted,
+                ),
+                modifier = if (terminal) Modifier.size(48.dp).testTag("send_button")
+                    else Modifier.size(48.dp).padding(5.dp).testTag("send_button"),
+            ) {
                 val label = when {
                     redactingPhoto -> t("가리기 편집 열기", "Open redaction editor")
                     documentAttached -> t("첨부 문서 검토", "Review attached document")
                     state.busy -> t("추가 메시지 보내기", "Send follow-up")
                     else -> t("전송", "Send")
                 }
-                Icon(if (redactingPhoto || documentAttached) MiraIcons.Shield else MiraIcons.Send, label, Modifier.size(22.dp))
+                Icon(if (redactingPhoto || documentAttached) MiraIcons.Shield else MiraIcons.Send, label, Modifier.size(if (terminal) 20.dp else 18.dp))
             }
         }
     }
     val counter: @Composable () -> Unit = {
         if (input.length >= 900) Text("${input.length} / 1000", Modifier.testTag("draft_counter"),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.labelSmall.fontFamily),
             color = if (input.length == 1000) MiraPalette.Rose else MiraPalette.Muted)
     }
-    Column(Modifier.fillMaxWidth().background(MiraPalette.Ink).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+    val commandSuggestions = remember(terminal, attachment, input) {
+        if (terminal && attachment == null) suggestTerminalCommands(input) else emptyList()
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(if (terminal) MiraPalette.Panel else MiraPalette.Ink)
+            .then(
+                if (terminal) {
+                    val topRule = if (input.isNotBlank()) MiraPalette.Sage.copy(alpha = .75f) else MiraPalette.Line
+                    Modifier.drawBehind {
+                        drawLine(topRule, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                    }.padding(horizontal = 6.dp, vertical = 4.dp)
+                } else {
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)
+                },
+            ),
+    ) {
+        if (commandSuggestions.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MiraPalette.Elevated, RoundedCornerShape(2.dp))
+                    .border(.5.dp, MiraPalette.Line, RoundedCornerShape(2.dp))
+                    .padding(vertical = 4.dp)
+                    .testTag("terminal_command_suggestions"),
+            ) {
+                commandSuggestions.forEach { spec ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val hasArgs = spec.argsEn.isNotEmpty()
+                                if (!hasArgs && onRunCommand != null) {
+                                    onRunCommand(spec.slash)
+                                } else {
+                                    onChange(spec.slash + " ")
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .testTag("terminal_suggest_${spec.name}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            spec.usage(t.ko),
+                            color = MiraPalette.Sage,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(min = 84.dp),
+                        )
+                        Text(
+                            spec.summary(t.ko),
+                            color = MiraPalette.Muted,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
         val echoTint = MiraPalette.Sage.copy(alpha = .55f)
         val echoBorder = if (!echo) Modifier else Modifier.testTag("glitch_composer_echo").drawBehind {
             drawRoundRect(echoTint, topLeft = Offset(3.dp.toPx(), (-3).dp.toPx()),
-                cornerRadius = CornerRadius(6.dp.toPx()), size = size, style = Stroke(1.dp.toPx()))
+                cornerRadius = CornerRadius((if (terminal) 0.dp else 14.dp).toPx()), size = size, style = Stroke(1.dp.toPx()))
         }
-        Surface(modifier = echoBorder, color = MiraPalette.Elevated, border = BorderStroke(.5.dp,
-            if (input.isBlank()) MiraPalette.Line else MiraPalette.Sage.copy(alpha = .45f)), shape = RoundedCornerShape(if (terminal) 6.dp else 22.dp)) {
+        Surface(
+            modifier = echoBorder,
+            color = if (terminal) MiraPalette.Panel else MiraPalette.Elevated,
+            border = if (terminal) null else BorderStroke(
+                if (input.isNotBlank()) 1.dp else .5.dp,
+                if (input.isBlank()) MiraPalette.Line else MiraPalette.Sage.copy(alpha = .4f),
+            ),
+            shape = RoundedCornerShape(if (terminal) 0.dp else 26.dp),
+        ) {
             Column(Modifier.fillMaxWidth().padding(4.dp)) {
                 if (attachment != null) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp).testTag("chat_attachment"),

@@ -3,10 +3,12 @@ package com.aislebyte.mira.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,8 +41,8 @@ internal fun FocusBriefingPanel(t: MiraCopy) {
         if (resumed && state.enabled && state.accessGranted) focus.classifyWhileVisible()
     }
     var applications by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
-    LaunchedEffect(choosing, resumed, state.enabled) {
-        if (choosing && resumed && state.enabled) {
+    LaunchedEffect(choosing, resumed, state.enabled, state.selectedPackages) {
+        if (resumed && state.enabled && (choosing || state.selectedPackages.isNotEmpty())) {
             applications = withContext(Dispatchers.IO) {
                 val manager = context.packageManager
                 val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -51,20 +53,31 @@ internal fun FocusBriefingPanel(t: MiraCopy) {
         }
     }
 
+    val terminal = LocalAppearanceSettings.current.terminalChat
+    val cardShape = RoundedCornerShape(if (terminal) 4.dp else 16.dp)
     LazyColumn(Modifier.fillMaxSize().testTag("briefing_panel"),
-        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text(t("코딩 중 바로 확인할 알림을 정리해요. Android에서 알림 접근을 허용하면 MIRA는 선택한 앱의 제목과 본문만 기기에서 처리해요. 최근 30분간 최대 12개를 메모리에 보관하며, 끄면 지워져요. 원래 알림은 그대로 도착해요.",
-                "During coding, MIRA groups alerts that may need your attention. With Android notification access, it processes titles and messages only for apps you select, on device. Up to 12 alerts stay in memory for 30 minutes and are cleared when you turn this off. Original alerts still arrive."),
-                Modifier.testTag("briefing_disclosure"))
-        }
-        item {
-            Row(Modifier.fillMaxWidth().toggleable(state.enabled, role = Role.Switch, onValueChange = {
-                focus.setEnabled(it)
-                if (!it) choosing = false
-            }).testTag("briefing_enable").padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("코딩 집중 브리핑", "Coding focus briefing"), Modifier.weight(1f))
-                Switch(state.enabled, onCheckedChange = null)
+            Surface(
+                shape = cardShape,
+                color = MiraPalette.Card,
+                border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .5f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().toggleable(state.enabled, role = Role.Switch, onValueChange = {
+                        focus.setEnabled(it)
+                        if (!it) choosing = false
+                    }).testTag("briefing_enable").padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("코딩 집중 브리핑", "Coding focus briefing"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(state.enabled, onCheckedChange = null, colors = MiraPalette.switchColors())
+                    }
+                    HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .5f))
+                    Text(t("선택한 앱의 알림만 기기에서 중요도별로 정리해요. 최근 30분간 최대 12개를 메모리에 두고, 끄면 지워져요.",
+                        "Groups alerts from selected apps on device. Keeps up to 12 in memory for 30 minutes and clears when off."),
+                        style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
+                        modifier = Modifier.testTag("briefing_disclosure"))
+                }
             }
         }
         if (state.enabled) {

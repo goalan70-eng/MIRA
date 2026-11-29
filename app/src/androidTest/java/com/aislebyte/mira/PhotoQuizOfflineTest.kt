@@ -143,7 +143,46 @@ class PhotoQuizOfflineTest {
                 assertEquals(1, partial.questions.size)
                 assertEquals(2, calls)
                 stalled.setResult(false)
+
+                val slowPhoto = TaskCompletionSource<Boolean>()
+                var checked = 0
+                val automatic = prepareQuiz(app, images, 0, false, false, classificationTimeoutMs = 50,
+                    allowGeneralPhotoFallback = true) { _, _ ->
+                    if (++checked == 2) slowPhoto.task else Tasks.forResult(true)
+                }
+                slowPhoto.setResult(false)
+                assertTrue(automatic.classificationTimedOut)
+                assertEquals(3, checked)
+                assertEquals(
+                    setOf(images.first().toString(), images.last().toString()),
+                    automatic.questions.map { it.question.photo.id }.toSet(),
+                )
             }
+        } finally {
+            rows.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    @Test fun stalledClassifierCannotHoldPickedPhotosPastTheScanBudget() {
+        val rows = mutableListOf<Uri>()
+        try {
+            repeat(6) { rows += fixture("IMG-${UUID.randomUUID()}.jpg") }
+            val images = rows.map { ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentUris.parseId(it)) }
+            val stalled = TaskCompletionSource<Boolean>()
+            var calls = 0
+            val round = runBlocking {
+                withTimeout(10_000) {
+                    prepareQuiz(app, images, 0, false, false, classificationTimeoutMs = 600,
+                        allowGeneralPhotoFallback = true, scanBudgetMs = 1_500) { _, _ ->
+                        calls++
+                        stalled.task
+                    }
+                }
+            }
+            stalled.setResult(false)
+            assertTrue(round.classificationTimedOut)
+            assertTrue(round.questions.isEmpty())
+            assertTrue("The budget must stop the remaining photos, attempted $calls", calls in 1..3)
         } finally {
             rows.forEach { resolver.delete(it, null, null) }
         }

@@ -58,9 +58,13 @@ internal fun PocketGamePanel(
                 if (withTimeoutOrNull(90_000) { work(); true } != true)
                     notice = t("응답 시간이 길어졌어요. 다시 시도해 주세요.", "The model timed out. Please try again.")
             } catch (e: GameModelUnavailable) {
-                notice = if (e.readiness == Availability.UNAVAILABLE)
+                val base = if (e.readiness == Availability.UNAVAILABLE)
                     t("이 기기에서는 게임을 생성할 Gemini Nano를 사용할 수 없어요.", "Gemini Nano is unavailable on this device.")
                 else availabilityLabel(e.readiness, t)
+                notice = if (round == null && !useCloud && cloudCreate != null) {
+                    "$base " + t("위의 '클라우드 Gemini'를 선택하면 클라우드에서 만들 수 있어요.",
+                        "Select 'Cloud Gemini' above to create a game in the cloud.")
+                } else base
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -225,6 +229,9 @@ internal fun PocketGamePanel(
                                 else { guide = answer.take(400); question = "" }
                             }
                         }, enabled = !busy && question.isNotBlank(), modifier = Modifier.testTag("game_ask")) { Text(t("물어보기", "Ask")) }
+                        TextButton(onClick = { round = null; code = ""; guide = ""; question = ""; notice = "" }, enabled = !busy) {
+                            Text(t("다른 게임 만들기", "Create another game"))
+                        }
                     }
                 }
             }

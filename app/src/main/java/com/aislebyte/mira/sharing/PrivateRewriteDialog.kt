@@ -28,7 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun PrivateRewriteDialog(
     t: MiraCopy,
     source: String,
-    suggest: suspend (String) -> List<Term>?,
+    suggest: suspend (String) -> com.aislebyte.core.ModelSuggestions<List<Term>>?,
     onStart: () -> Unit,
     initiallyOpened: Boolean = false,
     onRelay: (() -> Unit)? = null,
@@ -57,14 +57,16 @@ internal fun PrivateRewriteDialog(
         var rulesReady by remember(source) { mutableStateOf(false) }
         val excluded = remember { mutableStateListOf<Term>() }
         var busy by remember { mutableStateOf(true) }
+        var modelPartial by remember { mutableStateOf(false) }
         var modelUsed by remember { mutableStateOf(false) }
         LaunchedEffect(source) {
             terms.addAll(withContext(Dispatchers.Default) { PrivateRewrite.rules(source) })
             rulesReady = true
             val found = if (modelEligible) withTimeoutOrNull(20_000) { suggest(source) } else null
             if (found != null) {
-                terms.addAll(found.filter { candidate -> terms.none { it.sameSelection(candidate) } })
+                terms.addAll(found.value.filter { candidate -> terms.none { it.sameSelection(candidate) } })
                 modelUsed = true
+                modelPartial = !found.complete
             }
             busy = false
         }
@@ -80,6 +82,7 @@ internal fun PrivateRewriteDialog(
                         !modelEligible -> t("전체 텍스트에 기본 패턴을 적용했어요. 긴 입력은 기기 모델로 이름을 확인하지 않으므로 직접 검토해 주세요.",
                             "Pattern matching covered the entire text. Review names manually in this long input.")
                         busy -> t("기기 모델이 이름과 내부 명칭을 찾고 있어요…", "Checking names and internal terms on device…")
+                        modelPartial -> t("일부 제안만 확인했어요. 공유하기 전에 직접 검토해 주세요.", "Some suggestions could be recovered. Review them before sharing.")
                         modelUsed -> t("기기 모델과 기본 패턴으로 찾았습니다.", "Checked with the on-device model and pattern matching.")
                         else -> t("기기 모델 제안을 사용할 수 없어 기본 패턴만 적용했습니다.", "Model suggestions are unavailable. Pattern matches are ready.")
                     })

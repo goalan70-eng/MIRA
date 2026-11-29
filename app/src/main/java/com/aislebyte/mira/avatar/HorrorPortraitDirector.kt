@@ -18,7 +18,7 @@ Use non-graphic fictional display horror, without injury or gore. Return only th
 
         fun parse(output: String): PortraitIdea? {
             if (output.length > 900) return null
-            val description = output.trim().replace(Regex("""\s+"""), " ")
+            val description = com.aislebyte.core.ModelReplyText.unwrap(output).replace(Regex("""\s+"""), " ")
             if (description.length !in 24..700 || description.none(Char::isLetter) ||
                 description.any { it.isISOControl() || it in "<>{}`" } || "://" in description) return null
             return PortraitIdea(description)

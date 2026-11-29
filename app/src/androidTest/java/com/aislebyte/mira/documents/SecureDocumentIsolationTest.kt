@@ -55,6 +55,7 @@ class SecureDocumentIsolationTest {
         assertTrue(output is DocumentExtraction.Content)
         output as DocumentExtraction.Content
         assertTrue(output.pdf)
+        assertFalse("A PDF without images needs no image caveat", output.uncheckedImages)
         val review = buildDocumentReview(output.sources, pdf = true)
         assertEquals(listOf(1), review.blankPdfPages)
         assertEquals(2, review.evidence("synthetic").single().location)
@@ -111,6 +112,34 @@ class SecureDocumentIsolationTest {
         assertEquals(2, review.evidence("orchard").single().location)
     }
 
+    @Test fun untaggedImagesBesideBodyTextAreReportedAsUnchecked() {
+        assumeTrue(Build.VERSION.SDK_INT >= 35)
+        val image = Bitmap.createBitmap(200, 60, Bitmap.Config.ARGB_8888)
+        val output = try {
+            Canvas(image).apply {
+                drawColor(Color.WHITE)
+                drawText("Scanned part", 10f, 40f, Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f; color = Color.BLACK })
+            }
+            usingFile(".pdf", { outputFile ->
+                withPdfDocument { pdf ->
+                    for (number in 1..2) {
+                        val page = pdf.startPage(PdfDocument.PageInfo.Builder(260, 160, number).create())
+                        page.canvas.drawText("Digital body $number", 16f, 30f, Paint().apply { textSize = 14f })
+                        page.canvas.drawBitmap(image, 20f, 60f, null)
+                        pdf.finishPage(page)
+                    }
+                    outputFile.outputStream().use(pdf::writeTo)
+                }
+            })
+        } finally {
+            image.recycle()
+        }
+        assertTrue(output is DocumentExtraction.Content)
+        output as DocumentExtraction.Content
+        assertTrue("An image the reader did not recognize must be disclosed", output.uncheckedImages)
+        assertTrue(output.sources[1].contains("Digital body 2"))
+    }
+
     @Test fun chooserRequestsOnlyLocalReadAccessAndRejectsOtherProviders() = runBlocking {
         val intent = ChooseLocalDocument().createIntent(context, Unit)
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
@@ -121,6 +150,16 @@ class SecureDocumentIsolationTest {
 
         val result = reviewLocalDocument(context, Uri.parse("content://example.invalid/documents/document/hidden"))
         assertEquals(DocumentIssue.LOCAL_FILES_ONLY, (result as DocumentReviewResult.Failure).issue)
+        val ungrantedShare = reviewLocalDocument(
+            context, Uri.parse("content://example.invalid/document/hidden"), acceptedShare = true,
+        )
+        assertEquals(DocumentIssue.LOCAL_FILES_ONLY, (ungrantedShare as DocumentReviewResult.Failure).issue)
+
+        val mediaAuthority = "com.android.providers.media.documents"
+        if (context.packageManager.resolveContentProvider(mediaAuthority, 0) != null) {
+            val missing = reviewLocalDocument(context, Uri.parse("content://$mediaAuthority/document/document:0"))
+            assertEquals(DocumentIssue.INVALID_FILE, (missing as DocumentReviewResult.Failure).issue)
+        }
     }
 
     private inline fun withPdfDocument(write: (PdfDocument) -> Unit) {

@@ -63,7 +63,13 @@ class RoomLocalStore(
             StoredData(
                 ownerId = owner,
                 messages = messages.values.map { it.message },
-                memories = memories.values.map { (row, text) -> Memory(row.id, row.ownerId, row.sourceMessageId, text, Evidence.valueOf(row.evidence), row.revision, row.supersedes) },
+                memories = memories.values.map { (row, text) -> run {
+                    val lineage = row.lineageCipherText?.let { JSONArray(cipher.decrypt(it, "memory-lineage:${row.id}")) }
+                    val previous = if (lineage == null) setOfNotNull(row.supersedes)
+                        else (1 until lineage.length()).mapTo(mutableSetOf()) { lineage.getString(it) }
+                    Memory(row.id, row.ownerId, row.sourceMessageId, text, Evidence.valueOf(row.evidence),
+                        row.revision, row.supersedes, previous, lineage?.getBoolean(0) ?: (row.supersedes != null))
+                } },
                 consent = consent,
                 revision = Revision(settings.getLong("conversationRevision"), settings.getLong("memoryRevision"), settings.getLong("consentRevision"), settings.getLong("stageRevision"), settings.getLong("generation")),
                 stage = Stage.valueOf(settings.getString("stage")),
@@ -141,7 +147,16 @@ class RoomLocalStore(
                 }
                 val encrypted = if (current != null && text == memory.text) current.cipherText
                     else cipher.encrypt(memory.text, "memory:${memory.id}")
-                val row = MemoryEntity(memory.id, memory.ownerId, memory.sourceMessageId, encrypted, memory.evidence.name, memory.revision, memory.supersedes)
+                val lineage = if (memory.previousIds.isEmpty() && !memory.incompleteLineage) null else {
+                    val payload = JSONArray().put(memory.incompleteLineage)
+                    memory.previousIds.sorted().forEach { payload.put(it) }
+                    val aad = "memory-lineage:${memory.id}"
+                    val storedLineage = current?.lineageCipherText
+                    if (storedLineage != null && cipher.decrypt(storedLineage, aad) == payload.toString()) storedLineage
+                    else cipher.encrypt(payload.toString(), aad)
+                }
+                val row = MemoryEntity(memory.id, memory.ownerId, memory.sourceMessageId, encrypted, memory.evidence.name,
+                    memory.revision, memory.supersedes, lineage)
                 memory.id to AuthenticatedText(row, memory.text)
             }
             // Discarded rows need no decryption, so explicit erasure works even after

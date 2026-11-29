@@ -1,5 +1,7 @@
 package com.aislebyte.mira.sharing
 
+import java.util.Locale
+
 import com.aislebyte.core.SharePrivacyPatterns
 import com.aislebyte.mira.documents.DocumentIndicatorKind
 import com.aislebyte.mira.documents.sensitiveDocumentMatches
@@ -108,26 +110,34 @@ internal object PrivateRewrite {
     """.trimIndent() + "\n" + source
     }
 
-    fun modelTerms(source: String, response: String): List<Term>? {
+    fun modelTerms(source: String, response: String): List<Term>? = modelTermSuggestions(source, response)?.value
+
+    fun modelTermSuggestions(source: String, response: String): com.aislebyte.core.ModelSuggestions<List<Term>>? {
         if (!acceptsModelInput(source) || response.length > 2048) return null
-        if (response.trim() == "NONE") return emptyList()
-        val lines = response.trim().lines()
-        if (lines.size > 16) return null
+        val normalized = com.aislebyte.core.ModelReplyText.unwrap(response)
+        if (normalized.equals("NONE", true)) return com.aislebyte.core.ModelSuggestions(emptyList(), true)
+        val lines = com.aislebyte.core.ModelReplyText.rows(response)
+        if (lines.isEmpty()) return null
+        var complete = lines.size <= 16
+        val bounded = if (lines.size > 16) lines.take(16) else lines
         val terms = mutableListOf<Term>()
-        for (line in lines) {
-            val kind = when (line.substringBefore('|').trim()) {
+        for (line in bounded) {
+            val kind = when (line.substringBefore('|').trim().uppercase(Locale.ROOT)) {
                 "PERSON" -> Kind.PERSON
                 "ORG" -> Kind.ORG
                 "PROJECT" -> Kind.PROJECT
-                else -> return null
+                else -> { complete = false; continue }
             }
             val value = line.substringAfter('|', "").trim()
-            if (value.length !in 1..100 || value.contains('|') || value !in source) return null
+            if (value.length !in 1..100 || value.contains('|') || !source.contains(value, ignoreCase = true)) {
+                complete = false
+                continue
+            }
             val term = Term(value, kind)
             if (occurrences(source, term).none()) continue
             if (terms.none { it.sameSelection(term) }) terms.add(term)
         }
-        return terms
+        return if (!complete && terms.isEmpty()) null else com.aislebyte.core.ModelSuggestions(terms, complete)
     }
 
     private fun latinWordPart(codePoint: Int) =

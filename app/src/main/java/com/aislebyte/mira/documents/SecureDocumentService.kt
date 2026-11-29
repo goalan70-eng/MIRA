@@ -38,6 +38,8 @@ internal sealed interface DocumentExtraction {
         val sources: List<String>,
         val ocrPages: List<Int> = emptyList(),
         val unreadOcrPages: List<Int> = emptyList(),
+        /** The PDF holds images and some digital-text page was accepted without recognizing them. */
+        val uncheckedImages: Boolean = false,
     ) : DocumentExtraction
     class Failure(val issue: DocumentIssue) : DocumentExtraction
 }
@@ -104,6 +106,7 @@ class SecureDocumentService : Service() {
                     response.writeStringList(extraction.sources)
                     response.writeIntArray(extraction.ocrPages.toIntArray())
                     response.writeIntArray(extraction.unreadOcrPages.toIntArray())
+                    response.writeInt(if (extraction.uncheckedImages) 1 else 0)
                 }
             }
             receiver.transact(DOCUMENT_EXTRACT_TRANSACTION, response, null, IBinder.FLAG_ONEWAY)
@@ -233,6 +236,25 @@ internal fun hasPdfEncryptionMarker(bytes: ByteArray): Boolean {
     return false
 }
 
+private const val PDF_WHITESPACE = "\u0000\t\n\u000c\r "
+
+/**
+ * [PdfRenderer.Page.getImageContents] omits images without alternative text, so look for image
+ * objects directly. They are streams, which PDF never packs into compressed object streams.
+ * Bytes are compared in place so no second copy of the private document is created.
+ */
+internal fun hasPdfImageObject(bytes: ByteArray): Boolean {
+    fun charAt(i: Int) = bytes.getOrNull(i)?.toInt()?.toChar()
+    fun tokenAt(i: Int, token: String) = token.indices.all { charAt(i + it) == token[it] }
+    for (start in bytes.indices) {
+        if (!tokenAt(start, "/Subtype")) continue
+        var next = start + "/Subtype".length
+        while (charAt(next)?.let { it in PDF_WHITESPACE } == true) next++
+        if (tokenAt(next, "/Image") && charAt(next + "/Image".length)?.isLetter() != true) return true
+    }
+    return false
+}
+
 private val PAGE_NUMBER = Regex("""(?i)\s*[-–—]?\s*(?:page\s*)?\d+(?:\s*(?:/|of)\s*\d+)?(?:\s*쪽)?\s*[-–—]?\s*""")
 
 @RequiresApi(35)
@@ -243,6 +265,7 @@ private fun extractPdf(
     // Snapshot the bounded input in anonymous RAM so PdfRenderer sees a fixed, seekable file.
     val memory = Os.memfd_create("mira-document", OsConstants.MFD_CLOEXEC)
     try {
+        val documentHasImages = hasPdfImageObject(bytes)
         var offset = 0
         while (offset < bytes.size) {
             val count = Os.pwrite(memory, bytes, offset, bytes.size - offset, offset.toLong())
@@ -268,6 +291,7 @@ private fun extractPdf(
             val ocrPages = mutableListOf<Int>()
             val unreadOcrPages = mutableListOf<Int>()
             var ocrAttempts = 0
+            var uncheckedImages = false
             for (index in 0 until count) {
                 val text = it.openPage(index).use { page ->
                     val embedded = buildString {
@@ -281,8 +305,14 @@ private fun extractPdf(
                             append(segment)
                         }
                     }
-                    if (embedded.isNotBlank() && !PAGE_NUMBER.matches(embedded) && page.imageContents.isEmpty()) return@use embedded
-                    val recognized = if (ocrAttempts < MAX_OCR_PAGES) {
+                    val hasDigitalBody = embedded.isNotBlank() && !PAGE_NUMBER.matches(embedded)
+                    if (hasDigitalBody && page.imageContents.isEmpty()) {
+                        // Which page holds an untagged image is unknown, so report it for the document.
+                        if (documentHasImages) uncheckedImages = true
+                        return@use embedded
+                    }
+                    val allowOcr = if (hasDigitalBody) ocrAttempts < MAX_OCR_PAGES / 2 else ocrAttempts < MAX_OCR_PAGES
+                    val recognized = if (allowOcr) {
                         ocrAttempts++
                         try {
                             recognizePage(page)
@@ -295,7 +325,9 @@ private fun extractPdf(
                     val originalLines = embedded.lineSequence().map(String::trim).toSet()
                     val extra = recognized.orEmpty().lineSequence().map(String::trim)
                         .filter { it.isNotEmpty() && it !in originalLines }.joinToString("\n")
-                    if (recognized == null || embedded.isNotBlank() && extra.isEmpty()) unreadOcrPages += index + 1
+                    // Every page here has content only OCR can read, so a skipped or failed attempt is
+                    // reported even when the page also has digital text.
+                    if (recognized == null) unreadOcrPages += index + 1
                     else if (extra.isNotEmpty()) ocrPages += index + 1
                     when {
                         extra.isEmpty() -> embedded
@@ -312,7 +344,7 @@ private fun extractPdf(
                     if (unreadOcrPages.isEmpty()) DocumentIssue.NO_TEXT else DocumentIssue.OCR_UNAVAILABLE,
                 )
             } else {
-                DocumentExtraction.Content(pdf = true, pages, ocrPages, unreadOcrPages)
+                DocumentExtraction.Content(pdf = true, pages, ocrPages, unreadOcrPages, uncheckedImages)
             }
         }
     } finally {

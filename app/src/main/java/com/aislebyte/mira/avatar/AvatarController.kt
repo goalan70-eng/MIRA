@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class AvatarStyle { ILLUSTRATION, ANIME, WATERCOLOR, THREE_D, REALISTIC }
+enum class AvatarStyle { ILLUSTRATION, ANIME, WATERCOLOR, THREE_D, REALISTIC, CUSTOM }
 data class AvatarImage(val png: ByteArray, val cloudGenerated: Boolean = false) {
     init { require(png.isNotEmpty() && png.size <= MAX_BYTES) }
     companion object { const val MAX_BYTES = 4 * 1024 * 1024 }

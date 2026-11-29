@@ -6,18 +6,21 @@ enum class SceneUse { PLAY, HOLD, SKIP }
 data class BeatTiming(val index: Int, val durationMs: Long)
 data class ScenePerformance(val use: SceneUse, val beats: List<BeatTiming> = emptyList(), val arrival: GlyphAnchor? = null, val swapText: Boolean = false, val soloLayer: Boolean = false, val quietRoute: Boolean = false) {
     companion object {
-        private val beatToken = Regex("([1-4]):([1-9][0-9]{2,3})")
+        private val beatToken = Regex("([1-4]):([1-9][0-9]{2,3})(?:ms)?", RegexOption.IGNORE_CASE)
 
         fun parse(output: String?): ScenePerformance? {
-            val line = output?.trim()?.takeIf { it.length in 1..80 } ?: return null
+            val line = output?.let(ModelReplyText::unwrap)?.trimEnd('.')?.trimEnd()?.uppercase(java.util.Locale.ROOT)?.takeIf { it.length in 1..80 } ?: return null
             SceneUse.entries.find { it.name == line }?.let { return ScenePerformance(it) }
-            val tokens = line.split(' ')
-            if (tokens.first() != "PLAY" || tokens.size !in 3..7) return null
-            val swap = tokens.last() == "SWAP"
-            val solo = tokens.last() == "SOLO"
-            val quiet = tokens.last() == "QUIET"
-            val arguments = if (swap || solo || quiet) tokens.dropLast(1) else tokens
-            val target = arguments.last().takeIf { it.startsWith('@') }
+            if (line.any { it == '\n' || it == '\r' }) return null
+            val tokens = line.split(Regex("""[ 	]+"""))
+            if (tokens.first() != "PLAY" || tokens.size !in 3..9) return null
+            val modifiers = tokens.takeLastWhile { it in setOf("SWAP", "SOLO", "QUIET") }
+            if (modifiers.distinct().size != modifiers.size) return null
+            val swap = "SWAP" in modifiers
+            val solo = "SOLO" in modifiers
+            val quiet = "QUIET" in modifiers
+            val arguments = tokens.dropLast(modifiers.size)
+            val target = arguments.lastOrNull()?.takeIf { it.startsWith('@') }
             val anchor = target?.let { token ->
                 GlyphAnchor.entries.find { "@${it.name}" == token } ?: return null
             }

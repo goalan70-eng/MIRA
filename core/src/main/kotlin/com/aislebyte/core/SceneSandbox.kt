@@ -223,8 +223,8 @@ internal object SceneSandbox {
     fun parse(source: String, beats: Map<String, SceneEffect>, reusable: LayerCue?, issue: (String) -> Unit): Map<String, List<LayerCue>>? {
         if (source.length !in 1..320) return null
         val slots = beats.keys.toList()
-        val instructions = source.split(';')
-        if (instructions.size > 6) return null
+        val instructions = source.split(';').map(String::trim).filter(String::isNotEmpty)
+        if (instructions.isEmpty() || instructions.size > 6) return null
         val tracks = mutableMapOf<String, MutableList<LayerCue>>()
         for ((index, instruction) in instructions.withIndex()) {
             val fields = instruction.split(':')

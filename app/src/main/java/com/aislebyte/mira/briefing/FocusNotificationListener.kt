@@ -78,6 +78,17 @@ class FocusNotificationListener : NotificationListenerService() {
                 val extras = notification.extras
                 val title = extras.getCharSequence(Notification.EXTRA_TITLE)
                 val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT).bounded(FocusBriefing.MAX_TEXT)
+                     .ifBlank {
+                        buildString {
+                            for (line in extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty()) {
+                                if (length >= FocusBriefing.MAX_TEXT) break
+                                if (!line.isNullOrBlank()) {
+                                    if (isNotEmpty()) append(' ')
+                                    append(line.bounded(FocusBriefing.MAX_TEXT - length))
+                                }
+                            }
+                        }
+                    }
                     .ifBlank { extras.getCharSequence(Notification.EXTRA_TEXT).bounded(FocusBriefing.MAX_TEXT) }
                 title.bounded(FocusBriefing.MAX_TITLE) to text
             } catch (_: RuntimeException) {

@@ -40,9 +40,13 @@ class ScreenshotPrivacyTest {
         val lines = listOf("", "받는 분: 김○○", "주소: 테스트로 12")
         assertEquals(setOf(2, 1), ScreenshotPrivacy.parseSuggestions(" [2,\n 1] ", lines))
         assertEquals(emptySet<Int>(), ScreenshotPrivacy.parseSuggestions("[]", lines))
+        assertEquals(ModelSuggestions(setOf(1, 2), false), ScreenshotPrivacy.suggestionDetails("[1,2,3]", lines))
+        assertEquals(ModelSuggestions(setOf(1), false), ScreenshotPrivacy.suggestionDetails("[1,2", lines))
+        assertEquals(setOf(1), ScreenshotPrivacy.parseSuggestions("[1,1]", lines))
+        assertEquals(setOf(1), ScreenshotPrivacy.parseSuggestions("```json\n[1]\n```", lines))
         listOf(
-            "[0]", "[3]", "[1,2,3]", "[1,1]", "[1,]", "[01]", "[-1]", "[+1]", "[1.0]",
-            "[\u000b1]", "[1e0]", "[\"1\"]", "[[1]]", "{\"ids\":[1]}", "```json\n[1]\n```",
+            "[0]", "[3]", "[01]", "[-1]", "[+1]", "[1.0]",
+            "[\u000b1]", "[1e0]", "[\"1\"]", "[[1]]", "{\"ids\":[1]}",
             "[1] [2]", "[2147483648]", "Reply: [1]",
         ).forEach {
             assertEquals(it, null, ScreenshotPrivacy.parseSuggestions(it, lines))

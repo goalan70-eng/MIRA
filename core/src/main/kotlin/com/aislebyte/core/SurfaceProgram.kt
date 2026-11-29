@@ -20,7 +20,9 @@ internal object SurfaceProgram {
     fun parse(code: String, slots: List<String>): Map<String, List<SurfaceMove>>? {
         if (code.length !in 1..200) return null
         val program = mutableMapOf<String, MutableList<SurfaceMove>>()
-        for (command in code.split(';')) {
+        val commands = code.split(';').map(String::trim).filter(String::isNotEmpty)
+        if (commands.isEmpty()) return null
+        for (command in commands) {
             val parts = instruction.matchEntire(command)?.groupValues ?: return null
             val slot = parts[1].lowercase()
             if (slot !in slots) return null

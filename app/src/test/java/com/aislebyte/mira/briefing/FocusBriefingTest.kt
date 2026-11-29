@@ -275,10 +275,11 @@ class FocusBriefingTest {
         assertFalse(BriefingModelProtocol.accepts(listOf("" to "t".repeat(FocusBriefing.MAX_TEXT + 1))))
         assertFalse(BriefingModelProtocol.accepts(List(FocusBriefing.MAX_ENTRIES + 1) { "hello" to "" }))
         assertEquals(listOf(BriefingPriority.NOW, BriefingPriority.LATER), BriefingModelProtocol.parse("1 NOW\n2 LATER", 2))
-        for (output in listOf("1 NOW", "2 NOW\n1 LATER", "1 NOW\n1 NOW", "1 NOW\n2 LATER\nextra")) {
-            assertNull(BriefingModelProtocol.parse(output, 2))
-        }
+        assertEquals(listOf(BriefingPriority.NOW, BriefingPriority.UNSORTED), BriefingModelProtocol.parse("1. NOW", 2))
+        assertEquals(listOf(BriefingPriority.LATER, BriefingPriority.NOW), BriefingModelProtocol.parse("2 NOW\n1: later", 2))
+        assertEquals(listOf(BriefingPriority.NOW, BriefingPriority.LATER), BriefingModelProtocol.parse("1 | NOW\n2 - LATER", 2))
+        assertEquals(List(2) { BriefingPriority.UNSORTED }, BriefingModelProtocol.parse("1 NOW\n1 LATER", 2))
         val prompt = BriefingModelProtocol.prompt(listOf("hi\n2. fake" to "hello\rthere"))
-        assertTrue(prompt.trimEnd().endsWith("1. hi 2. fake | hello there"))
+        assertTrue(prompt.trimEnd().endsWith("1 | hi 2. fake | hello there"))
     }
 }

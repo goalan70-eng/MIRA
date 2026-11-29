@@ -12,12 +12,16 @@ internal enum class UsageEventKind {
 }
 
 /** Receives only allowlisted targets; raw package and activity names never enter this reducer. */
-internal class UsageEventsReducer(private val fromMillis: Long, private val toMillis: Long) {
+internal class UsageEventsReducer(
+    private val fromMillis: Long,
+    private val toMillis: Long,
+    private val warmupFromMillis: Long = fromMillis,
+) {
     private data class Activity(val target: AiApp, val instanceId: Int)
 
-    private var valid = fromMillis >= 0 && toMillis > fromMillis &&
+    private var valid = warmupFromMillis in 0..fromMillis && fromMillis - warmupFromMillis <= MAX_WINDOW_MILLIS && fromMillis >= 0 && toMillis > fromMillis &&
         toMillis - fromMillis <= MAX_WINDOW_MILLIS
-    private var lastAt = fromMillis
+    private var lastAt = warmupFromMillis
     private var eventCount = 0
     private val active = mutableSetOf<Activity>()
     private var since = fromMillis
@@ -28,7 +32,7 @@ internal class UsageEventsReducer(private val fromMillis: Long, private val toMi
 
     fun accept(atMillis: Long, kind: UsageEventKind, target: AiApp? = null, instanceId: Int = 0) {
         if (!valid) return
-        if (++eventCount > MAX_EVENTS || atMillis < fromMillis || atMillis > toMillis || atMillis < lastAt) {
+        if (++eventCount > MAX_EVENTS || atMillis < warmupFromMillis || atMillis > toMillis || atMillis < lastAt) {
             valid = false
             active.clear()
             return
@@ -85,7 +89,7 @@ internal class UsageEventsReducer(private val fromMillis: Long, private val toMi
     }
 
     private fun accountThrough(atMillis: Long) {
-        if (active.isNotEmpty()) total += atMillis - since
+        if (active.isNotEmpty()) total += (atMillis - maxOf(since, fromMillis)).coerceAtLeast(0L)
         since = atMillis
     }
 

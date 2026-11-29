@@ -219,7 +219,26 @@ class SessionTest {
         val d = session.state.value.data; val updated = d.memories.single()
         assertEquals(old.id, updated.supersedes); assertEquals("녹차", d.messages.single { it.id == updated.sourceMessageId }.text)
         assertTrue(MemoryRetrieval.search(d, "보리차").isEmpty()); assertEquals(updated, MemoryRetrieval.search(d, "녹차").single())
+        assertTrue(session.correctMemory(updated.id, "물"))
+        assertEquals(setOf(old.id, updated.id), session.state.value.data.memories.single().previousIds)
     }
+    @Test fun correctableMemoryMatchesWhatTheSessionAccepts() = runTest {
+        val session = ChatSession(Store(StoredData(consent = consent)), Engine())
+        session.initialize(); session.send("보리차", "source"); session.remember("source")
+        val original = session.state.value.data.memories.single()
+        val data = session.state.value.data
+        assertEquals(original, data.correctableMemory(original.id, "녹차"))
+        for ((id, text) in listOf("unknown" to "녹차", original.id to "  ", original.id to "a".repeat(1001))) {
+            assertEquals(null, data.correctableMemory(id, text))
+            assertEquals(false, session.correctMemory(id, text))
+        }
+        assertEquals(null, data.copy(consent = data.consent.copy(memory = false)).correctableMemory(original.id, "녹차"))
+        assertEquals(null, data.copy(ownerId = "other").correctableMemory(original.id, "녹차"))
+        assertEquals(true, session.correctMemory(original.id, "녹차"))
+        val updated = session.state.value.data.memories.single()
+        assertEquals(setOf(original.id, updated.id), updated.lineageIds)
+    }
+
     @Test fun memoryEditorContentOnlyReachesTheModelWhenRecallIsAllowed() = runTest {
         val engine = Engine()
         val session = ChatSession(Store(StoredData(consent = consent.copy(recall = false))), engine)

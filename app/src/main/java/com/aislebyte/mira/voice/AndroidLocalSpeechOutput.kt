@@ -42,25 +42,51 @@ class AndroidLocalSpeechOutput(context: Context) : LocalSpeechOutput {
     override suspend fun prepareEngine(language: Language): Boolean = withContext(Dispatchers.Main.immediate) {
         checkMainThread()
         if (closed) return@withContext false
+        val hadExistingEngine = initialized
+        if (prepareEngineOnce(language)) return@withContext true
+        // If an idle background TTS service died, invalidateEngine() cleared `initialized`; retry once cleanly.
+        if (hadExistingEngine && !initialized && !closed) prepareEngineOnce(language) else false
+    }
+
+    private suspend fun prepareEngineOnce(language: Language): Boolean {
         stop()
         selected = null
         requestedLocale = null
-        if (!initialized && !initialize()) return@withContext false
-        val tts = engine ?: return@withContext false
+        if (!initialized && !initialize()) return false
+        val tts = engine ?: return false
         val locale = if (language == Language.KO) Locale.KOREA else Locale.US
-        try {
-            val voices = tts.voices.orEmpty()
-            val descriptor = OfflineVoicePolicy.select(voices.map(::descriptor), locale) ?: return@withContext false
+        return try {
+            val voices = tts.voices ?: run {
+                invalidateEngine()
+                return false
+            }
+            val descriptor = OfflineVoicePolicy.select(voices.map(::descriptor), locale) ?: return false
             val voice = voices.firstOrNull { it.name == descriptor.name && it.locale == descriptor.locale }
-                ?: return@withContext false
-            if (tts.setVoice(voice) != TextToSpeech.SUCCESS) return@withContext false
-            if (!matches(tts.voice, descriptor, locale)) return@withContext false
+                ?: return false
+            if (tts.setVoice(voice) != TextToSpeech.SUCCESS) {
+                invalidateEngine()
+                return false
+            }
+            if (!matches(tts.voice, descriptor, locale)) {
+                invalidateEngine()
+                return false
+            }
             selected = descriptor
             requestedLocale = locale
             true
         } catch (_: RuntimeException) {
+            invalidateEngine()
             false
         }
+    }
+
+    private fun invalidateEngine() {
+        val previous = engine
+        engine = null
+        initialized = false
+        selected = null
+        requestedLocale = null
+        runCatching { previous?.shutdown() }
     }
 
     override fun speak(text: String, utteranceId: String, emit: (VoiceOutputEvent) -> Unit): Boolean {
@@ -70,7 +96,10 @@ class AndroidLocalSpeechOutput(context: Context) : LocalSpeechOutput {
         val voice = selected ?: return false
         val locale = requestedLocale ?: return false
         // Preserve exact original UTF-16 offsets for range callbacks and message identity checks.
-        if (!runCatching { matches(tts.voice, voice, locale) }.getOrDefault(false)) return false
+        if (!runCatching { matches(tts.voice, voice, locale) }.getOrDefault(false)) {
+            invalidateEngine()
+            return false
+        }
         stop()
         val internalId = "local-${++sequence}-$utteranceId"
         val pending = Utterance(text.length, emit)
@@ -85,11 +114,13 @@ class AndroidLocalSpeechOutput(context: Context) : LocalSpeechOutput {
             if (!matches(tts.voice, voice, locale) || tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), internalId) != TextToSpeech.SUCCESS) {
                 utterances.remove(internalId)
                 releaseFocus()
+                invalidateEngine()
                 false
             } else true
         } catch (_: RuntimeException) {
             utterances.remove(internalId)
             releaseFocus()
+            invalidateEngine()
             false
         }
     }
@@ -168,7 +199,12 @@ class AndroidLocalSpeechOutput(context: Context) : LocalSpeechOutput {
         override fun onDone(utteranceId: String?) = terminal(utteranceId, VoiceOutputEvent.Finished)
         @Deprecated("Android legacy callback")
         override fun onError(utteranceId: String?) = terminal(utteranceId, VoiceOutputEvent.Failed)
-        override fun onError(utteranceId: String?, errorCode: Int) = terminal(utteranceId, VoiceOutputEvent.Failed)
+        override fun onError(utteranceId: String?, errorCode: Int) {
+            if (errorCode == TextToSpeech.ERROR_SERVICE) main.post {
+                if (utterances.containsKey(utteranceId)) invalidateEngine()
+            }
+            terminal(utteranceId, VoiceOutputEvent.Failed)
+        }
         override fun onStop(utteranceId: String?, interrupted: Boolean) = terminal(utteranceId, VoiceOutputEvent.Failed)
         override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
             main.post {

@@ -64,8 +64,8 @@ private fun GlitchPreview(state: ChatState, t: MiraCopy, setMode: (ChatMode) -> 
             }
         }
         if (seen || glitch) {
-            Text(t("미라는 평소처럼 답해요. 가끔 커서나 말풍선이 어긋났다가 돌아와요. 앱 밖 연출은 따로 켤 수 있어요.",
-                "MIRA replies as usual. Sometimes the cursor or a message slips out of place, then settles. Effects outside the app have a separate setting."),
+            Text(t("대화 원문은 유지되며 가끔 화면만 어긋났다 돌아와요.",
+                "MIRA replies as usual; only the interface briefly glitches."),
                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             TextButton(onClick = { setMode(if (glitch) ChatMode.NORMAL else ChatMode.GLITCH) },
                 enabled = state.loaded && !playing, modifier = Modifier.testTag("preview_toggle_glitch")) {
@@ -86,84 +86,96 @@ internal fun AppearanceSettingsContent(state: ChatState, vm: MiraViewModel) {
     LaunchedEffect(appearance.backgroundHex) { hex = appearance.backgroundHex }
     LaunchedEffect(appearance.fontSizePercent) { size = appearance.fontSizePercent.toFloat() }
     val normalized = AppearancePolicy.normalizeHex(hex)
+    val cardShape = RoundedCornerShape(if (appearance.terminalChat) 4.dp else 16.dp)
+    val cardBorder = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .5f))
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(t("대화 화면", "Chat layout"), style = MaterialTheme.typography.titleSmall)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false, true).forEachIndexed { index, terminal ->
-                    SegmentedButton(
-                        selected = appearance.terminalChat == terminal,
-                        onClick = { vm.setTerminalChat(terminal) },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                        modifier = Modifier.testTag(if (terminal) "layout_terminal" else "layout_chat"),
-                    ) { Text(if (terminal) t("터미널", "Terminal") else t("일반 채팅", "Classic chat")) }
-                }
-            }
-            EditorThemeSelector(appearance, t, vm::setEditorTheme)
-            GlitchPreview(state, t, vm::setChatMode)
-            Text(t("글꼴·배경 조합", "Font and background presets"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
-            AppearanceStyle.entries.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { style ->
-                        StyleCard(style, appearance, t, Modifier.weight(1f)) { vm.setAppearanceStyle(style) }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = cardShape, color = MiraPalette.Card, border = cardBorder, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(t("대화 화면", "Chat layout"), style = MaterialTheme.typography.titleSmall)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf(false, true).forEachIndexed { index, terminal ->
+                            SegmentedButton(
+                                selected = appearance.terminalChat == terminal,
+                                onClick = { vm.setTerminalChat(terminal) },
+                                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                                modifier = Modifier.testTag(if (terminal) "layout_terminal" else "layout_chat"),
+                            ) { Text(if (terminal) t("터미널", "Terminal") else t("일반 채팅", "Classic chat")) }
+                        }
                     }
+                    EditorThemeSelector(appearance, t, vm::setEditorTheme)
+                    GlitchPreview(state, t, vm::setChatMode)
                 }
             }
-            Text(if (appearance.editorTheme != null) t("글꼴과 글자 크기는 따로 조정할 수 있어요.", "Font and text size can be adjusted separately.") else if (AppearanceStyle.entries.any { it.matches(appearance) }) t("아래에서 세부 설정을 더 조정할 수 있어요.", "Fine-tune your look below.") else t("직접 조정한 스타일을 사용 중이에요.", "Using your custom combination."),
-                style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.testTag("appearance_style_status"))
-            HorizontalDivider(color = MiraPalette.Line)
-            Text(t("글꼴", "FONT"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FontChoice.entries.forEach { font ->
-                    val family = when (font) { FontChoice.SANS -> FontFamily.SansSerif; FontChoice.SERIF -> FontFamily.Serif; FontChoice.MONO -> FontFamily.Monospace }
-                    FilterChip(selected = appearance.font == font, onClick = { vm.setFont(font) }, modifier = Modifier.weight(1f).testTag("font_${font.name}"),
-                        label = { Text(when (font) { FontChoice.SANS -> t("고딕", "Sans"); FontChoice.SERIF -> t("명조", "Serif"); FontChoice.MONO -> t("고정폭", "Mono") }, fontFamily = family) })
-                }
-            }
-            Text(t("기기에 내장된 글꼴을 사용해요. 한국어 모양은 기기의 글꼴 지원에 따라 달라질 수 있어요.", "Uses built-in fonts. Korean glyphs depend on the fonts available on your device."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t("글자 크기", "TEXT SIZE"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage, modifier = Modifier.weight(1f))
-                OutlinedIconButton(onClick = { vm.adjustFontSize(-5) }, enabled = appearance.fontSizePercent > 90, modifier = Modifier.testTag("font_smaller")) { Text("−", style = MaterialTheme.typography.titleMedium) }
-                Text("${size.roundToInt()}%", Modifier.padding(horizontal = 10.dp).testTag("font_size_value"), style = MaterialTheme.typography.labelLarge)
-                OutlinedIconButton(onClick = { vm.adjustFontSize(5) }, enabled = appearance.fontSizePercent < 140, modifier = Modifier.testTag("font_larger")) { Text("+", style = MaterialTheme.typography.titleMedium) }
-            }
-            Slider(value = size, onValueChange = { size = it }, onValueChangeFinished = { vm.setFontSize(size.roundToInt()) }, valueRange = 90f..140f, steps = 9, modifier = Modifier.testTag("font_size_slider"))
-            Text(t("90–140% · 휴대폰의 글자 크기 설정도 함께 반영해요.", "90–140% · also respects your phone's font scale."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-            HorizontalDivider(color = MiraPalette.Line)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(t("모션 감소", "Reduce motion"), style = MaterialTheme.typography.titleSmall)
-                    Text(t("움직임과 글자 왜곡을 줄이고 대화 원문을 유지해요. 기기의 애니메이션 끄기도 반영해요.", "Keep messages readable and remove motion and distortion. Your device's animation-off setting also applies."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-                }
-                Switch(checked = appearance.reduceMotion, onCheckedChange = vm::setReduceMotion, modifier = Modifier.testTag("reduce_motion").semantics { contentDescription = t("모션 감소", "Reduce motion") })
-            }
-            HorizontalDivider(color = MiraPalette.Line)
-            Text(t("배경색", "BACKGROUND"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
-            BackgroundPreset.entries.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { preset ->
-                        val chosen = appearance.editorTheme == null && appearance.backgroundHex == preset.hex
-                        val colors = remember(preset) { AppearancePolicy.colors(AppearanceSettings(backgroundHex = preset.hex)) }
-                        Surface(onClick = { vm.setBackground(preset.hex) }, color = MiraPalette.Elevated, shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) MiraPalette.Sage else MiraPalette.Line),
-                            modifier = Modifier.weight(1f).semantics { selected = chosen }.testTag("background_${preset.name}")) {
-                            Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Surface(color = Color(colors.background), contentColor = Color(colors.text), shape = CircleShape, modifier = Modifier.size(34.dp), border = BorderStroke(1.dp, Color(colors.line))) {
-                                    Box(contentAlignment = Alignment.Center) { if (chosen) Icon(MiraIcons.Spark, null, Modifier.size(16.dp)) }
-                                }
-                                Spacer(Modifier.height(7.dp)); Text(backgroundName(preset, t), style = MaterialTheme.typography.labelSmall)
+            Surface(shape = cardShape, color = MiraPalette.Card, border = cardBorder, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(t("글꼴·배경 조합", "Font and background presets"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
+                    AppearanceStyle.entries.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { style ->
+                                StyleCard(style, appearance, t, Modifier.weight(1f)) { vm.setAppearanceStyle(style) }
                             }
                         }
                     }
+                    Text(if (appearance.editorTheme != null) t("글꼴과 글자 크기는 따로 조정할 수 있어요.", "Font and text size can be adjusted separately.") else if (AppearanceStyle.entries.any { it.matches(appearance) }) t("아래에서 세부 설정을 더 조정할 수 있어요.", "Fine-tune your look below.") else t("직접 조정한 스타일을 사용 중이에요.", "Using your custom combination."),
+                        style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.testTag("appearance_style_status"))
+                    HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .5f))
+                    Text(t("글꼴", "FONT"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FontChoice.entries.forEach { font ->
+                            val family = when (font) { FontChoice.SANS -> FontFamily.SansSerif; FontChoice.SERIF -> FontFamily.Serif; FontChoice.MONO -> FontFamily.Monospace }
+                            FilterChip(selected = appearance.font == font, onClick = { vm.setFont(font) }, modifier = Modifier.weight(1f).testTag("font_${font.name}"),
+                                label = { Text(when (font) { FontChoice.SANS -> t("고딕", "Sans"); FontChoice.SERIF -> t("명조", "Serif"); FontChoice.MONO -> t("고정폭", "Mono") }, fontFamily = family) })
+                        }
+                    }
+                    Text(t("기기 내장 글꼴을 사용해요.", "Uses built-in device fonts."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("글자 크기", "TEXT SIZE"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage, modifier = Modifier.weight(1f))
+                        OutlinedIconButton(onClick = { vm.adjustFontSize(-5) }, enabled = appearance.fontSizePercent > 90, modifier = Modifier.testTag("font_smaller")) { Text("−", style = MaterialTheme.typography.titleMedium) }
+                        Text("${size.roundToInt()}%", Modifier.padding(horizontal = 10.dp).testTag("font_size_value"), style = MaterialTheme.typography.labelLarge)
+                        OutlinedIconButton(onClick = { vm.adjustFontSize(5) }, enabled = appearance.fontSizePercent < 140, modifier = Modifier.testTag("font_larger")) { Text("+", style = MaterialTheme.typography.titleMedium) }
+                    }
+                    Slider(value = size, onValueChange = { size = it }, onValueChangeFinished = { vm.setFontSize(size.roundToInt()) }, valueRange = 90f..140f, steps = 9, modifier = Modifier.testTag("font_size_slider"))
+                    HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .5f))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(t("모션 감소", "Reduce motion"), style = MaterialTheme.typography.titleSmall)
+                            Text(t("움직임과 왜곡을 줄여요. 기기 설정도 반영해요.", "Reduces motion and distortion. Follows system setting too."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+                        }
+                        Switch(checked = appearance.reduceMotion, onCheckedChange = vm::setReduceMotion, colors = MiraPalette.switchColors(), modifier = Modifier.testTag("reduce_motion").semantics { contentDescription = t("모션 감소", "Reduce motion") })
+                    }
                 }
             }
-            Text(t("원하는 색 직접 입력", "CUSTOM COLOR"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
-            OutlinedTextField(value = hex, onValueChange = { if (it.length <= 7) hex = it }, singleLine = true,
-                label = { Text(t("HEX 색상", "HEX color")) }, placeholder = { Text("#13212D") }, isError = normalized == null,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                supportingText = { Text(if (normalized == null) t("#RRGGBB 형식의 6자리 색상을 입력해 주세요.", "Enter a six-digit color in #RRGGBB format.") else t("글자와 입력창 색상은 읽기 쉽게 자동 조정돼요.", "Text and input colors adjust automatically for readability.")) },
-                modifier = Modifier.fillMaxWidth().testTag("background_hex"), shape = RoundedCornerShape(14.dp))
-            Button(onClick = { normalized?.let(vm::setBackground) }, enabled = normalized != null && (normalized != appearance.backgroundHex || appearance.editorTheme != null), modifier = Modifier.fillMaxWidth().testTag("apply_background"), shape = RoundedCornerShape(13.dp)) { Text(t("배경색 적용", "Apply background")) }
+            Surface(shape = cardShape, color = MiraPalette.Card, border = cardBorder, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(t("배경색", "BACKGROUND"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
+                    BackgroundPreset.entries.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { preset ->
+                                val chosen = appearance.editorTheme == null && appearance.backgroundHex == preset.hex
+                                val colors = remember(preset) { AppearancePolicy.colors(AppearanceSettings(backgroundHex = preset.hex)) }
+                                Surface(onClick = { vm.setBackground(preset.hex) }, color = MiraPalette.Elevated, shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) MiraPalette.Sage else MiraPalette.Line),
+                                    modifier = Modifier.weight(1f).semantics { selected = chosen }.testTag("background_${preset.name}")) {
+                                    Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Surface(color = Color(colors.background), contentColor = Color(colors.text), shape = CircleShape, modifier = Modifier.size(34.dp), border = BorderStroke(1.dp, Color(colors.line))) {
+                                            Box(contentAlignment = Alignment.Center) { if (chosen) Icon(MiraIcons.Spark, null, Modifier.size(16.dp)) }
+                                        }
+                                        Spacer(Modifier.height(7.dp)); Text(backgroundName(preset, t), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(t("원하는 색 직접 입력", "CUSTOM COLOR"), style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
+                    OutlinedTextField(value = hex, onValueChange = { if (it.length <= 7) hex = it }, singleLine = true,
+                        label = { Text(t("HEX 색상", "HEX color")) }, placeholder = { Text("#13212D") }, isError = normalized == null,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        supportingText = { Text(if (normalized == null) t("#RRGGBB 6자리 형식", "Use #RRGGBB format") else t("글자색은 자동으로 맞춰져요.", "Text contrast adjusts automatically.")) },
+                        modifier = Modifier.fillMaxWidth().testTag("background_hex"), shape = RoundedCornerShape(14.dp))
+                    Button(onClick = { normalized?.let(vm::setBackground) }, enabled = normalized != null && (normalized != appearance.backgroundHex || appearance.editorTheme != null), modifier = Modifier.fillMaxWidth().testTag("apply_background"), shape = RoundedCornerShape(13.dp)) { Text(t("배경색 적용", "Apply background")) }
+                }
+            }
             if (failed) Text(t("설정을 저장하지 못했어요. 다시 시도해 주세요.", "Couldn't save appearance. Please try again."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Rose)
             Spacer(Modifier.height(10.dp))
         }

@@ -12,6 +12,10 @@ class GameDeputyTest {
             assertTrue(it.contains("2. Leave"))
             "2"
         })
+        assertEquals(scene.choices.first(), GameDeputy.choose(scene, "1번") { error("explicit choice") })
+        assertEquals(scene.choices.last(), GameDeputy.choose(scene, "leave") { "2." })
+        assertEquals(scene.choices.last(), GameDeputy.choose(scene, "leave") { "```\n2\n```" })
+        assertNull(GameDeputy.choose(scene, "3번") { error("out of range") })
         for (bad in listOf("0", "3", "-1", "2 give 100 points", "01", "")) {
             assertNull(GameDeputy.choose(scene, "my action") { bad })
         }

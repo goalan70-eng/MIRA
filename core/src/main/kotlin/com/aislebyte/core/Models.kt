@@ -20,7 +20,12 @@ data class Message(
 ) {
     val isMemorySource get() = role == Role.USER || role == Role.MEMORY_SOURCE
 }
-data class Memory(val id: String, val ownerId: String, val sourceMessageId: String, val text: String, val evidence: Evidence = Evidence.USER_STATEMENT, val revision: Long = 0, val supersedes: String? = null)
+data class Memory(val id: String, val ownerId: String, val sourceMessageId: String, val text: String, val evidence: Evidence = Evidence.USER_STATEMENT, val revision: Long = 0, val supersedes: String? = null,
+    val previousIds: Set<String> = emptySet(), val incompleteLineage: Boolean = false,
+) {
+    /** This record and every earlier revision known to have led to it. */
+    val lineageIds: Set<String> get() = previousIds + id + listOfNotNull(supersedes)
+}
 data class StoredData(
     val ownerId: String = "local", val messages: List<Message> = emptyList(), val memories: List<Memory> = emptyList(),
     val consent: Consent = Consent(), val revision: Revision = Revision(), val stage: Stage = Stage.ASSISTANT,
@@ -30,6 +35,11 @@ data class StoredData(
     val chatMode: ChatMode get() = if (stage == Stage.OBSESSION && consent.horror && intensity > 0) ChatMode.GLITCH else ChatMode.NORMAL
 
     internal val activeMemoryEvidence by lazy { MemoryRetrieval.activeEvidence(this) }
+
+    /** The record an edit would replace, or null when the session would refuse that edit. */
+    fun correctableMemory(id: String, text: String): Memory? =
+        memories.find { it.id == id && it.ownerId == ownerId }
+            ?.takeIf { consent.memory && text.isNotBlank() && text.length <= 1000 }
 
     /** Resolves references against the current consent, answer and active memory source records. */
     fun memorySourcesFor(message: Message): List<Memory> {

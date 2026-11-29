@@ -15,14 +15,14 @@ internal fun pocketQuizPrompt(theme: String, ko: Boolean) = """
 
 internal fun parsePocketQuiz(raw: String): PocketQuiz? {
     if (raw.length > 2400) return null
-    val rows = raw.trim().lines().map(String::trim)
+    val rows = normalizedDesignLines(raw)
     if (rows.size != 4 || !plainField(rows.first(), 60) || '|' in rows.first()) return null
     val questions = rows.drop(1).map { line ->
         val fields = line.split('|').map(String::trim)
         if (fields.size != 6 || !plainField(fields[0], 180) || !plainField(fields[5], 180)) return null
         val choices = fields.subList(1, 4)
         if (choices.any { !plainField(it, 80) } || choices.distinctBy { it.lowercase() }.size != 3) return null
-        val answer = fields[4].singleOrNull()?.digitToIntOrNull()?.takeIf { it in 1..3 } ?: return null
+        val answer = fields[4].removeSuffix("번").trim().singleOrNull()?.digitToIntOrNull()?.takeIf { it in 1..3 } ?: return null
         PocketQuestion(fields[0], choices, answer - 1, fields[5])
     }
     if (questions.distinctBy { it.prompt.lowercase() }.size != questions.size) return null

@@ -37,7 +37,7 @@ class AvatarPanelTest {
         var state by mutableStateOf(AvatarCreationState(loaded = true, active = image))
         val requested = mutableListOf<AvatarImage>()
         compose.setContent { MiraTheme(AppearanceSettings()) {
-            com.aislebyte.mira.ui.DirectedPortraitControl(state, true) { requested += it }
+            com.aislebyte.mira.ui.DirectedPortraitControl(state, true, prepare = { requested += it })
         } }
         val start = compose.onNodeWithTag("avatar_directed_portrait")
         val confirm = compose.onNodeWithTag("avatar_directed_confirm")

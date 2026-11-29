@@ -24,7 +24,7 @@ class AndroidLocalSpeechInput(context: Context) : LocalSpeechInput {
     private var closed = false
     private var generation = 0L
     private var activeRecognizer: SpeechRecognizer? = null
-    private val installedLanguages = mutableSetOf<Language>()
+    private val installedLanguages = mutableMapOf<Language, String>()
     private val probes = mutableMapOf<SpeechRecognizer, () -> Unit>()
 
     override fun serviceAvailable(): Boolean {
@@ -56,32 +56,32 @@ class AndroidLocalSpeechInput(context: Context) : LocalSpeechInput {
             return@suspendCancellableCoroutine
         }
         var finished = false
-        fun finish(supported: Boolean) {
+        fun finish(tag: String?) {
             checkMainThread()
             if (finished) return
             finished = true
             probes.remove(probe)
             destroy(probe)
             if (continuation.isActive) {
-                if (supported && !closed) installedLanguages.add(language)
-                continuation.resume(supported && !closed)
+                if (tag != null && !closed) installedLanguages[language] = tag
+                continuation.resume(tag != null && !closed)
             }
         }
-        probes[probe] = { finish(false) }
-        continuation.invokeOnCancellation { onMain { finish(false) } }
+        probes[probe] = { finish(null) }
+        continuation.invokeOnCancellation { onMain { finish(null) } }
         if (!continuation.isActive || closed) {
-            finish(false)
+            finish(null)
             return@suspendCancellableCoroutine
         }
         try {
             probe.checkRecognitionSupport(recognitionIntent(language), context.mainExecutor, object : RecognitionSupportCallback {
                 override fun onSupportResult(recognitionSupport: RecognitionSupport) {
-                    finish(recognitionSupport.installedOnDeviceLanguages.any { it.equals(language.tag(), ignoreCase = true) })
+                    finish(selectInstalledSpeechTag(language.tag(), recognitionSupport.installedOnDeviceLanguages))
                 }
-                override fun onError(error: Int) { finish(false) }
+                override fun onError(error: Int) { finish(null) }
             })
         } catch (_: RuntimeException) {
-            finish(false)
+            finish(null)
         }
     }
 
@@ -154,7 +154,7 @@ class AndroidLocalSpeechInput(context: Context) : LocalSpeechInput {
 
     private fun recognitionIntent(language: Language) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.tag())
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, installedLanguages[language] ?: language.tag())
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
@@ -179,4 +179,11 @@ class AndroidLocalSpeechInput(context: Context) : LocalSpeechInput {
     }
 
     private companion object { const val SUPPORT_TIMEOUT_MS = 5_000L }
+}
+
+internal fun selectInstalledSpeechTag(preferred: String, installed: List<String>): String? {
+    val requested = java.util.Locale.forLanguageTag(preferred)
+    val eligible = installed.map { java.util.Locale.forLanguageTag(it.replace('_', '-')) }
+        .filter { it.language == requested.language }
+    return (eligible.firstOrNull { it == requested } ?: eligible.firstOrNull())?.toLanguageTag()
 }

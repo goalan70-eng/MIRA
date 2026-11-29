@@ -42,6 +42,48 @@ class AvatarOnboardingTest {
             }
         } } }
     }
+
+    @Test fun onboardingChoiceGroupsHaveFourOptionsWithCustomInputAndBoundedPrompts() {
+        val groups: List<List<Enum<*>>> = listOf(
+            onboardingGenderChoices,
+            onboardingMoodChoices,
+            onboardingHairChoices,
+            onboardingHairColorChoices,
+            onboardingEyesChoices,
+            onboardingOutfitChoices,
+            onboardingStyleChoices,
+        )
+        groups.forEach { group ->
+            assertEquals(4, group.size)
+            assertEquals("CUSTOM", group.last().name)
+            assertTrue(group.none { it.name == "ANY" })
+        }
+        val maxText = "a".repeat(60)
+        val customPrefs = AvatarPreferences(
+            gender = AvatarGender.CUSTOM,
+            mood = AvatarMood.CUSTOM,
+            hair = AvatarHair.CUSTOM,
+            hairColor = AvatarHairColor.CUSTOM,
+            eyes = AvatarEyes.CUSTOM,
+            outfit = AvatarOutfit.CUSTOM,
+            style = AvatarStyle.CUSTOM,
+            customGender = "warm\nadult",
+            customMood = "calm poetic",
+            customHair = "wavy bob",
+            customHairColor = "deep navy",
+            customEyes = "starry",
+            customOutfit = "knit coat",
+            customStyle = maxText,
+        )
+        customPrefs.requests().forEach { req ->
+            val prompt = req.prompt()
+            assertTrue(prompt.length < 700)
+            assertTrue(prompt.contains("warm adult"))
+            assertTrue(prompt.contains("wavy bob"))
+            assertTrue(prompt.contains("deep navy"))
+            assertFalse(prompt.contains("\n"))
+        }
+    }
     @Test fun firstLaunchAsksOnceAndSkippingPersistsWithoutSavingAnImage()=runTest(timeout = 3.seconds) {
         val store=Store();val completion=InMemoryAvatarOnboardingStore();var calls=0
         val subject=controller(store,completion) { calls++;old }

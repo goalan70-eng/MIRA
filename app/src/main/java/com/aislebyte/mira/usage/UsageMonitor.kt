@@ -34,9 +34,8 @@ class UsageMonitor(private val reader: AiUsageReader, private val store: UsageCh
         val from = maxOf(checkpoint.armedAt, checkpoint.lastSignalAt, time - WINDOW_MS)
         if (time - from < THRESHOLD_MS) return@withLock null
         val duration = reader.foregroundMillis(from, time) ?: run {
-            // An unreadable interval can include a permission gap. Start fresh on recovery.
             store.save(checkpoint.copy(armedAt = 0))
-            error("Usage access unavailable")
+            error("Usage interval could not be read")
         }
         require(duration in 0..(time - from)) { "Invalid local usage interval" }
         if (!authorized()) { store.save(checkpoint.copy(armedAt = 0)); return@withLock null }

@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 internal enum class ChatToolRequest {
-    DUPLICATE_PHOTOS, DOCUMENT, APP_SETTINGS, BRIEFING, SHARE_FILTER, PRIVACY, MEMORIES, VOICE, DIAGNOSTICS, APPEARANCE, LANGUAGE,
+    PERSON_PHOTOS, DUPLICATE_PHOTOS, DOCUMENT, APP_SETTINGS, BRIEFING, SHARE_FILTER, PRIVACY, MEMORIES, VOICE, DIAGNOSTICS, APPEARANCE, LANGUAGE,
 }
 
 private val indirect = Regex(
@@ -30,7 +30,7 @@ private val koreanDocumentHow = Regex(
     """(?:검토|요약|분석)(?:는|를)?\s*(?:어떻게\s*(?:해|하나요|해야\s*해)|하는\s*(?:법|방법)|하고\s*싶어(?:요)?|(?:할|해\s*줄)\s*수\s*있(?:어|어요|나요))$""",
 )
 private val koreanPrivacyCheck = Regex("""(?:찾아|확인해|알려|검사해)\s*(?:줘(?:요)?|주세요|줄래(?:요)?)$""")
-private val koreanAttachedShortRequest = Regex("""(?:(?:이거(?:를)?|이것(?:을)?|그거(?:를)?|첨부(?:한|된)\s*(?:것(?:을)?|거(?:를)?))\s*)?$KO_REVIEW""")
+private val koreanAttachedShortRequest = Regex("""(?:(?:핵심\s*(?:내용|요점)|주요\s*내용|이거|이것|그거|첨부(?:한|된)\s*(?:것|거))(?:을|를)?\s*)?$KO_REVIEW""")
 private val englishDocumentAction = Regex(
     """^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+|how\s+(?:do|can)\s+i\s+)?""" +
         """(?:review|summari[sz]e|read|analy[sz]e|check|(?:take a )?look at)\b""",
@@ -71,7 +71,8 @@ internal fun matchChatToolRequest(text: String, documentAttached: Boolean): Chat
                 (koreanDocumentAction.containsMatchIn(clause) || englishDocumentAction.containsMatchIn(clause) ||
                     documentThenGame.containsMatchIn(clause)) }) return ChatToolRequest.DOCUMENT
     }
-    val explicitDocument = documentTopic.containsMatchIn(request)
+    val explicitDocument = documentTopic.containsMatchIn(request) && (documentAttached ||
+        Regex("""문서|pdf|txt|첨부|^(?:이|내|그)\s*파일|\bdocument\b|\battachment\b|\b(?:choose|pick|attach|open) (?:a |the )?file\b""").containsMatchIn(request))
     val privacyCheck = privacyTopic.containsMatchIn(request) &&
         (koreanPrivacyCheck.containsMatchIn(request) || englishPrivacyCheck.containsMatchIn(request))
     if (explicitDocument && (koreanDocumentAction.containsMatchIn(request) ||
@@ -81,7 +82,11 @@ internal fun matchChatToolRequest(text: String, documentAttached: Boolean): Chat
         koreanAttachedShortRequest.matches(request) || englishAttachedShortRequest.matches(request) || privacyCheck
     }
 
-    if (koreanDuplicatePhotos.matches(request) || englishDuplicatePhotos.matches(request))
+    if (Regex("""(?:(?:내|제)\s*)?(?:사진|갤러리)(?:들)?(?:에서|\s*속)\s*(?:같은|동일한)\s*(?:사람|인물)(?:을)?\s*(?:찾아|확인해)(?:\s*(?:줘(?:요)?|주세요))?|인물\s*사진\s*(?:정리|찾기|삭제)(?:해\s*(?:줘(?:요)?|주세요))?|(?:please\s+)?(?:find (?:the )?(?:same person|photos of a person) in (?:my |the )?(?:photos|gallery)|clean up person photos|person photo cleanup)""").matches(request)) {
+        return ChatToolRequest.PERSON_PHOTOS
+    }
+    val photoRequest = request.replaceFirst(Regex("""^(?:(?:내|제)\s*)?(?:갤러리|사진첩)에서\s*"""), "")
+    if (koreanDuplicatePhotos.matches(photoRequest) || englishDuplicatePhotos.matches(request))
         return ChatToolRequest.DUPLICATE_PHOTOS
     if (Regex("""(?:텍스트|로그)(?:의|에서|에|를|을)?\s*(?:개인정보|민감정보|비밀키)?(?:를|을)?\s*(?:가려|익명화해|마스킹해)\s*(?:줘|주세요)?|(?:redact|mask|anonymize) (?:my |this )?(?:log|logs|text)""").matches(request))
         return ChatToolRequest.SHARE_FILTER

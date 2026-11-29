@@ -60,12 +60,7 @@ internal class AvatarActions(
     fun retryAvatarLoad() { scope.launch { avatarController.initialize() } }
     fun applyAvatar() {
         scope.launch {
-            val before = avatarState.value
             avatarController.apply()
-            val after = avatarState.value
-            if (before.needsOnboarding && after.applicationRevision != before.applicationRevision && avatarExpressionsAvailable) {
-                expressionOfferState.value = after.active
-            }
         }
     }
     fun resetAvatar() { avatarGeneration?.cancel(); scope.launch { avatarController.reset() } }

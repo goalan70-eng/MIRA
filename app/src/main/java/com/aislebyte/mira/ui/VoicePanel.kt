@@ -24,8 +24,11 @@ internal fun VoicePanel(vm: MiraViewModel, voice: VoiceState, ko: Boolean, block
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshVoice() }
     VoiceControls(voice, ko, blocked, vm::setVoiceEnabled, vm::setVoiceAutoRead, vm::refreshVoice, {
-        if (AndroidMicrophoneAccess.runtimeGranted(context)) vm.listen()
-        else permission.launch(Manifest.permission.RECORD_AUDIO)
+        when {
+            voice.microphoneGranted && voice.sttReady -> vm.listen()
+            !AndroidMicrophoneAccess.runtimeGranted(context) -> permission.launch(Manifest.permission.RECORD_AUDIO)
+            else -> vm.refreshVoice()
+        }
     }, vm::stopVoice, { vm.takeVoiceTranscript(currentDraft)?.let(draft) }, close, currentDraft, inSettings)
 }
 
@@ -40,15 +43,15 @@ internal fun VoiceControls(voice: VoiceState, ko: Boolean, blocked: Boolean, ena
             VoiceToggle(t("음성 사용", "Enable voice"), voice.enabled, "voice_enable", true, enable)
             Text(t("인식 및 읽기 언어 · 한국어", "Speech and reading language · English"),
                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.testTag("voice_language"))
-            Text(t("이번 실행에만 적용돼요. 음성은 기본적으로 꺼져 있어요.", "For this session only. Voice is off by default."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-            Text(t("이 기기에서만 음성을 처리해요. 녹음 파일을 저장하거나 클라우드 음성으로 전환하지 않아요.",
-                "On-device speech only. No saved audio or cloud fallback."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            Text(t("이번 실행에만 적용되며 녹음 없이 기기에서만 처리해요.",
+                "Session-only. On-device speech only, no saved audio."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             HorizontalDivider(color = MiraPalette.Line)
             Text(t("음성 입력", "Voice input"), style = MaterialTheme.typography.titleSmall)
             Text(when {
                 !voice.enabled -> t("음성을 켜면 사용 가능한 엔진을 확인해요.", "Enable voice to check installed engines.")
                 voice.checking -> t("설치된 기기 내부 엔진 확인 중…", "Checking installed local engines…")
                 !voice.sttService -> t("이 기기에 전용 온디바이스 인식 서비스가 없어요.", "No dedicated on-device recognition service is available.")
+                !voice.microphoneGranted && com.aislebyte.mira.voice.AndroidMicrophoneAccess.runtimeGranted(LocalContext.current) -> t("시스템에서 마이크 액세스를 켜 주세요.", "Turn on microphone access in Android.")
                 !voice.microphoneGranted -> t("시작 버튼에서 마이크 권한을 요청해요. 허용 후 시작을 다시 눌러 주세요.", "Start requests microphone permission. After granting it, press Start again.")
                 !voice.sttReady -> t("선택한 언어의 로컬 인식 모델이 준비되지 않았어요.", "The selected language's local recognition model is not ready.")
                 else -> t("기기 내부 인식 준비됨 · 최대 30초", "Local recognition ready · up to 30 seconds")
@@ -82,8 +85,7 @@ internal fun VoiceControls(voice: VoiceState, ko: Boolean, blocked: Boolean, ena
                 else -> t("이 언어로 사용할 수 있는 오프라인 목소리를 확인하지 못했어요. 시스템 음성 설정에서 확인해 주세요.", "No offline voice was confirmed for this language. Check your system speech settings.")
             }, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_tts_status"))
             VoiceToggle(t("새 답변 자동 읽기", "Read new replies automatically"), voice.autoRead, "voice_auto_read", voice.enabled, autoRead)
-            Text(t("이후 새로 받는 답변만 읽어요. 지난 대화와 공포 연출은 자동으로 읽지 않아요.", "Reads future replies only. Restored history and horror effects are never read automatically."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-            Text(t("답변 옆 스피커로 원문을 읽을 수도 있어요. 기본 아바타의 입은 재생에 맞춰 간단히 움직이며, 생성 이미지는 테두리로 표시해요.", "Use the speaker beside a reply to read its original text. Mouth motion approximates playback on the default avatar; generated portraits use a border."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            Text(t("이후 새로 받는 답변 원문만 읽어요. 공포 연출은 자동으로 읽지 않아요.", "Reads new replies only. Never auto-reads horror effects."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             OutlinedButton(onClick = refresh, enabled = voice.enabled && !voice.checking && voice.phase == VoicePhase.IDLE && !blocked,
                 modifier = Modifier.fillMaxWidth().testTag("voice_refresh")) { Text(t("기기 내부 엔진 다시 확인", "Check local engines again")) }
             Spacer(Modifier.height(24.dp))

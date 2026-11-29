@@ -9,24 +9,24 @@ data class GameScene(val line: String, val art: LayerTrace?, val choices: List<G
 data class GameChoice(val label: String, val target: Int, val points: Int)
 
 private fun parseArt(line: String): LayerTrace? {
-    val parts = line.split('|')
+    val parts = line.split('|').map(String::trim)
     if (parts.size != 3 || parts.first() != "ART") return null
     return LayerTrace.parse(parts[1], parts[2])
 }
 
 private fun parseGameScenes(body: String): GameScenes? {
-    val rows = body.lines()
+    val rows = normalizedDesignLines(body)
     if (rows.size !in 6..54 || !plainField(rows.first(), 60) || '|' in rows.first()) return null
     val scenes = mutableListOf<GameScene>()
     var i = 1
     while (i < rows.size) {
-        val head = rows[i++].split('|')
+        val head = rows[i++].split('|').map(String::trim)
         if (scenes.size == 8 || head.size != 3 || head[1] != scenes.size.toString() ||
             !plainField(head[2], 200) || head[0] !in setOf("NODE","END")) return null
-        val art = if (rows.getOrNull(i)?.startsWith("ART|") == true) parseArt(rows[i++]) ?: return null else null
+        val art = if (rows.getOrNull(i)?.split('|')?.firstOrNull()?.trim() == "ART") parseArt(rows[i++]) ?: return null else null
         val choices = mutableListOf<GameChoice>()
-        while (rows.getOrNull(i)?.startsWith("PICK|") == true) {
-            val parts = rows[i++].split('|')
+        while (rows.getOrNull(i)?.split('|')?.firstOrNull()?.trim() == "PICK") {
+            val parts = rows[i++].split('|').map(String::trim)
             if (parts.size != 4 || choices.size == 4 || !plainField(parts[1], 80)) return null
             val target = parts[2].toIntOrNull()?.takeIf { it in 0..7 } ?: return null
             val score = parts[3].toIntOrNull()?.takeIf { it in -3..3 } ?: return null
@@ -70,11 +70,13 @@ private val sceneLanguage = """
 
 fun parseDirectedGame(raw: String, brief: String, genre: PocketGenre?): DirectedGame? {
     if (raw.length !in 1..12000) return null
-    val sections = raw.trim().replace("\r\n", "\n").split('\n', limit = 3)
-    if (sections.size != 3) return null
-    val format = formats(brief, genre).firstOrNull { sections[0] == "FORMAT|$it" } ?: return null
-    val art = parseArt(sections[1]) ?: return null
-    val body = sections[2]
+    val lines = normalizedDesignLines(raw, "FORMAT")
+    if (lines.size < 4) return null
+    val header = lines[0].split('|').map(String::trim)
+    if (header.size != 2 || header[0] != "FORMAT") return null
+    val format = formats(brief, genre).firstOrNull { header[1] == it } ?: return null
+    val art = parseArt(lines[1]) ?: return null
+    val body = lines.drop(2).joinToString("\n")
     val content = when (format) {
         "SCENES" -> parseGameScenes(body)?.let(PocketCreation::Scenes)
         "RULES" -> parseInventedGame(body)?.let(PocketCreation::Rules)

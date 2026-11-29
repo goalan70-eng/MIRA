@@ -16,7 +16,7 @@ internal fun adventurePrompt(theme: String, ko: Boolean) = """
 
 internal fun parseAdventure(raw: String): DialogueAdventure? {
     if (raw.length > 2400) return null
-    val rows = raw.trim().lines().map(String::trim)
+    val rows = normalizedDesignLines(raw)
     if (rows.size != 8 || !plainField(rows[0], 60) || '|' in rows[0]) return null
     val forks = rows.subList(1, 4).map { row ->
         val fields = row.split('|').map(String::trim)

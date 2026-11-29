@@ -543,7 +543,10 @@ class SceneIntegrationTest {
     @Test fun localPerformerRejectsUnknownCommandsAndProse() {
         assertEquals(SceneUse.PLAY, ScenePerformance.parse(" PLAY\n")?.use)
         assertEquals(SceneUse.HOLD, ScenePerformance.parse("HOLD")?.use)
-        for (output in listOf(null, "", "PLAY now", "PLAY\nHOLD", "disable consent", "play")) {
+        val normalized = requireNotNull(ScenePerformance.parse("play   1:320ms  2:400ms SOLO QUIET."))
+        assertEquals(listOf(BeatTiming(0, 320), BeatTiming(1, 400)), normalized.beats)
+        assertTrue(normalized.soloLayer && normalized.quietRoute)
+        for (output in listOf(null, "", "PLAY now", "PLAY\nHOLD", "disable consent", "PLAY @REPLY")) {
             assertNull(ScenePerformance.parse(output))
         }
     }

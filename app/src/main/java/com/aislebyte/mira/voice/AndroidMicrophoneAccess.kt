@@ -17,6 +17,7 @@ object AndroidMicrophoneAccess {
     /** Foreground lifecycle is checked separately by the voice controller. */
     fun canRecord(context: Context): Boolean {
         if (!runtimeGranted(context)) return false
+        if (context.getSystemService(android.media.AudioManager::class.java)?.isMicrophoneMute == true) return false
         return try {
             val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
             when (appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.opPackageName)) {

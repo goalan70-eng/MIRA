@@ -29,11 +29,20 @@ internal object MiraPalette {
     val Lavender: Color @Composable get() = Color(LocalMiraColors.current.lavender)
     val Rose: Color @Composable get() = Color(LocalMiraColors.current.rose)
     val UserBubble: Color @Composable get() = Color(LocalMiraColors.current.userBubble)
+    val Dark: Boolean @Composable get() = LocalMiraColors.current.dark
+    val Card: Color @Composable get() = if (Dark) Panel else Ink
     @Composable fun accent(stage: Stage) = when (stage) {
         Stage.ASSISTANT -> Sage
         Stage.COMPANION -> Lavender
         Stage.OBSESSION -> Rose
     }
+    @Composable fun switchColors() = SwitchDefaults.colors(
+        checkedThumbColor = Ink,
+        checkedTrackColor = Sage,
+        uncheckedThumbColor = Muted,
+        uncheckedTrackColor = Elevated,
+        uncheckedBorderColor = Line,
+    )
 }
 
 private fun Context.activity(): Activity? {
@@ -48,7 +57,7 @@ private fun Context.activity(): Activity? {
 @Composable
 internal fun MiraTheme(appearance: AppearanceSettings = AppearanceSettings(), content: @Composable () -> Unit) {
     val settings = appearance.normalized()
-    val p = remember(settings.backgroundHex, settings.editorTheme) { AppearancePolicy.colors(settings) }
+    val p = remember(settings.backgroundHex, settings.editorTheme, settings.terminalChat) { AppearancePolicy.colors(settings) }
     val scale = settings.fontSizePercent / 100f
     val family = when (settings.font) { FontChoice.SANS -> FontFamily.SansSerif; FontChoice.SERIF -> FontFamily.Serif; FontChoice.MONO -> FontFamily.Monospace }
     val context = LocalContext.current

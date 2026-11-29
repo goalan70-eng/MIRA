@@ -24,6 +24,8 @@ class PhotoQuizTest {
     @Test fun englishMenuTitleCanStartAQuizFromChat() {
         assertTrue(isPhotoQuizRequest("Photo memory quiz"))
         assertTrue(isPhotoQuizRequest("Start my photo memory quiz"))
+        assertTrue(isPhotoQuizRequest("사진 퀴즈 하고 싶어"))
+        assertTrue(isPhotoQuizRequest("추억 퀴즈 시작해줘"))
         assertFalse(isPhotoQuizRequest("What is a photo memory quiz?"))
     }
 
@@ -41,7 +43,8 @@ class PhotoQuizTest {
             assertEquals(focus != QuizFocus.DATE, q.answer.contains("Seoul"))
             assertEquals(focus != QuizFocus.PLACE, q.answer.contains("2024"))
         }
-        for (bad in listOf(null, "PLACE_3", "\"DATE_5\"", "{\"score\":8}", "\"DATE_2\"\n\"UPLOAD\""))
+        assertEquals(PhotoQuizRules(QuizFocus.PLACE, 3), PhotoQuizRules.parse("PLACE_3"))
+        for (bad in listOf(null, "\"DATE_5\"", "{\"score\":8}", "\"DATE_2\"\n\"UPLOAD\""))
             assertNull(PhotoQuizRules.parse(bad))
     }
 
@@ -129,10 +132,31 @@ class PhotoQuizTest {
 
     @Test fun broadLabelsAndPrintedDocumentsCannotQualifyAsScenery() {
         assertTrue(isTravelQuizScene(listOf("Mountain" to 0.85f, "Sky" to 0.95f)))
+        assertTrue(isTravelQuizScene(listOf("Coast" to 0.62f)))
+        assertTrue(isTravelQuizScene(listOf("Harbor" to 0.72f, "Sunrise" to 0.68f)))
         assertFalse(isTravelQuizScene(listOf("Sky" to 0.99f, "Building" to 0.95f)))
         assertFalse(isTravelQuizScene(listOf("Lake" to 0.32f)))
         assertFalse(isTravelQuizScene(listOf("Temple" to 0.93f, "Receipt" to 0.84f)))
         assertFalse(isTravelQuizScene(emptyList()))
+    }
+
+    @Test fun generalMemoryFallbackAcceptsRealSubjectsWhileRejectingDocumentsAndBlanks() {
+        assertTrue(isGeneralMemoryPhotoScene(listOf("Food" to 0.82f, "Tableware" to 0.74f)))
+        assertTrue(isGeneralMemoryPhotoScene(listOf("Dog" to 0.91f)))
+        assertFalse(isGeneralMemoryPhotoScene(listOf("Food" to 0.85f, "Menu" to 0.65f)))
+        assertFalse(isGeneralMemoryPhotoScene(listOf("Text" to 0.70f, "Paper" to 0.60f)))
+        assertFalse(isGeneralMemoryPhotoScene(listOf("Dog" to 0.50f)))
+        assertFalse(isGeneralMemoryPhotoScene(emptyList()))
+    }
+
+    @Test fun cameraFoldersArePrioritizedBeforeDownloadsAndMessengers() {
+        assertTrue(isPriorityQuizFolder("DCIM/Camera/"))
+        assertTrue(isPriorityQuizFolder("DCIM/100MEDIA/"))
+        assertTrue(isPriorityQuizFolder("Pictures/Trip/"))
+        assertFalse(isPriorityQuizFolder("Download/"))
+        assertFalse(isPriorityQuizFolder("Pictures/KakaoTalk/"))
+        assertFalse(isPriorityQuizFolder("DCIM/Screenshots/"))
+        assertFalse(isPriorityQuizFolder(""))
     }
 
     @Test fun screenshotsAndScansAreSkippedWithoutExcludingScandinavia() {

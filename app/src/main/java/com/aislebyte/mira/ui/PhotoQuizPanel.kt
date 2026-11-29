@@ -35,7 +35,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
-import com.aislebyte.mira.photos.MAX_QUIZ_CANDIDATES
 import com.aislebyte.mira.photos.QuizPhoto
 import com.aislebyte.mira.photos.isTravelQuizScene
 import com.google.android.gms.tasks.Task
@@ -53,7 +52,8 @@ import com.aislebyte.mira.photos.MAX_QUIZ_PHOTOS
 import com.aislebyte.mira.photos.PersonPhotoGalleryAccess
 import com.aislebyte.mira.photos.personPhotoGalleryAccess
 import com.aislebyte.mira.photos.personPhotoGalleryPermissions
-import com.aislebyte.mira.photos.randomQuizPhotos
+import com.aislebyte.mira.photos.prioritizedQuizGalleryPhotos
+import com.aislebyte.mira.photos.isGeneralMemoryPhotoScene
 import com.aislebyte.mira.photos.PhotoQuizRules
 import com.aislebyte.mira.photos.QuizFocus
 import com.aislebyte.mira.photos.QuizQuestion
@@ -82,6 +82,20 @@ internal data class QuizRound(
     val classificationTimedOut: Boolean = false,
 )
 
+private fun decodeQuizPreview(context: Context, uri: Uri): Bitmap? = try {
+    val source = ImageDecoder.createSource(context.contentResolver, uri)
+    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val size = info.size
+        val scale = minOf(1.0, PREVIEW_EDGE.toDouble() / maxOf(size.width, size.height))
+        decoder.setTargetSize(maxOf(1, (size.width * scale).roundToInt()), maxOf(1, (size.height * scale).roundToInt()))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
 internal suspend fun prepareQuiz(
     context: Context,
     selected: List<Uri>,
@@ -91,90 +105,160 @@ internal suspend fun prepareQuiz(
     questionCount: Int = MAX_QUIZ_QUESTIONS,
     classificationTimeoutMs: Long = 15_000,
     rules: PhotoQuizRules = PhotoQuizRules(),
-    classify: (ImageLabeler, Bitmap) -> Task<Boolean> = { labeler, bitmap ->
-        labeler.process(InputImage.fromBitmap(bitmap, 0)).continueWith(inlineExecutor) { labels ->
-            isTravelQuizScene(labels.result.map { it.text to it.confidence })
-        }
-    },
+    allowGeneralPhotoFallback: Boolean = false,
+    boundedGalleryScan: Boolean = false,
+    scanBudgetMs: Long = if (boundedGalleryScan) 20_000 else 30_000,
+    onProgress: (checked: Int, found: Int) -> Unit = { _, _ -> },
+    classify: ((ImageLabeler, Bitmap) -> Task<Boolean>)? = null,
 ): QuizRound = withContext(Dispatchers.IO) {
     require(questionCount in 1..MAX_QUIZ_QUESTIONS)
     val previews = mutableMapOf<String, Bitmap>()
     val photos = mutableListOf<QuizPhoto>()
+    val fallbackCandidates = mutableListOf<Pair<QuizPhoto, Bitmap>>()
     var examined = 0
+    var timedOutPhotos = 0
+    var classifiedAttempts = 0
     var unmatchedLocation = 0
     var classificationTimedOut = false
-    val options = ImageLabelerOptions.Builder().setConfidenceThreshold(0.60f).build()
-    ImageLabeling.getClient(options).use { labeler ->
-        for (uri in selected.distinct()) {
-            ensureActive()
-            if (photos.size >= questionCount) break
-            examined++
-            val photo = readQuizPhoto(context, uri, includeLocation) ?: continue
-            val hasLocation = includeLocation && photo.latitude != null && photo.longitude != null
-            if (photo.date == null && !hasLocation) continue
-            val bitmap = try {
-                val source = ImageDecoder.createSource(context.contentResolver, uri)
-                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    val size = info.size
-                    val scale = minOf(1.0, PREVIEW_EDGE.toDouble() / maxOf(size.width, size.height))
-                    decoder.setTargetSize(maxOf(1, (size.width * scale).roundToInt()), maxOf(1, (size.height * scale).roundToInt()))
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                continue
-            }
-            var pending: Task<Boolean>? = null
-            var keepPreview = false
-            try {
-                val scenic = try {
-                    val task = classify(labeler, bitmap)
-                    pending = task
-                    runInterruptible { Tasks.await(task, classificationTimeoutMs, TimeUnit.MILLISECONDS) }
-                } catch (_: TimeoutException) {
+    val scanDeadline = android.os.SystemClock.elapsedRealtime() + scanBudgetMs
+    var fallbackFilledAt: Int? = null
+    fun remainingMs() = scanDeadline - android.os.SystemClock.elapsedRealtime()
+    val options = ImageLabelerOptions.Builder().setConfidenceThreshold(0.55f).build()
+    var retained: Set<Bitmap> = emptySet()
+    try {
+        ImageLabeling.getClient(options).use { labeler ->
+            val candidates = selected.distinct().let { if (boundedGalleryScan) it.take(120) else it }
+            for (uri in candidates) {
+                ensureActive()
+                if (photos.size >= questionCount || (boundedGalleryScan && fallbackFilledAt?.let { examined - it >= 24 } == true)) break
+                if (remainingMs() <= 0L) {
                     classificationTimedOut = true
                     break
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    throw CancellationException("Photo classification interrupted").apply { initCause(e) }
-                } catch (_: Exception) {
-                    false
                 }
-                ensureActive()
-                if (!scenic) continue
-                if (hasLocation && nearbyQuizPlace(photo) == null) {
-                    unmatchedLocation++
-                    if (photo.date == null) continue
-                }
-                photos += photo
-                previews[photo.id] = bitmap
-                keepPreview = true
-            } finally {
-                if (!keepPreview) {
-                    // ML Kit may still be reading the pixels after the coroutine stops waiting.
-                    val task = pending
-                    if (task == null || task.isComplete) bitmap.recycle()
-                    else task.addOnCompleteListener(inlineExecutor) { bitmap.recycle() }
+                examined++
+                onProgress(examined, photos.size)
+                val photo = if (boundedGalleryScan) {
+                    kotlinx.coroutines.withTimeoutOrNull(remainingMs().coerceAtLeast(1L)) { readQuizPhoto(context, uri, includeLocation) }
+                } else readQuizPhoto(context, uri, includeLocation)
+                if (photo == null) continue
+                val hasLocation = includeLocation && photo.latitude != null && photo.longitude != null
+                if (photo.date == null && !hasLocation) continue
+                val bitmap = if (boundedGalleryScan) {
+                    var decoded: Bitmap? = null
+                    try {
+                        kotlinx.coroutines.withTimeoutOrNull(remainingMs().coerceAtLeast(1L)) {
+                            runInterruptible { decodeQuizPreview(context, uri).also { decoded = it } }
+                        }?.also { decoded = null }
+                    } finally {
+                        decoded?.recycle()
+                    }
+                } else decodeQuizPreview(context, uri)
+                if (bitmap == null) continue
+                val perPhotoCap = if (classifiedAttempts == 0) 8_000L else 4_000L
+                val timeout = if (boundedGalleryScan) minOf(classificationTimeoutMs, perPhotoCap, remainingMs().coerceAtLeast(1L))
+                    else minOf(classificationTimeoutMs, remainingMs().coerceAtLeast(1L))
+                classifiedAttempts++
+                var pending: Task<*>? = null
+                var keepPreview = false
+                try {
+                    var generalMemoryEligible = false
+                    val scenic = try {
+                        if (classify != null) {
+                            val task = classify(labeler, bitmap)
+                            pending = task
+                            runInterruptible { Tasks.await(task, timeout, TimeUnit.MILLISECONDS) }
+                        } else {
+                            val task = labeler.process(InputImage.fromBitmap(bitmap, 0)).continueWith(inlineExecutor) { labels ->
+                                labels.result.map { it.text to it.confidence }
+                            }
+                            pending = task
+                            val extracted = runInterruptible { Tasks.await(task, timeout, TimeUnit.MILLISECONDS) }
+                            if (isTravelQuizScene(extracted)) true else {
+                                if (allowGeneralPhotoFallback && fallbackCandidates.size < questionCount &&
+                                    isGeneralMemoryPhotoScene(extracted)) {
+                                    generalMemoryEligible = true
+                                }
+                                false
+                            }
+                        }
+                    } catch (_: TimeoutException) {
+                        classificationTimedOut = true
+                        timedOutPhotos++
+                        if (!allowGeneralPhotoFallback) break
+                        continue
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw CancellationException("Photo classification interrupted").apply { initCause(e) }
+                    } catch (_: Exception) {
+                        false
+                    }
+                    ensureActive()
+                    if (!scenic) {
+                        if (generalMemoryEligible) {
+                            val usableLocation = !hasLocation || nearbyQuizPlace(photo) != null
+                            if (usableLocation || photo.date != null) {
+                                fallbackCandidates += photo to bitmap
+                                keepPreview = true
+                                if (fallbackFilledAt == null && photos.size + fallbackCandidates.size >= questionCount) fallbackFilledAt = examined
+                            }
+                        }
+                        continue
+                    }
+                    if (hasLocation && nearbyQuizPlace(photo) == null) {
+                        unmatchedLocation++
+                        if (photo.date == null) continue
+                    }
+                    photos += photo
+                    if (fallbackFilledAt == null && photos.size + fallbackCandidates.size >= questionCount) fallbackFilledAt = examined
+                    previews[photo.id] = bitmap
+                    keepPreview = true
+                    onProgress(examined, photos.size)
+                } finally {
+                    if (!keepPreview) {
+                        // ML Kit may still be reading the pixels after the coroutine stops waiting.
+                        val task = pending
+                        if (task == null || task.isComplete) bitmap.recycle()
+                        else task.addOnCompleteListener(inlineExecutor) { bitmap.recycle() }
+                    }
                 }
             }
         }
+        if (allowGeneralPhotoFallback && photos.size < questionCount) {
+            val usedIds = photos.mapTo(mutableSetOf()) { it.id }
+            for ((candidate, bitmap) in fallbackCandidates) {
+                ensureActive()
+                if (photos.size >= questionCount) break
+                if (candidate.id in usedIds) continue
+                val hasLocation = includeLocation && candidate.latitude != null && candidate.longitude != null
+                if (hasLocation && nearbyQuizPlace(candidate) == null) {
+                    unmatchedLocation++
+                    if (candidate.date == null) continue
+                }
+                photos += candidate
+                previews[candidate.id] = bitmap
+                usedIds += candidate.id
+                onProgress(examined, photos.size)
+            }
+        }
+        val questions = buildPhotoQuiz(photos, ko, rules = rules).map { PicturedQuestion(it, previews.getValue(it.photo.id)) }
+        QuizRound(
+            questions = questions,
+            requested = questionCount,
+            unusable = (examined - questions.size - timedOutPhotos).coerceAtLeast(0),
+            overLimit = overLimit,
+            missingLocation = if (includeLocation) questions.count {
+                it.question.photo.latitude == null || it.question.photo.longitude == null
+            } else 0,
+            unmatchedLocation = unmatchedLocation,
+            classificationTimedOut = classificationTimedOut && (!boundedGalleryScan || questions.size < questionCount),
+            missingDate = questions.count { it.question.photo.date == null },
+        ).also { round -> retained = round.questions.mapTo(mutableSetOf()) { it.preview } }
+    } finally {
+        val prepared = previews.values.toSet() + fallbackCandidates.map { it.second }
+        prepared.forEach { if (it !in retained) it.recycle() }
     }
-    val questions = buildPhotoQuiz(photos, ko, rules = rules).map { PicturedQuestion(it, previews.getValue(it.photo.id)) }
-    QuizRound(
-        questions = questions,
-        requested = questionCount,
-        unusable = examined - questions.size - (if (classificationTimedOut) 1 else 0),
-        overLimit = overLimit,
-        missingLocation = if (includeLocation) questions.count {
-            it.question.photo.latitude == null || it.question.photo.longitude == null
-        } else 0,
-        unmatchedLocation = unmatchedLocation,
-        classificationTimedOut = classificationTimedOut,
-        missingDate = questions.count { it.question.photo.date == null },
-    )
 }
 
 // Private round data lives only in the room's memory until the dialog closes.
@@ -185,6 +269,8 @@ internal class PhotoQuizProgress(val initialCount: String = "5") {
     val picked = mutableStateOf<String?>(null)
     val score = mutableIntStateOf(0)
     val loading = mutableStateOf(false)
+    val checkedCount = mutableIntStateOf(0)
+    val foundCount = mutableIntStateOf(0)
     val notice = mutableStateOf("")
     var preparation: kotlinx.coroutines.Job? = null
 }
@@ -206,6 +292,8 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
     var awaitingGallery by rememberSaveable { mutableStateOf(false) }
     var awaitingPicker by rememberSaveable { mutableStateOf(false) }
     var loading by progress.loading
+    var checkedCount by progress.checkedCount
+    var foundCount by progress.foundCount
     var notice by progress.notice
 
     if (requestingRules) LaunchedEffect(progress) {
@@ -234,6 +322,8 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
     fun startQuiz(
         overLimit: Int = 0,
         unreadableSelections: Int = 0,
+        allowGeneralPhotoFallback: Boolean = false,
+        boundedGalleryScan: Boolean = false,
         photos: suspend () -> List<Uri>,
     ) {
         val count = questionCount ?: return
@@ -246,10 +336,26 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
             includeLocation = false
             notice = dateOnly
         }
+        checkedCount = 0
+        foundCount = 0
         loading = true
         progress.preparation = scope.launch {
             try {
-                val prepared = prepareQuiz(context, photos(), overLimit, permitted, t.ko, count, rules = roundRules)
+                val prepared = prepareQuiz(
+                    context = context,
+                    selected = photos(),
+                    overLimit = overLimit,
+                    includeLocation = permitted,
+                    ko = t.ko,
+                    questionCount = count,
+                    rules = roundRules,
+                    allowGeneralPhotoFallback = allowGeneralPhotoFallback,
+                    boundedGalleryScan = boundedGalleryScan,
+                    onProgress = { checked, found ->
+                        checkedCount = checked
+                        foundCount = found
+                    },
+                )
                 round = prepared.copy(unusable = prepared.unusable + unreadableSelections)
                 index = 0
                 picked = null
@@ -265,7 +371,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
         }
     }
 
-    fun startRandomQuiz() = startQuiz { randomQuizPhotos(context, MAX_QUIZ_CANDIDATES) }
+    fun startRandomQuiz() = startQuiz(allowGeneralPhotoFallback = true, boundedGalleryScan = true) { prioritizedQuizGalleryPhotos(context) }
     val galleryDenied = t("갤러리 접근을 허용하면 무작위로 풀 수 있어요. 사진을 직접 선택할 수도 있어요.",
         "Allow gallery access to play a random round. You can also choose photos yourself.")
     val galleryPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -288,6 +394,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
         startQuiz(
             overLimit = maxOf(0, count - MAX_QUIZ_PHOTOS),
             unreadableSelections = minOf(count, MAX_QUIZ_PHOTOS) - uris.size,
+            allowGeneralPhotoFallback = true,
         ) { uris }
     }
 
@@ -408,7 +515,20 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                             }
                             if (loading) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text(t("선택한 사진을 확인하고 있어요…", "Checking selected photos…"))
+                                val targetCount = questionCount ?: MAX_QUIZ_QUESTIONS
+                                Text(
+                                    if (checkedCount > 0) t(
+                                        "추억 사진을 찾고 있어요… (확인 ${checkedCount}장 · 후보 ${foundCount}/${targetCount})",
+                                        "Searching for memory photos… (checked $checkedCount · found $foundCount/$targetCount)",
+                                    ) else t("사진을 확인하고 있어요…", "Checking photos…"),
+                                    modifier = Modifier.testTag("quiz_search_progress"),
+                                )
+                                TextButton(
+                                    onClick = { progress.preparation?.cancel() },
+                                    modifier = Modifier.testTag("quiz_cancel_search"),
+                                ) {
+                                    Text(t("검색 취소", "Cancel search"))
+                                }
                             }
                         } else {
                             if (index == 0) {

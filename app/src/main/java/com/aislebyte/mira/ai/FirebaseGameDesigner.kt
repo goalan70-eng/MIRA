@@ -36,9 +36,14 @@ internal class FirebaseGameDesigner(private val available: () -> Boolean, privat
         if (brief.isBlank() || brief.length > 240) return null
         if (genre == PocketGenre.STORY) {
             val prompt = CloudAdventureFormat.prompt(brief, korean)
-            check(available()) { "Cloud game generation unavailable" }
-            val response = adventureModel.generateContent(prompt)
-            return CloudAdventureFormat.parse(response.text.orEmpty(), brief)
+            repeat(2) { attempt ->
+                check(available()) { "Cloud game generation unavailable" }
+                val request = if (attempt == 0) prompt else prompt +
+                    "\nThe previous JSON failed validation. Ensure 3..8 scenes reachable from 0, only forward targets, >=2 endings, points -3..3, drawings with 2..8 points in 0..10."
+                val response = adventureModel.generateContent(request)
+                CloudAdventureFormat.parse(response.text.orEmpty(), brief)?.let { return it }
+            }
+            return null
         }
         return directPocketGame(brief, korean, genre) { prompt ->
             check(available()) { "Cloud game generation unavailable" }

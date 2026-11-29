@@ -60,6 +60,7 @@ internal fun SecureDocumentPanel(
     ko: Boolean,
     initialDocument: Uri? = null,
     onInitialDocumentConsumed: () -> Unit = {},
+    acceptedShare: Boolean = false,
     onClose: () -> Unit,
 ) {
     fun t(korean: String, english: String) = if (ko) korean else english
@@ -86,14 +87,14 @@ internal fun SecureDocumentPanel(
         onClose()
     }
 
-    fun startReview(uri: Uri) {
+    fun startReview(uri: Uri, shared: Boolean = false) {
         clearDocument()
         reading = true
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 // The chooser result can arrive before the activity is RESUMED again.
                 lifecycle.withResumed { Unit }
-                result = reviewLocalDocument(context, uri)
+                result = reviewLocalDocument(context, uri, shared)
             } finally {
                 if (currentLoad.job === coroutineContext[Job]) {
                     reading = false
@@ -108,13 +109,13 @@ internal fun SecureDocumentPanel(
     val picker = rememberLauncherForActivityResult(ChooseLocalDocument()) { uri ->
         if (selecting) {
             selecting = false
-            uri?.let(::startReview)
+            uri?.let { startReview(it) }
         }
     }
     LaunchedEffect(Unit) {
         initialDocument?.let { uri ->
             onInitialDocumentConsumed()
-            startReview(uri)
+            startReview(uri, acceptedShare)
         }
     }
 
@@ -257,6 +258,17 @@ internal fun SecureDocumentPanel(
                                 )
                             }
                         }
+                        if (review.uncheckedImages) {
+                            item {
+                                Text(
+                                    t("본문이 있는 페이지의 그림 속 글자는 확인하지 못했을 수 있어요. 원본을 확인해 주세요.",
+                                        "Text inside images on pages with body text may not have been checked. Check the original."),
+                                    color = MiraPalette.Muted,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.testTag("secure_document_unchecked_images"),
+                                )
+                            }
+                        }
                         if (review.blankPdfPages.isNotEmpty()) {
                             item {
                                 val locations = formatLocations(review.blankPdfPages, true, ko)
@@ -293,9 +305,13 @@ internal fun SecureDocumentPanel(
                         }
                         if (review.indicators.isEmpty()) {
                             item {
-                                Text(if (review.unreadOcrPages.isEmpty()) t("감지된 징후가 없습니다.", "No indicators found.")
-                                    else t("읽은 텍스트에서 감지된 징후가 없어요. 미완료 페이지의 원본을 확인해 주세요.",
-                                        "No indicators in the text reviewed. Check the original pages marked incomplete."))
+                                Text(when {
+                                    review.unreadOcrPages.isNotEmpty() -> t("읽은 텍스트에서 감지된 징후가 없어요. 미완료 페이지의 원본을 확인해 주세요.",
+                                        "No indicators in the text reviewed. Check the original pages marked incomplete.")
+                                    review.uncheckedImages -> t("읽은 텍스트에서 감지된 징후가 없어요. 그림은 원본을 확인해 주세요.",
+                                        "No indicators in the text reviewed. Check images in the original.")
+                                    else -> t("감지된 징후가 없습니다.", "No indicators found.")
+                                })
                             }
                         }
                         items(review.indicators) { indicator ->

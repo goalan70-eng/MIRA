@@ -45,6 +45,21 @@ class AppearancePolicyTest {
         assertTrue(AppearancePolicy.luminance(dark.text) > .8)
         assertTrue(AppearancePolicy.luminance(light.text) < .1)
     }
+    @Test fun inkIsDarkInBothChatModesAndAnExplicitLightPaletteHasReadableContrast() {
+        val terminal = AppearancePolicy.colors(AppearanceSettings(terminalChat = true))
+        val classic = AppearancePolicy.colors(AppearanceSettings(terminalChat = false, backgroundHex = "#FFFFFF"))
+        assertTrue(AppearancePolicy.colors(AppearanceSettings(terminalChat = false)).dark)
+        assertTrue(terminal.dark)
+        assertFalse(classic.dark)
+        assertEquals(AppearancePolicy.argb("#FFFFFF"), classic.background)
+        listOf(terminal, classic).forEach { palette ->
+            for (bg in listOf(palette.background, palette.panel, palette.elevated, palette.userBubble)) {
+                for (fg in listOf(palette.text, palette.muted, palette.sage, palette.lavender, palette.rose)) {
+                    assertTrue(AppearancePolicy.contrast(bg, fg) >= 4.5)
+                }
+            }
+        }
+    }
     private fun assertReadable(hex: String) {
         val p = AppearancePolicy.colors(AppearanceSettings(backgroundHex = hex))
         for (bg in listOf(p.background, p.panel, p.elevated, p.userBubble)) for (fg in listOf(p.text, p.muted, p.sage, p.lavender, p.rose))

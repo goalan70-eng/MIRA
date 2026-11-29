@@ -28,6 +28,36 @@ class RelayFlowTest {
         waitFor("relay_save")
     }
 
+    @Test fun tooLongPasteWarningDoesNotOutliveItsEditor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = RelayStore(context)
+        assumeTrue(store.load() == null)
+        val original = "Synthetic relay original 18273"
+        val tooLong = "a".repeat(PrivateRewrite.MAX_CHARS + 1)
+        val warning = hasText("too long to paste", substring = true) or hasText("붙여넣지 못했어요", substring = true)
+        fun reopenEditor() {
+            compose.onNodeWithTag("relay_add_result").performScrollTo().performClick()
+            waitFor("relay_input")
+        }
+        try {
+            share(original)
+            compose.onNodeWithTag("relay_input").performTextReplacement(tooLong)
+            compose.onNode(warning).assertExists()
+            compose.onNodeWithTag("relay_save").performScrollTo().performClick()
+            waitFor("relay_add_result")
+            reopenEditor()
+            compose.onNode(warning).assertDoesNotExist()
+            compose.onNodeWithTag("relay_input").performTextReplacement(tooLong)
+            compose.onNode(warning).assertExists()
+            compose.onNode((hasText("Back to review") or hasText("검토 기록으로")) and hasClickAction())
+                .performScrollTo().performClick()
+            reopenEditor()
+            compose.onNode(warning).assertDoesNotExist()
+        } finally {
+            store.load()?.takeIf { it.entries.first() == original }?.let { store.replace(it, null) }
+        }
+    }
+
     @Test fun sharedAnswersRemainSeparateAndResumeAfterRecreation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = RelayStore(context)
@@ -48,10 +78,24 @@ class RelayFlowTest {
             val file = File(context.noBackupFilesDir, "answer-relay-v1.bin")
             assertFalse(file.readBytes().toString(Charsets.ISO_8859_1).contains(original))
 
-            if (dispatch.resolveActivity(context.packageManager) == null && context.packageManager.getLaunchIntentForPackage(first.next.packageName) == null) {
+            // Copying opens the target, or the Google app for Gemini, and would cover MIRA.
+            val launchable = listOf(first.next.packageName, "com.google.android.googlequicksearchbox")
+                .any { context.packageManager.getLaunchIntentForPackage(it) != null }
+            if (dispatch.resolveActivity(context.packageManager) == null && !launchable) {
                 compose.onNodeWithTag("relay_show_prompt").performScrollTo().performClick()
                 compose.onNodeWithTag("relay_share").performScrollTo().performClick()
+                // Without the target app, sharing opens the system chooser over MIRA.
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                compose.waitUntil(15000) {
+                    instrumentation.uiAutomation.rootInActiveWindow?.packageName?.contains("intentresolver") == true
+                }
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                waitFor("relay_copy")
                 compose.onNodeWithTag("relay_copy").performScrollTo().performClick()
+                // Android hides the clipboard until the app has window focus again.
+                compose.waitUntil(15000) {
+                    compose.activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip != null
+                }
                 compose.runOnIdle {
                     val clip = compose.activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip
                     val copied = clip!!.getItemAt(0).text.toString()

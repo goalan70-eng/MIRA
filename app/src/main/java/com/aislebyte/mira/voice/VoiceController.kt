@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 
 enum class VoicePhase { IDLE, LISTENING, RECOGNIZING, SPEECH_PENDING, SPEAKING }
 enum class VoiceNotice { NONE, OFF, PERMISSION_REQUIRED, UNAVAILABLE, STALE, FAILED, TOO_LONG, TIMED_OUT, STOPPED }
@@ -33,9 +34,11 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
     private var preparation: Job? = null
     private var guard: Job? = null
     private var interlude: Job? = null
+    private var queuedSpeech: Job? = null
     private fun eligible(e: VoiceEnvironment = environment) = !closed && state.value.enabled && e.foreground && e.loaded && !e.blocked && current(e)
     private fun halt(notice: VoiceNotice, transcript: String? = null) {
         token++; guard?.cancel(); guard = null
+        queuedSpeech?.cancel(); queuedSpeech = null
         interlude?.cancel(); interlude = null
         input.cancel(); output.stop()
         mutable.value = state.value.copy(phase = VoicePhase.IDLE, performancePause = false, speakingMessageId = null, mouthOpen = 0f, transcript = transcript, notice = notice)
@@ -128,7 +131,23 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
     fun speak(messageId: String, text: String, delivery: SceneDelivery? = null) {
         if (!eligible()) return
         if (text.length > 3000) { halt(VoiceNotice.TOO_LONG); return }
-        if (!state.value.ttsReady || text.isBlank() || !readable(messageId, text)) { halt(VoiceNotice.UNAVAILABLE); return }
+        if (text.isBlank() || !readable(messageId, text)) { halt(VoiceNotice.UNAVAILABLE); return }
+        if (state.value.checking || !state.value.ttsReady) {
+            if (state.value.phase != VoicePhase.IDLE) return
+            if (!state.value.checking) refresh()
+            val snapshot = environment
+            val serial = token
+            queuedSpeech?.cancel()
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                val ready = state.first { !it.checking }.ttsReady
+                if (serial != token || environment != snapshot || !eligible(snapshot) || !readable(messageId, text)) return@launch
+                queuedSpeech = null
+                if (ready) speak(messageId, text, delivery) else halt(VoiceNotice.UNAVAILABLE)
+            }
+            queuedSpeech = job
+            job.start()
+            return
+        }
         halt(VoiceNotice.NONE)
         val serial = token
         val snapshot = environment
@@ -155,7 +174,10 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
                     }
                     is VoiceOutputEvent.Range -> if (event.start >= 0 && event.end in (event.start + 1)..part.length) rangeAt = now()
                     is VoiceOutputEvent.AudioGenerated -> Unit
-                    VoiceOutputEvent.Failed -> halt(VoiceNotice.FAILED)
+                    VoiceOutputEvent.Failed -> {
+                        mutable.value = state.value.copy(ttsReady = false)
+                        halt(VoiceNotice.FAILED)
+                    }
                     VoiceOutputEvent.Finished -> {
                         ended = true
                         if (first && split != null) {
@@ -171,7 +193,10 @@ class VoiceController(private val input: LocalSpeechInput, private val output: L
                     }
                 }
             }
-            if (!accepted && serial == token) halt(VoiceNotice.UNAVAILABLE)
+            if (!accepted && serial == token) {
+                mutable.value = state.value.copy(ttsReady = false)
+                halt(VoiceNotice.UNAVAILABLE)
+            }
         }
         mutable.value = state.value.copy(phase = VoicePhase.SPEECH_PENDING, speakingMessageId = messageId)
         play(if (split == null) text else text.substring(0, split), true)

@@ -49,29 +49,33 @@ internal sealed interface DocumentReviewResult {
 }
 
 private val LOCAL_DOCUMENT_PROVIDERS = mapOf(
-    "com.android.externalstorage.documents" to "com.android.externalstorage",
-    "com.android.providers.downloads.documents" to "com.android.providers.downloads",
+    "com.android.externalstorage.documents" to setOf("com.android.externalstorage"),
+    "com.android.providers.downloads.documents" to setOf("com.android.providers.downloads"),
+    "com.android.providers.media.documents" to setOf(
+        "com.android.providers.media", "com.android.providers.media.module", "com.google.android.providers.media.module",
+    ),
 )
 
 private val documentOpener = ThreadPoolExecutor(
     0, 1, 10, TimeUnit.SECONDS, SynchronousQueue(),
 )
 
-internal suspend fun reviewLocalDocument(context: Context, uri: Uri): DocumentReviewResult =
+internal suspend fun reviewLocalDocument(context: Context, uri: Uri, acceptedShare: Boolean = false): DocumentReviewResult =
     withTimeoutOrNull(DOCUMENT_TIMEOUT_MS) {
-        val extraction = openLocalDocument(context, uri)
+        val extraction = openLocalDocument(context, uri, acceptedShare)
         when (extraction) {
             is DocumentExtraction.Content -> withContext(Dispatchers.Default) {
                 DocumentReviewResult.Ready(
-                    buildDocumentReview(extraction.sources, extraction.pdf, extraction.ocrPages, extraction.unreadOcrPages),
+                    buildDocumentReview(extraction.sources, extraction.pdf, extraction.ocrPages, extraction.unreadOcrPages,
+                        extraction.uncheckedImages),
                 )
             }
             is DocumentExtraction.Failure -> DocumentReviewResult.Failure(extraction.issue)
         }
     } ?: DocumentReviewResult.Failure(DocumentIssue.TIMED_OUT)
 
-private suspend fun openLocalDocument(context: Context, uri: Uri): DocumentExtraction {
-    val opened = acquireLocalDescriptor(context, uri)
+private suspend fun openLocalDocument(context: Context, uri: Uri, acceptedShare: Boolean): DocumentExtraction {
+    val opened = acquireLocalDescriptor(context, uri, acceptedShare)
     return when (opened) {
         is LocalDescriptor.Ready -> opened.descriptor.use { readDocumentInIsolation(context, it) }
         is LocalDescriptor.Failure -> DocumentExtraction.Failure(opened.issue)
@@ -83,7 +87,7 @@ private sealed interface LocalDescriptor {
     class Failure(val issue: DocumentIssue) : LocalDescriptor
 }
 
-private suspend fun acquireLocalDescriptor(context: Context, uri: Uri): LocalDescriptor =
+private suspend fun acquireLocalDescriptor(context: Context, uri: Uri, acceptedShare: Boolean): LocalDescriptor =
     suspendCancellableCoroutine { continuation ->
         val cancellation = CancellationSignal()
         continuation.invokeOnCancellation { cancellation.cancel() }
@@ -91,7 +95,7 @@ private suspend fun acquireLocalDescriptor(context: Context, uri: Uri): LocalDes
             documentOpener.execute {
                 if (!continuation.isActive) return@execute
                 val result = try {
-                    if (!isBuiltInDocument(context, uri)) {
+                    if (!isBuiltInDocument(context, uri) && !(acceptedShare && canReadSharedDocument(context, uri))) {
                         LocalDescriptor.Failure(DocumentIssue.LOCAL_FILES_ONLY)
                     } else {
                         val descriptor = context.contentResolver.openFileDescriptor(uri, "r", cancellation)
@@ -110,12 +114,25 @@ private suspend fun acquireLocalDescriptor(context: Context, uri: Uri): LocalDes
         }
     }
 
+private fun canReadSharedDocument(context: Context, uri: Uri): Boolean {
+    if (uri.scheme != "content" || uri.encodedAuthority.isNullOrEmpty() ||
+        uri.encodedAuthority?.contains('@') == true) return false
+    if (context.checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) return false
+    val type = context.contentResolver.getType(uri)?.substringBefore(';')?.trim()
+    return type == null ||
+        type.equals("application/pdf", true) ||
+        type.equals("text/plain", true) ||
+        type.equals("application/octet-stream", true)
+}
+
 private fun isBuiltInDocument(context: Context, uri: Uri): Boolean {
     if (uri.scheme != "content" || uri.pathSegments.size != 2 || uri.pathSegments.first() != "document") return false
     val authority = uri.encodedAuthority ?: return false
-    val packageName = LOCAL_DOCUMENT_PROVIDERS[authority] ?: return false
+    val allowedPackages = LOCAL_DOCUMENT_PROVIDERS[authority] ?: return false
     val provider = context.packageManager.resolveContentProvider(authority, 0) ?: return false
-    return provider.packageName == packageName && provider.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0
+    return provider.packageName in allowedPackages && provider.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0
 }
 
 internal suspend fun readDocumentInIsolation(context: Context, input: ParcelFileDescriptor): DocumentExtraction =
@@ -212,10 +229,12 @@ private fun decodeExtraction(data: Parcel): DocumentExtraction {
     }
     val ocrPages = decodePageLocations(data, if (pdf) count else 0) ?: return invalid
     val unreadOcrPages = decodePageLocations(data, if (pdf) count else 0) ?: return invalid
+    val uncheckedImages = data.readInt()
+    if (uncheckedImages != 0 && (uncheckedImages != 1 || !pdf)) return invalid
     if (data.dataAvail() != 0 || sources.all(String::isBlank) || ocrPages.size > MAX_OCR_PAGES ||
         ocrPages.any { sources[it - 1].isBlank() } || unreadOcrPages.any { it in ocrPages }
     ) return invalid
-    return DocumentExtraction.Content(pdf, sources, ocrPages, unreadOcrPages)
+    return DocumentExtraction.Content(pdf, sources, ocrPages, unreadOcrPages, uncheckedImages == 1)
 }
 
 private fun decodePageLocations(data: Parcel, pageCount: Int): List<Int>? {

@@ -41,11 +41,12 @@ internal fun ConversationSearchDialog(
     rooms: ConversationRooms,
     index: ConversationRoomIndex,
     consentRevision: Long,
+    initialQuery: String = "",
     onSelect: (ConversationSearchHit) -> Unit,
     onClose: () -> Unit,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onClose() }
-    var query by remember { mutableStateOf("") }
+    var query by remember(initialQuery) { mutableStateOf(initialQuery.take(MAX_HISTORY_QUERY_LENGTH)) }
     val term = query.trim()
     val version by rooms.savedHistoryVersion.collectAsState()
     var result by remember(term, index, consentRevision, version) { mutableStateOf<ConversationSearchResults?>(null) }

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aislebyte.mira.appearance.AppearanceSettings
+import com.aislebyte.mira.rooms.MemoryCorrection
 import com.aislebyte.mira.ui.*
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
@@ -24,9 +25,9 @@ class MemoryCorrectionPresentationTest {
         var reopens = 0
         var saved = ""
         compose.setContent { MiraTheme(AppearanceSettings()) {
-            if (open) MemoryCorrectionDialog("합성 원문", true, ready, { reopens++; ready = true }, {
+            if (open) MemoryCorrectionDialog("합성 원문", true, ready, { reopens++; ready = true }, { text, _ ->
                 attempts++
-                if (attempts == 1) { ready = false; false } else { saved = it; true }
+                if (attempts == 1) { ready = false; MemoryCorrection.NOT_SAVED } else { saved = text; MemoryCorrection.SAVED }
             }, { open = false })
         } }
         compose.onNodeWithTag("memory_correction_input").performTextReplacement("합성 수정 발언")
@@ -44,9 +45,9 @@ class MemoryCorrectionPresentationTest {
     @Test fun pendingWriteDisablesDuplicateSubmissionButCancelRemainsUsable() {
         var open by mutableStateOf(true)
         var attempts = 0
-        val gate = CompletableDeferred<Boolean>()
+        val gate = CompletableDeferred<MemoryCorrection>()
         compose.setContent { MiraTheme(AppearanceSettings()) {
-            if (open) MemoryCorrectionDialog("합성 원문", true, true, {}, { attempts++; gate.await() }, { open = false })
+            if (open) MemoryCorrectionDialog("합성 원문", true, true, {}, { _, _ -> attempts++; gate.await() }, { open = false })
         } }
         compose.onNodeWithTag("memory_correction_save").performClick()
         compose.onNodeWithTag("memory_correction_save").assertIsNotEnabled()
@@ -54,13 +55,30 @@ class MemoryCorrectionPresentationTest {
         compose.onNodeWithTag("memory_correction_cancel").performClick()
         compose.onNodeWithTag("memory_correction_input").assertDoesNotExist()
         assertEquals(1, attempts)
-        gate.complete(true)
+        gate.complete(MemoryCorrection.SAVED)
+    }
+
+    @Test fun olderBackupsAreErasedOnlyAfterTheSecondExplicitSave() {
+        var open by mutableStateOf(true)
+        val erase = mutableListOf<Boolean>()
+        compose.setContent { MiraTheme(AppearanceSettings()) {
+            if (open) MemoryCorrectionDialog("합성 원문", true, true, {}, { _, allowed ->
+                erase += allowed
+                if (allowed) MemoryCorrection.SAVED else MemoryCorrection.NEEDS_LEGACY_ERASE
+            }, { open = false })
+        } }
+        compose.onNodeWithTag("memory_correction_save").performClick()
+        compose.onNodeWithTag("memory_correction_legacy").assertExists()
+        compose.onNodeWithTag("memory_correction_input").assertExists()
+        compose.onNodeWithTag("memory_correction_save").assertTextContains("백업 삭제 후 저장").performClick()
+        compose.onNodeWithTag("memory_correction_input").assertDoesNotExist()
+        assertEquals(listOf(false, true), erase)
     }
 
     @Test fun unexpectedWriteFailureStaysInEditorWithOriginalEdit() {
         val longEdit = "보존할 합성 수정 ".repeat(60)
         compose.setContent { MiraTheme(AppearanceSettings()) {
-            MemoryCorrectionDialog("합성 원문", true, true, {}, { error("synthetic write failure") }, {})
+            MemoryCorrectionDialog("합성 원문", true, true, {}, { _, _ -> error("synthetic write failure") }, {})
         } }
         compose.onNodeWithTag("memory_correction_input").performTextReplacement(longEdit)
         compose.onNodeWithTag("memory_correction_save").performClick()

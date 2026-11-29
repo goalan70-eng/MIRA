@@ -74,7 +74,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun SavedImageRedactionAction(bitmap: Bitmap, lines: List<ScreenshotTextLine>, t: MiraCopy,
-    suggestRedactions: suspend (List<String>) -> Set<Int>?) {
+    suggestRedactions: suspend (List<String>) -> com.aislebyte.core.ModelSuggestions<Set<Int>>?) {
     var editor by remember(bitmap) { mutableStateOf<ScreenshotRedactionState?>(null) }
     OutlinedButton(onClick = {
         editor = ScreenshotRedactionState(savedImage = SavedRedactionImage(bitmap, lines))
@@ -114,7 +114,7 @@ internal class ScreenshotRedactionState(initialScreenshot: Uri? = null, val save
 @Composable
 internal fun ScreenshotRedactionPanel(
     ko: Boolean,
-    suggest: suspend (List<String>) -> Set<Int>?,
+    suggest: suspend (List<String>) -> com.aislebyte.core.ModelSuggestions<Set<Int>>?,
     editor: ScreenshotRedactionState,
     onClose: () -> Unit,
 ) {
@@ -175,11 +175,11 @@ internal fun ScreenshotRedactionPanel(
                 ScreenshotPrivacy.ruleMatches(text) { label, value ->
                     areAdjacentScreenshotLines(ocrLines[label], ocrLines[value])
                 }
-            } + model.orEmpty()
+            } + model?.value.orEmpty()
             val candidates = segments.lines.filterIndexed { index, line -> index in ids && line.pieceIds.isNotEmpty() }
             selectedPieces = candidates.flatMapTo(mutableSetOf()) { it.pieceIds }
-            result = RedactionResult(bitmap, segments, candidates, lines != null, model != null,
-                ScreenshotPrivacy.hasUnscannedLines(text) || segments.lines.any { it.text.isNotBlank() && it.pieceIds.isEmpty() },
+            result = RedactionResult(bitmap, segments, candidates, lines != null, model?.complete == true,
+                model?.complete == false || ScreenshotPrivacy.hasUnscannedLines(text) || segments.lines.any { it.text.isNotBlank() && it.pieceIds.isEmpty() },
                 modelLineCount, text.count(String::isNotBlank))
         } finally {
             scanning = false

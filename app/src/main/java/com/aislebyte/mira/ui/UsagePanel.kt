@@ -4,9 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.core.net.toUri
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,30 +26,54 @@ internal fun UsageSettingsContent(vm: MiraViewModel, state: ChatState) {
     val t = MiraCopy(state.data.language == Language.KO)
     val failed by vm.usageReadFailed.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(t("선택 기능이에요. 허용하지 않아도 두 모드를 사용할 수 있어요.", "Optional. Either chat mode is available without it."), color = MiraPalette.Muted)
-        Text(t("대상: ChatGPT · Claude · Gemini의 공식 Android 앱", "Targets: official ChatGPT, Claude and Gemini Android apps"))
-        Text(t("앱으로 돌아왔을 때만, 허용 이후 최근 15분 안에서 시작과 끝을 확인한 사용 시간만 합산해요. 합계 2분 이상이면 허용을 유지하는 동안 30분에 최대 한 번 화면 글리치를 제안해요.", "Checks only when you return, counting intervals whose start and end are observed within the last 15 minutes after access was enabled. At least 2 minutes may trigger one visual glitch sequence per 30 minutes while access remains enabled."))
-        Text(t("앱의 대화·화면 내용은 읽지 않아요. 앱 이름·패키지명·상세 사용 기록은 저장하거나 모델에 보내지 않아요. 허용·쿨다운을 위한 시점만 기기에 남겨요.", "Chat and screen contents are not read. App names, packages and detailed usage are not saved or sent to models. Only permission/cooldown time checkpoints stay on this device."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-        Row(Modifier.fillMaxWidth().toggleable(state.data.consent.appUsage, enabled = state.loaded, role = androidx.compose.ui.semantics.Role.Switch,
-            onValueChange = { vm.setConsent(ConsentScope.APP_USAGE, it) }).testTag("consent_app_usage"), verticalAlignment = Alignment.CenterVertically) {
-            Text(t("사용량에 따른 연출 허용", "Allow usage-based effects"), Modifier.weight(1f))
-            Switch(checked = state.data.consent.appUsage, onCheckedChange = null)
+    val terminal = LocalAppearanceSettings.current.terminalChat
+    val cardShape = RoundedCornerShape(if (terminal) 4.dp else 16.dp)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(
+            shape = cardShape,
+            color = MiraPalette.Card,
+            border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .5f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(state.data.consent.appUsage, enabled = state.loaded, role = androidx.compose.ui.semantics.Role.Switch,
+                        onValueChange = { vm.setConsent(ConsentScope.APP_USAGE, it) }).testTag("consent_app_usage"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t("사용량에 따른 연출 허용", "Allow usage-based effects"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = state.data.consent.appUsage, onCheckedChange = null, colors = MiraPalette.switchColors())
+                }
+                HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .5f))
+                Text(t("ChatGPT · Claude · Gemini를 최근 15분 내 2분 이상 사용한 뒤 돌아오면, 글리치 모드에서 30분에 한 번 로컬 연출을 제안해요.", "When you return after using ChatGPT, Claude or Gemini for 2+ minutes in the last 15 minutes, Glitch mode may trigger a local effect once per 30 minutes."),
+                    style = MaterialTheme.typography.bodySmall)
+                Text(t("선택 기능이며 다른 앱의 대화·화면은 읽지 않아요. 앱 이름·사용 기록은 저장하거나 모델에 보내지 않아요.", "Optional. Other apps' content is never read, and app names or usage logs are not saved or sent to models."),
+                    style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            }
         }
-        Text(when {
-            failed -> t("사용정보를 확인하지 못했어요. 연출을 실행하지 않았어요.", "Could not check usage. No effect was started.")
-            state.usageAccess -> t("Android 사용정보 접근: 허용됨", "Android usage access: granted")
-            else -> t("Android 사용정보 접근: 꺼짐", "Android usage access: off")
-        }, modifier = Modifier.testTag("usage_access_status"), color = MiraPalette.Muted)
-        OutlinedButton(enabled = state.loaded && state.data.consent.appUsage, modifier = Modifier.fillMaxWidth().testTag("open_usage_settings"), onClick = {
-            try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, "package:${context.packageName}".toUri())) }
-            catch (_: ActivityNotFoundException) {
-                try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { vm.usageSettingsFailed() }
-            } catch (_: Exception) { vm.usageSettingsFailed() }
-        }) { Text(t("Android에서 사용정보 접근 설정", "Set usage access in Android")) }
-        Text(t("Android 설정에서 직접 허용해야 해요. 나중에 접근을 끄면 다음 확인과 응답 수락 때 다시 검사해 연출을 중단해요.", "You must grant access in Android settings. Withdrawal is checked again on return and before accepting a reaction."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-        Text(t("글리치 모드에서 작동해요. 사용 시간에 따른 화면 연출은 기기 안에서 선택해요.",
-            "In Glitch mode, the device chooses a visual effect locally."))
+        Surface(
+            shape = cardShape,
+            color = MiraPalette.Card,
+            border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .5f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(when {
+                    failed -> t("사용정보를 확인하지 못했어요.", "Could not check usage.")
+                    state.usageAccess -> t("Android 사용정보 접근: 허용됨", "Android usage access: granted")
+                    else -> t("Android 사용정보 접근: 꺼짐", "Android usage access: off")
+                }, modifier = Modifier.testTag("usage_access_status"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+                OutlinedButton(enabled = state.loaded && state.data.consent.appUsage, modifier = Modifier.fillMaxWidth().testTag("open_usage_settings"), onClick = {
+                    try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, "package:${context.packageName}".toUri())) }
+                    catch (_: ActivityNotFoundException) {
+                        try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { vm.usageSettingsFailed() }
+                    } catch (_: Exception) { vm.usageSettingsFailed() }
+                }) { Text(t("Android에서 사용정보 접근 설정", "Set usage access in Android")) }
+            }
+        }
     }
 }
 

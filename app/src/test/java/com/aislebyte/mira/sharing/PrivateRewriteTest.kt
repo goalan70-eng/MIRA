@@ -24,7 +24,9 @@ class PrivateRewriteTest {
 
     @Test fun limitsModelOutputToExactSourceTermsAndKnownLabels() {
         val source = "Call Mina about Atlas."
-        assertNull(PrivateRewrite.modelTerms(source, "PERSON|Mina\nPROJECT|Unknown"))
+        val partial = PrivateRewrite.modelTermSuggestions(source, "PERSON|Mina\nPROJECT|Unknown")!!
+        assertEquals("Mina", partial.value.single().text)
+        assertFalse(partial.complete)
         assertNull(PrivateRewrite.modelTerms(source, "EXECUTE|Mina"))
         assertNull(PrivateRewrite.modelTerms(source, ""))
         assertTrue(PrivateRewrite.modelTerms(source, "NONE")!!.isEmpty())

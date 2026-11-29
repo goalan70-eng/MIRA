@@ -16,10 +16,10 @@ import com.aislebyte.mira.MiraViewModel
 import com.aislebyte.mira.avatar.*
 
 @Composable
-internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean) {
+internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean, questionnaireState: MutableState<Boolean>) {
     val state by vm.avatarState.collectAsStateWithLifecycle()
     val homeShortcut by vm.homeShortcutState.collectAsStateWithLifecycle()
-    var questionnaire by rememberSaveable { mutableStateOf(false) }
+    var questionnaire by questionnaireState
     var lastApplication by rememberSaveable { mutableLongStateOf(state.applicationRevision) }
     LaunchedEffect(state.applicationRevision) {
         if(lastApplication!=state.applicationRevision) { questionnaire=false;lastApplication=state.applicationRevision }
@@ -34,22 +34,70 @@ internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean) {
             Modifier.fillMaxWidth().weight(1f).imePadding(), retry = vm::retryAvatarLoad,
             photoPicker = { AvatarPhotoPicker(ko, !state.busy && state.loaded, vm::importAvatar) },
             extraContent = {
-                AvatarExpressionControls(state, vm.avatarExpressionsAvailable, ko, vm::generateAvatarExpressions)
                 if (vm.avatarController.directedPortraitAvailable)
-                    DirectedPortraitControl(state, ko, vm::prepareDirectedPortrait)
+                    DirectedPortraitControl(state, ko, vm::prepareDirectedPortrait, vm::setAvatarConsent)
                 HomeShortcutControls(homeShortcut,state.loaded && state.active!=null,ko,vm::pinHomeShortcut,vm::setHomeShortcutHorror,vm::previewHomeShortcutHorror,vm::restoreHomeShortcut) })
         }
     }
 }
 
 @Composable
-internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, prepare: (AvatarImage) -> Unit) {
+internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, prepare: (AvatarImage) -> Unit, setConsent: ((Boolean) -> Unit)? = null) {
     val image = state.active?.takeIf { it.cloudGenerated } ?: return
     var confirm by remember(image, state.consent, state.busy) { mutableStateOf(false) }
     val enabled = state.consent && !state.busy && state.preview == null
-    OutlinedButton(onClick = { confirm = true }, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().testTag("avatar_directed_portrait")) {
-        Text(if (ko) "감독에게 글리치 초상화 맡기기" else "Let the director design a glitch portrait")
+    val preparedHorror = state.expressions[AvatarExpression.HORROR_NEUTRAL]
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            if (ko) "공포 연출 이미지 (클라우드)" else "Horror portrait (Cloud)",
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            if (ko) "허가한 경우 클라우드가 지금 선택한 AI 아바타로 공포 연출 이미지를 미리 생성해 두고 글리치 장면에 사용해요."
+            else "When permitted, the cloud pre-generates a horror portrait from your selected AI avatar for glitch scenes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MiraPalette.Muted,
+        )
+        if (setConsent != null && !state.consent) TextButton(onClick = { setConsent(true) }, enabled = !state.busy) {
+            Text(if (ko) "클라우드 이미지 생성 동의" else "Allow cloud image generation")
+        }
+        if (state.busy && state.preview == null && state.candidates.isEmpty()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (state.notice == AvatarNotice.DIRECTION_FAILED || state.notice == AvatarNotice.DIRECTED_IMAGE_FAILED) {
+            Text(if (ko) "공포 초상화를 만들지 못했어요. 다시 시도할 수 있어요."
+                else "The horror portrait could not be created. You can try again.", color = MiraPalette.Rose)
+        }
+        if (preparedHorror != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AvatarRoundPreview(
+                    preparedHorror,
+                    if (ko) "준비된 공포 연출 이미지" else "Prepared horror portrait",
+                    Modifier.size(60.dp).testTag("avatar_directed_preview"),
+                )
+                Text(
+                    if (ko) "공포 연출 이미지가 준비되어 있어요." else "Horror portrait is ready.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiraPalette.Sage,
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = { confirm = true },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("avatar_directed_portrait"),
+        ) {
+            Text(
+                if (preparedHorror != null) {
+                    if (ko) "공포 연출 이미지 다시 만들기" else "Regenerate cloud horror portrait"
+                } else {
+                    if (ko) "감독에게 글리치 초상화 맡기기" else "Let the director design a glitch portrait"
+                },
+            )
+        }
     }
     if (confirm && enabled) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(if (ko) "글리치 초상화를 만들까요?" else "Create a glitch portrait?") },
@@ -65,6 +113,7 @@ fun AvatarPanelContent(state: AvatarCreationState, cloudAvailable: Boolean, ko: 
                        apply: () -> Unit, reset: () -> Unit, cancel: () -> Unit, modifier: Modifier = Modifier, retry: () -> Unit = {}, extraContent: @Composable () -> Unit = {}, photoPicker: @Composable () -> Unit = {}) {
     fun text(korean: String, english: String) = if (ko) korean else english
     var style by rememberSaveable { mutableStateOf(AvatarStyle.ILLUSTRATION) }
+    var customStyle by rememberSaveable { mutableStateOf("") }
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if(!state.loaded && state.notice==AvatarNotice.STORAGE_FAILED) {
             OutlinedButton(onClick=retry,modifier=Modifier.fillMaxWidth().testTag("avatar_retry_load")) { Text(text("외형 다시 불러오기","Retry loading appearance")) }
@@ -86,24 +135,37 @@ fun AvatarPanelContent(state: AvatarCreationState, cloudAvailable: Boolean, ko: 
                 label = { Text(avatarChoiceLabel(option, ko)) },
             )
         }
+        if (style == AvatarStyle.CUSTOM) {
+            OutlinedTextField(
+                value = customStyle,
+                onValueChange = { customStyle = it.filter { c -> !c.isISOControl() }.take(36) },
+                enabled = !state.busy,
+                singleLine = true,
+                label = { Text(text("원하는 그림 스타일 입력", "Describe the art style")) },
+                placeholder = { Text(text("예: 따뜻한 유화 초상화", "e.g., warm oil painting")) },
+                modifier = Modifier.fillMaxWidth().testTag("avatar_style_custom_input"),
+            )
+        }
         Text(text("선택한 그림 스타일로 가상의 성인 캐릭터를 만들어요. 머리와 눈매 등은 취향 질문에서 고를 수 있어요.",
             "Create a fictional adult character in the selected style. Use the questionnaire to choose hair, eyes and other features."),
             style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-        Row(Modifier.fillMaxWidth().toggleable(state.consent, enabled = state.loaded, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = consent).testTag("avatar_consent"), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = state.consent, onCheckedChange = null)
+        Row(Modifier.fillMaxWidth().toggleable(state.consent, enabled = state.loaded && !state.busy, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = consent).testTag("avatar_consent"), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = state.consent, onCheckedChange = null, enabled = state.loaded && !state.busy)
             Text(text("이미지 생성을 위해 외형 선택지를 Firebase에 보내기", "Allow sending appearance choices to Firebase to generate an image"), style = MaterialTheme.typography.bodyMedium)
         }
         if (!cloudAvailable) Text(text("클라우드 이미지 생성 설정이 필요해요. 현재 아바타는 그대로 사용할 수 있어요.", "Cloud image generation needs setup. Your current avatar remains available."), modifier = Modifier.testTag("avatar_setup_notice"), color = MiraPalette.Muted)
         Text(text("클라우드 생성에는 비용이 발생할 수 있어요. 한 번 누르면 이미지 한 장을 요청해요.", "Cloud generation may incur charges. Each press requests one image."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-        Button(onClick = { generate(AvatarRequest(AvatarPreferences(style = style))) }, enabled = state.loaded && state.consent && cloudAvailable && !state.busy,
-            modifier = Modifier.fillMaxWidth().testTag("avatar_generate")) { Text(text("이미지 생성", "Generate image")) }
+        Button(onClick = { generate(AvatarRequest(AvatarPreferences(style = style, customStyle = customStyle))) }, enabled = state.loaded && state.consent && cloudAvailable && !state.busy,
+            modifier = Modifier.fillMaxWidth().testTag("avatar_generate")) {
+            Text(if (state.preview != null && state.localPreview == null) text("마음에 안 들면 다시 생성", "Regenerate image") else text("이미지 생성", "Generate image"))
+        }
         if (state.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(onClick = cancel, modifier = Modifier.testTag("avatar_cancel")) { Text(text("생성 취소", "Cancel generation")) }
         }
         state.preview?.takeIf { state.localPreview == null }?.let { image ->
             AvatarRoundPreview(image, text("적용할 얼굴 미리보기", "Portrait preview"),
-                Modifier.size(136.dp).align(Alignment.CenterHorizontally).testTag("avatar_preview"))
+                Modifier.size(180.dp).align(Alignment.CenterHorizontally).testTag("avatar_preview"))
             Text(text("아직 적용되지 않은 미리보기예요.", "This preview has not been applied yet."), style = MaterialTheme.typography.bodySmall)
             Button(onClick = apply, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("avatar_apply")) { Text(text("이 이미지 적용", "Use this image")) }
         }
@@ -118,7 +180,14 @@ fun AvatarPanelContent(state: AvatarCreationState, cloudAvailable: Boolean, ko: 
             AvatarNotice.TIMED_OUT -> text("생성이 지연되어 기다리기를 멈췄어요.", "Stopped waiting because generation took too long.")
             AvatarNotice.NONE -> ""
         }, color = MiraPalette.Muted, modifier = Modifier.testTag("avatar_notice"))
-        Text(text("저장된 표정 이미지는 대화 상태에 맞춰 표시됩니다.", "Saved expressions appear as the conversation state changes."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+        Text(
+            text(
+                "허가한 경우 클라우드가 생성해 둔 공포 연출 이미지가 글리치 장면에 표시됩니다.",
+                "When permitted, cloud-generated horror portraits appear during glitch scenes.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MiraPalette.Muted,
+        )
         extraContent()
         OutlinedButton(onClick = reset, modifier = Modifier.fillMaxWidth().testTag("avatar_reset")) { Text(text("기본 아바타로 돌아가기", "Return to default avatar")) }
     }

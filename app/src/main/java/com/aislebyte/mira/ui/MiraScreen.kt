@@ -2,12 +2,16 @@ package com.aislebyte.mira.ui
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import android.os.SystemClock
+import java.util.Locale
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -50,6 +54,7 @@ import com.aislebyte.mira.voice.VoicePhase
 import com.aislebyte.mira.horror.HorrorEffectsPolicy
 import com.aislebyte.mira.horror.HorrorVisualPolicy
 import android.view.WindowManager
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 
@@ -63,6 +68,8 @@ internal fun MiraScreen(
     exit: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val backupDeletionFailure by vm.backupDeletionFailure.collectAsStateWithLifecycle()
+    val legacyForget by vm.legacyForget.collectAsStateWithLifecycle()
     val availability by vm.availability.collectAsStateWithLifecycle()
     val checkingAi by vm.availabilityChecking.collectAsStateWithLifecycle()
     val appearance by vm.appearance.collectAsStateWithLifecycle()
@@ -73,11 +80,28 @@ internal fun MiraScreen(
     val t = MiraCopy(state.data.language == Language.KO)
     val retryTarget = state.replyRetryTarget
     var input by vm.chatDraft
-    var roomsOpen by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
+    var searchInitialQuery by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
     val roomIndex = requireNotNull(navigation.index)
     val roomPosition = roomIndex.rooms.indexOfFirst { it.id == roomIndex.activeId }
     val room = roomIndex.rooms[roomPosition]
+    val screenAppContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val autoTitlePrefs = remember(screenAppContext) {
+        screenAppContext.getSharedPreferences(com.aislebyte.mira.rooms.AUTO_TITLE_PREFERENCES,
+            android.content.Context.MODE_PRIVATE)
+    }
+    // Keep the marker until the empty title is stored, so a failed save can be released later.
+    fun releaseAutoTitle(id: String) {
+        if (autoTitlePrefs.getBoolean(id, false)) rooms.rename(id, "") { saved ->
+            if (saved) autoTitlePrefs.edit { remove(id) }
+        }
+    }
+    var terminalOutputs by remember(room.id) { mutableStateOf(emptyList<TerminalOutputEntry>()) }
+    var nextTerminalOutputId by remember(room.id) { mutableLongStateOf(1L) }
+    var commandHistory by remember(room.id) { mutableStateOf(emptyList<String>()) }
+    var historyCursor by remember(room.id) { mutableIntStateOf(-1) }
     val title = if (room.id == DEFAULT_ROOM && room.title == null) "MIRA" else roomLabel(room, roomPosition, t)
     var sourceReplyId by remember { mutableStateOf<String?>(null) }
     val selectedSources = sourceReplyId?.let { id ->
@@ -116,8 +140,21 @@ internal fun MiraScreen(
     }
     var relayEditor by vm.relayEditor
     var settingsPages by rememberSaveable { mutableStateOf(emptyList<SettingsPage>()) }
+    var pendingCloudStory by remember { mutableStateOf(false) }
+    val storyWindowInfo = LocalWindowInfo.current
+    LaunchedEffect(pendingCloudStory, settingsPages.isEmpty()) {
+        if (pendingCloudStory && settingsPages.isEmpty()) {
+            withFrameNanos { }
+            val focused = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                snapshotFlow { storyWindowInfo.isWindowFocused }.first { it }
+            } == true
+            pendingCloudStory = false
+            if (focused) vm.requestCloud()
+        }
+    }
     var focusedMemoryId by remember { mutableStateOf<String?>(null) }
     var secureDocumentOpen by remember { mutableStateOf(false) }
+    var reviewAcceptedShare by remember { mutableStateOf(false) }
     var initialReviewDocument by remember { mutableStateOf<Uri?>(null) }
     var documentSession by remember { mutableIntStateOf(0) }
     var voiceSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -182,8 +219,8 @@ internal fun MiraScreen(
             try { closeUp = true; delay(220) } finally { closeUp = false }
         }
     }
-    LaunchedEffect(state.loaded, availability, state.data.stage, state.data.consent.appUsage, state.data.consent.horror, state.data.consent.cloudStory, state.data.intensity, state.demo) {
-        if (state.loaded) vm.checkAiUsage()
+    LaunchedEffect(state.loaded, availability, checkingAi, state.data.stage, state.data.consent.appUsage, state.data.consent.horror, state.data.consent.cloudStory, state.data.intensity, state.demo) {
+        if (state.loaded && (!checkingAi || state.demo)) vm.checkAiUsage()
     }
     LaunchedEffect(state.effect?.envelope?.id) {
         val effect = state.effect
@@ -270,9 +307,10 @@ internal fun MiraScreen(
         focus.clearFocus()
     }
 
-    fun openSecureDocument(uri: Uri? = null) {
+    fun openSecureDocument(uri: Uri? = null, acceptedShare: Boolean = false) {
         hideComposerKeyboard()
         vm.stopVoice()
+        reviewAcceptedShare = acceptedShare
         initialReviewDocument = uri
         documentSession++
         secureDocumentOpen = true
@@ -302,7 +340,333 @@ internal fun MiraScreen(
         captureQuestion = question
     }
 
+    LaunchedEffect(appearance.terminalChat) {
+        if (drawerState.isOpen) drawerState.close()
+        if (!appearance.terminalChat) terminalOutputs = emptyList()
+    }
+    LaunchedEffect(drawerState.isOpen) {
+        if (drawerState.isOpen) hideComposerKeyboard()
+    }
+    BackHandler(enabled = drawerState.isOpen) {
+        drawerScope.launch { drawerState.close() }
+    }
+
+    fun appendTerminalOutput(command: String, lines: List<String>, isError: Boolean = false) {
+        val entry = TerminalOutputEntry(nextTerminalOutputId++, command, lines, isError)
+        terminalOutputs = (terminalOutputs + entry).takeLast(8)
+    }
+
+    fun executeTerminalCommand(raw: String): Boolean {
+        val command = parseTerminalCommand(raw) ?: return false
+        val displayCmd = raw.trim()
+        if (command !is TerminalCommand.Unknown) {
+            commandHistory = (commandHistory.filterNot { it == displayCmd } + displayCmd).takeLast(12)
+            historyCursor = -1
+        }
+        input = ""
+        attachmentFeedback = null
+        when (command) {
+            is TerminalCommand.Help -> appendTerminalOutput(displayCmd, formatTerminalHelp(t.ko, command.topic))
+            TerminalCommand.Status -> appendTerminalOutput(displayCmd, formatTerminalStatus(state, availability, appearance, roomIndex, t))
+            TerminalCommand.Summary -> {
+                val visible = state.data.messages.filterNot { it.role == Role.MEMORY_SOURCE }
+                if (visible.isEmpty()) {
+                    appendTerminalOutput(displayCmd, listOf(t("요약할 대화가 아직 없어요.", "No messages to summarize yet.")))
+                } else {
+                    val snapshotMessages = state.data.messages
+                    val snapshotMemories = state.data.memories
+                    drawerScope.launch {
+                        val aiSummary = vm.summarizeRoomOnDevice(snapshotMessages, t.ko)
+                        val lines = if (aiSummary != null) {
+                            formatOnDeviceSummary(aiSummary, t)
+                        } else {
+                            formatLocalConversationDigest(snapshotMessages, snapshotMemories, t)
+                        }
+                        appendTerminalOutput(displayCmd, lines)
+                    }
+                }
+            }
+            is TerminalCommand.Export -> {
+                drawerScope.launch {
+                    try {
+                        when (command.action) {
+                            TerminalExportAction.CREATE -> {
+                                if (!state.data.consent.history && !state.data.consent.memory) {
+                                    appendTerminalOutput(
+                                        displayCmd,
+                                        listOf(t("대화 저장과 기억 저장이 모두 꺼져 있어 백업을 만들지 않았어요. 설정 > 데이터 제어에서 먼저 켜 주세요.", "Chat and memory saving are both off, so no backup was created. Enable saving in Settings > Data controls first.")),
+                                        isError = true,
+                                    )
+                                } else {
+                                    val info = vm.exportEncryptedBackup(room.title)
+                                    appendTerminalOutput(
+                                        displayCmd,
+                                        listOf(
+                                            t("[암호화 로컬 백업 완료 · Android Keystore AES-GCM]", "[Encrypted local backup saved · Android Keystore AES-GCM]"),
+                                            "${t("파일", "file")}     : ${info.fileName} (${info.sizeBytes} B)",
+                                            "${t("내용", "contents")} : ${t("메시지 ${info.messageCount}건 · 기억 ${info.memoryCount}건", "${info.messageCount} messages · ${info.memoryCount} memories")}",
+                                            t("앱 전용 비백업 저장소에 암호화 보관되며 외부로 전송되지 않아요.", "Stored encrypted in app-private non-backed-up storage; never leaves this device."),
+                                        ),
+                                    )
+                                }
+                            }
+                            TerminalExportAction.LIST -> {
+                                val backups = vm.listEncryptedBackups()
+                                appendTerminalOutput(displayCmd, formatBackupList(backups, t))
+                            }
+                            TerminalExportAction.VIEW -> {
+                                val backups = vm.listEncryptedBackups()
+                                val target = backups.getOrNull(command.index - 1)
+                                if (target == null) {
+                                    appendTerminalOutput(
+                                        displayCmd,
+                                        listOf(t("조회할 암호화 백업이 없어요. /export list 로 목록을 확인하세요.", "No encrypted backup found at #${command.index}. Run /export list.")),
+                                        isError = true,
+                                    )
+                                } else {
+                                    val decrypted = vm.readEncryptedBackup(target.fileName)
+                                    appendTerminalOutput(displayCmd, formatDecryptedBackup(decrypted, t))
+                                }
+                            }
+                            TerminalExportAction.CLEAR -> {
+                                val removed = vm.clearEncryptedBackups()
+                                appendTerminalOutput(
+                                    displayCmd,
+                                    listOf(
+                                        if (removed > 0) t("이 방의 암호화 로컬 백업 ${removed}건을 삭제했어요.", "Removed $removed encrypted local backup(s) for this room.")
+                                        else t("삭제할 암호화 로컬 백업이 없어요.", "No encrypted local backups to remove."),
+                                    ),
+                                )
+                            }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        appendTerminalOutput(
+                            displayCmd,
+                            listOf(t("암호화 로컬 백업을 처리하지 못했어요.", "Could not complete encrypted local backup.")),
+                            isError = true,
+                        )
+                    }
+                }
+            }
+            is TerminalCommand.MemoryListOrOpen -> {
+                if (command.listOnly) {
+                    appendTerminalOutput(displayCmd, formatTerminalMemories(state.data.memories, t))
+                } else {
+                    hideComposerKeyboard()
+                    vm.stopVoice()
+                    settingsPages = listOf(SettingsPage.HOME, SettingsPage.MEMORIES)
+                }
+            }
+            is TerminalCommand.Clear -> {
+                if (command.clearChat) {
+                    hideComposerKeyboard()
+                    confirmDelete = true
+                } else {
+                    terminalOutputs = emptyList()
+                }
+            }
+            is TerminalCommand.Rooms -> {
+                if (command.openDialog) {
+                    hideComposerKeyboard()
+                    drawerScope.launch { drawerState.open() }
+                } else {
+                    appendTerminalOutput(displayCmd, formatTerminalRooms(roomIndex, t))
+                }
+            }
+            is TerminalCommand.NewRoom -> {
+                if (roomIndex.rooms.size >= MAX_ROOMS) {
+                    appendTerminalOutput(
+                        displayCmd,
+                        listOf(t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 rooms.")),
+                        isError = true,
+                    )
+                } else {
+                    hideComposerKeyboard()
+                    rooms.create(vm, command.title)
+                }
+            }
+            is TerminalCommand.SwitchRoom -> {
+                val target = command.target.trim()
+                val byIndex = target.toIntOrNull()?.let { idx -> roomIndex.rooms.getOrNull(idx - 1) }
+                val byName = if (byIndex != null) null else roomIndex.rooms.withIndex().firstOrNull { (idx, item) ->
+                    roomLabel(item, idx, t).contains(target, ignoreCase = true)
+                }?.value
+                val matched = byIndex ?: byName
+                if (matched == null) {
+                    appendTerminalOutput(
+                        displayCmd,
+                        listOf(t("'$target' 대화방을 찾지 못했어요. /rooms 로 목록을 확인하세요.", "Room '$target' not found. Run /rooms to list conversations.")),
+                        isError = true,
+                    )
+                } else if (matched.id == room.id) {
+                    appendTerminalOutput(displayCmd, listOf(t("이미 해당 대화방에 있어요.", "Already in that conversation.")))
+                } else {
+                    hideComposerKeyboard()
+                    rooms.select(matched.id, vm)
+                }
+            }
+            is TerminalCommand.RenameRoom -> {
+                val nextTitle = command.title.trim()
+                if (nextTitle.isEmpty()) {
+                    appendTerminalOutput(displayCmd, listOf(t("사용법: /rename <새 이름>", "Usage: /rename <new title>")), isError = true)
+                } else {
+                    rooms.rename(room.id, nextTitle) { saved ->
+                        if (saved) {
+                            autoTitlePrefs.edit { remove(room.id) }
+                            appendTerminalOutput(displayCmd, listOf(t("대화방 이름을 '${nextTitle.take(48)}'로 바꿨어요.", "Renamed conversation to '${nextTitle.take(48)}'.")))
+                        } else appendTerminalOutput(displayCmd, listOf(t("대화방 이름을 저장하지 못했어요.", "Couldn't save the conversation name.")), isError = true)
+                    }
+                }
+            }
+            is TerminalCommand.Search -> {
+                hideComposerKeyboard()
+                searchInitialQuery = command.query
+                searchOpen = true
+            }
+            TerminalCommand.Document -> openSecureDocument()
+            TerminalCommand.RedactPhoto -> pickAttachment { redactPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+            TerminalCommand.ShareFilter -> {
+                hideComposerKeyboard()
+                vm.stopVoice()
+                settingsPages = listOf(SettingsPage.HOME, SettingsPage.SHARE_FILTER)
+            }
+            TerminalCommand.DuplicatePhotos -> {
+                hideComposerKeyboard()
+                vm.stopVoice()
+                duplicatePhotos = DuplicatePhotoState()
+            }
+            TerminalCommand.PersonPhotos -> {
+                hideComposerKeyboard()
+                vm.stopVoice()
+                personPhotos = PersonPhotoCleanupState()
+            }
+            is TerminalCommand.Captures -> openCaptures(command.query)
+            is TerminalCommand.PhotoQuiz -> openPhotoQuiz(command.count)
+            is TerminalCommand.MiniGame -> {
+                hideComposerKeyboard()
+                vm.stopVoice()
+                gameTheme = command.theme
+            }
+            TerminalCommand.Relay -> {
+                hideComposerKeyboard()
+                vm.stopVoice()
+                relayEditor = com.aislebyte.mira.sharing.RelayEditor()
+            }
+            TerminalCommand.Voice -> {
+                hideComposerKeyboard()
+                voiceSheetOpen = true
+            }
+            TerminalCommand.SwitchToChatbot -> {
+                hideComposerKeyboard()
+                vm.setTerminalChat(false)
+            }
+            is TerminalCommand.Mode -> {
+                val arg = command.arg?.lowercase(Locale.ROOT)
+                when (arg) {
+                    null -> appendTerminalOutput(
+                        displayCmd,
+                        listOf(
+                            "${t("현재 모드", "Current")}: ${t.modeTitle(state.data.chatMode)} · ${if (state.demo) t("스크립트 데모", "Scripted demo") else t("기기 AI", "On-device AI")}",
+                            t("사용법: /mode normal | glitch | ai | demo", "Usage: /mode normal | glitch | ai | demo"),
+                        ),
+                    )
+                    "normal", "일반" -> {
+                        vm.setChatMode(ChatMode.NORMAL)
+                        appendTerminalOutput(displayCmd, listOf(t("대화 모드를 일반으로 전환했어요.", "Switched chat mode to normal.")))
+                    }
+                    "glitch", "글리치" -> {
+                        vm.setChatMode(ChatMode.GLITCH)
+                        appendTerminalOutput(displayCmd, listOf(t("대화 모드를 글리치로 전환했어요.", "Switched chat mode to glitch.")))
+                    }
+                    "ai", "local", "기기" -> {
+                        vm.setDemo(false)
+                        appendTerminalOutput(displayCmd, listOf(t("기기 내 AI 모드로 전환했어요 (ONLY_ON_DEVICE).", "Switched to on-device AI (ONLY_ON_DEVICE).")))
+                    }
+                    "demo", "데모" -> {
+                        vm.setDemo(true)
+                        appendTerminalOutput(displayCmd, listOf(t("스크립트 데모 모드로 전환했어요 (고정 대사 · 실제 AI 추론 아님).", "Switched to scripted demo mode (preset dialogue · no AI inference).")))
+                    }
+                    else -> appendTerminalOutput(displayCmd, listOf(t("사용법: /mode normal | glitch | ai | demo", "Usage: /mode normal | glitch | ai | demo")), isError = true)
+                }
+            }
+            is TerminalCommand.Theme -> {
+                val arg = command.arg?.lowercase(Locale.ROOT)
+                if (arg == null || arg == "list") {
+                    val current = appearance.editorTheme?.name?.lowercase(Locale.ROOT) ?: "default"
+                    appendTerminalOutput(
+                        displayCmd,
+                        listOf(
+                            "${t("현재 테마", "Current theme")}: $current",
+                            "${t("선택 가능", "Available")}: default, dark, light, midnight, green, contrast",
+                            t("예시: /theme green", "Example: /theme green"),
+                        ),
+                    )
+                } else {
+                    val (matched, theme) = parseTerminalThemeArg(arg)
+                    if (!matched) {
+                        appendTerminalOutput(
+                            displayCmd,
+                            listOf(t("알 수 없는 테마 '$arg'. 사용 가능: default, dark, light, midnight, green, contrast", "Unknown theme '$arg'. Available: default, dark, light, midnight, green, contrast")),
+                            isError = true,
+                        )
+                    } else {
+                        vm.setEditorTheme(theme)
+                        val label = theme?.name?.lowercase(Locale.ROOT) ?: "default"
+                        appendTerminalOutput(displayCmd, listOf(t("터미널 테마를 '$label'로 변경했어요.", "Changed terminal theme to '$label'.")))
+                    }
+                }
+            }
+            is TerminalCommand.SetLanguage -> {
+                val arg = command.arg?.lowercase(Locale.ROOT)
+                when (arg) {
+                    null -> appendTerminalOutput(
+                        displayCmd,
+                        listOf(
+                            "${t("현재 언어", "Current language")}: ${if (state.data.language == Language.KO) "ko" else "en"}",
+                            t("사용법: /lang ko | en", "Usage: /lang ko | en"),
+                        ),
+                    )
+                    "ko", "kr", "korean", "한국어" -> {
+                        if (BuildConfig.COMPETITION_ENGLISH) {
+                            appendTerminalOutput(displayCmd, listOf("This competition edition uses English."), isError = true)
+                        } else {
+                            vm.changeLanguage(Language.KO) {
+                                appendTerminalOutput(displayCmd, listOf("언어를 한국어(ko)로 변경했어요."))
+                            }
+                        }
+                    }
+                    "en", "english", "영어" -> {
+                        vm.changeLanguage(Language.EN) {
+                            appendTerminalOutput(displayCmd, listOf("Switched language to English (en)."))
+                        }
+                    }
+                    else -> appendTerminalOutput(displayCmd, listOf(t("사용법: /lang ko | en", "Usage: /lang ko | en")), isError = true)
+                }
+            }
+            is TerminalCommand.OpenSettings -> {
+                hideComposerKeyboard()
+                vm.stopVoice()
+                settingsPages = if (command.page == SettingsPage.HOME) listOf(SettingsPage.HOME)
+                else listOf(SettingsPage.HOME, command.page)
+            }
+            TerminalCommand.Recover -> {
+                vm.stopEffect()
+                appendTerminalOutput(displayCmd, listOf(t("화면을 기본 상태로 즉시 복구했어요.", "Recovered immediately to normal state.")))
+            }
+            TerminalCommand.Exit -> exit()
+            is TerminalCommand.Unknown -> appendTerminalOutput(
+                displayCmd,
+                listOf(t("mira: 알 수 없는 명령어 '${command.rawCommand}'. /help 로 목록을 확인하세요.", "mira: unknown command '${command.rawCommand}'. Type /help for commands.")),
+                isError = true,
+            )
+        }
+        return true
+    }
+
     fun send() {
+        if (appearance.terminalChat && attachment == null && state.loaded && executeTerminalCommand(input)) return
         if (!state.acceptsChatMessage) return
         val text = input
         val document = attachment as? ChatAttachment.Document
@@ -365,12 +729,13 @@ internal fun MiraScreen(
             return
         }
         if (text.isBlank()) return
-        if (tool == ChatToolRequest.DUPLICATE_PHOTOS) {
+        if (tool == ChatToolRequest.DUPLICATE_PHOTOS || tool == ChatToolRequest.PERSON_PHOTOS) {
             hideComposerKeyboard()
             vm.stopVoice()
             input = ""
             attachmentFeedback = null
-            duplicatePhotos = DuplicatePhotoState()
+            if (tool == ChatToolRequest.PERSON_PHOTOS) personPhotos = PersonPhotoCleanupState()
+            else duplicatePhotos = DuplicatePhotoState()
             return
         }
         val appSettings = when (tool) {
@@ -383,7 +748,7 @@ internal fun MiraScreen(
             ChatToolRequest.DIAGNOSTICS -> SettingsPage.DIAGNOSTICS
             ChatToolRequest.APPEARANCE -> SettingsPage.APPEARANCE
             ChatToolRequest.LANGUAGE -> SettingsPage.LANGUAGE
-            ChatToolRequest.DUPLICATE_PHOTOS, ChatToolRequest.DOCUMENT, null -> null
+            ChatToolRequest.PERSON_PHOTOS, ChatToolRequest.DUPLICATE_PHOTOS, ChatToolRequest.DOCUMENT, null -> null
         }
         if (appSettings != null) {
             hideComposerKeyboard()
@@ -407,15 +772,29 @@ internal fun MiraScreen(
             gameTheme = text.trim()
         } else {
             historyStartId = null
-            vm.send(text) { if (input == text) input = "" }
+            val shouldAutoTitle = state.data.consent.history && room.id != DEFAULT_ROOM && room.title == null &&
+                chatMessages.none { it.role == Role.USER }
+            val candidateTitle = if (shouldAutoTitle) autoRoomTitleFromMessage(text) else null
+            vm.send(text) {
+                if (input == text) input = ""
+                if (candidateTitle != null) {
+                    autoTitlePrefs.edit { putBoolean(room.id, true) }
+                    rooms.rename(room.id, candidateTitle)
+                }
+            }
         }
+    }
+    // Waits for the room list to be idle; a failed save is retried after the next successful change.
+    LaunchedEffect(room.id, room.title, state.loaded, state.data.consent.history, navigation.working, navigation.failed) {
+        if (state.loaded && !state.data.consent.history && room.id != DEFAULT_ROOM && room.title != null &&
+            !navigation.working && !navigation.failed) releaseAutoTitle(room.id)
     }
     MiraTheme(appearance) {
         Box(Modifier.fillMaxSize()) {
         if (!portrait.loaded && portrait.notice != com.aislebyte.mira.avatar.AvatarNotice.STORAGE_FAILED) {
             Box(Modifier.fillMaxSize().background(MiraPalette.Ink), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else if (portrait.needsOnboarding && vm.needsGreeting.value && state.loaded) {
-            TerminalGreeting(vm.greetingDraft.value, vm.greetingPending.value, { vm.greetingDraft.value = it }, vm::acceptGreeting)
+            TerminalGreeting(vm.greetingPending.value, vm::completeFirstRunSetup)
         } else if (portrait.needsOnboarding && vm.needsGreeting.value) {
             Box(Modifier.fillMaxSize().background(MiraPalette.Ink), contentAlignment = Alignment.Center) {
                 if (state.notice == Notice.FAILED) {
@@ -429,7 +808,7 @@ internal fun MiraScreen(
         CompositionLocalProvider(LocalAvatarImage provides portrait.active, LocalAvatarExpressions provides portrait.expressions, LocalSpeechOpening provides if (reducedMotion || avatar.frozen) 0f else voice.mouthOpen) {
         val accent = MiraPalette.accent(state.data.stage)
         val menuState = remember { mutableStateOf(false) }
-        val available = settingsPages.isEmpty() && !roomsOpen && !voiceSheetOpen && !reducedMotion &&
+        val available = settingsPages.isEmpty() && !drawerState.isOpen && !voiceSheetOpen && !reducedMotion &&
             !menuState.value && LocalWindowInfo.current.isWindowFocused
         SideEffect { vm.updateSceneDrafting(if (available) input.isNotEmpty() else null) }
         DisposableEffect(vm) { onDispose { vm.updateSceneDrafting(null) } }
@@ -483,24 +862,92 @@ internal fun MiraScreen(
         val visibleLayers = if (landing != null) layers + landing else layers
         val stagedFrame = if (horrorFrame.layers == visibleLayers) horrorFrame else horrorFrame.copy(layers = visibleLayers)
         val returning = rememberReturnPulse(room.id, textGlitches && horrorOptions.atmosphere && lastReply != null &&
-            settingsPages.isEmpty() && !roomsOpen && !voiceSheetOpen && !state.busy && state.effect == null)
+            settingsPages.isEmpty() && !drawerState.isOpen && !voiceSheetOpen && !state.busy && state.effect == null)
         if (available && horrorOptions.sound && voice.phase == VoicePhase.IDLE) {
             val sound = if (directedScene && state.directorPreferences.sound && !moment.faceOnly &&
                 horrorFrame.face != null) state.effect?.envelope?.proposal?.scene?.steps?.find { it.effect == directedStep }?.sound else null
             IllusionSound(sound ?: illusion)
         }
+        val drawerGesturesEnabled = settingsPages.isEmpty() && !searchOpen &&
+            !voiceSheetOpen && !secureDocumentOpen && redaction == null && duplicatePhotos == null &&
+            personPhotos == null && captureQuestion == null && gameTheme == null && !photoQuizOpen &&
+            relayEditor == null && settingSuggestions == null && selectedSources.isEmpty() && !confirmDelete
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = drawerGesturesEnabled,
+            drawerContent = {
+                val isDark = MiraPalette.Dark
+                ChatHistoryDrawerContent(
+                    t = t,
+                    state = navigation,
+                    currentConsent = state.data.consent.takeIf { state.loaded },
+                    isOpen = drawerState.isOpen,
+                    terminal = appearance.terminalChat,
+                    isDark = isDark,
+                    onSelect = { id ->
+                        drawerScope.launch { drawerState.close() }
+                        rooms.select(id, vm)
+                    },
+                    onCreate = {
+                        drawerScope.launch { drawerState.close() }
+                        rooms.create(vm)
+                    },
+                    onRename = { id, newTitle ->
+                        rooms.rename(id, newTitle) { saved -> if (saved) autoTitlePrefs.edit { remove(id) } }
+                    },
+                    onDelete = rooms::delete,
+                    onSearch = {
+                        drawerScope.launch { drawerState.close() }
+                        searchInitialQuery = ""
+                        searchOpen = true
+                    },
+                    onToggleDarkMode = if (!appearance.terminalChat) {
+                        {
+                            vm.setChatPalette(!isDark)
+                        }
+                    } else null,
+                    onToggleTerminal = {
+                        drawerScope.launch { drawerState.close() }
+                        vm.setTerminalChat(!appearance.terminalChat)
+                    },
+                    onOpenSettings = {
+                        drawerScope.launch { drawerState.close() }
+                        settingsPages = listOf(SettingsPage.HOME)
+                    },
+                    onClose = { drawerScope.launch { drawerState.close() } },
+                )
+            },
+        ) {
         Box(Modifier.fillMaxSize().background(MiraPalette.Ink), contentAlignment = Alignment.TopCenter) {
             val activeScene = state.effect
             val onStrokeDrawn: ((LayerCue) -> Unit)? = if (available && activeScene != null && directedStep != null)
                 { cue -> activeScene.markStrokeDrawn(directedStep, cue) } else null
             CompositionLocalProvider(LocalSceneAnchors provides anchors, LocalDrawnStroke provides onStrokeDrawn) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().safeDrawingPadding().imePadding()) {
+            val terminalWindowFrame = if (appearance.terminalChat) {
+                Modifier
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .border(
+                        width = 1.dp,
+                        color = MiraPalette.Line.copy(alpha = .85f),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+                    )
+            } else Modifier
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().safeDrawingPadding().imePadding().then(terminalWindowFrame)) {
                 ChatHeader(state, avatar, stagedFrame, availability, t, accent, vm::setDemo, title,
-                    { keyboard?.hide(); focus.clearFocus(); roomsOpen = true },
+                    {
+                        keyboard?.hide(); focus.clearFocus()
+                        drawerScope.launch { drawerState.open() }
+                    },
                     {
                         keyboard?.hide(); focus.clearFocus(); settingsPages = listOf(SettingsPage.HOME)
-                    }, exit, glitch, menuState, fraction)
-                HorizontalDivider(color = MiraPalette.Line.copy(alpha = .5f))
+                    }, exit, glitch, menuState, fraction,
+                    onNewChat = if (!appearance.terminalChat && roomIndex.rooms.size < MAX_ROOMS && !navigation.working) {
+                        { hideComposerKeyboard(); rooms.create(vm) }
+                    } else null)
+                HorizontalDivider(
+                    thickness = if (appearance.terminalChat) 1.dp else .5.dp,
+                    color = MiraPalette.Line.copy(alpha = if (appearance.terminalChat) .9f else .35f),
+                )
                 if(!portrait.loaded && portrait.notice==com.aislebyte.mira.avatar.AvatarNotice.STORAGE_FAILED) {
                     Row(Modifier.fillMaxWidth().background(MiraPalette.Panel).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text(t("외형을 불러오지 못했어요.","Could not load your appearance."),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
@@ -546,11 +993,12 @@ internal fun MiraScreen(
                 }
                 val showPreparing = state.busy && !(state.directorPreferences.enabled && state.interactionPhase == InteractionPhase.PLANNING)
                 // Respond to reply replacement as well as appended turns. Scroll outside the measure pass.
-                LaunchedEffect(messages.lastOrNull()?.id, keyboardVisible, showPreparing, reducedMotion, historyStart == null) {
-                    if (messages.isNotEmpty() && historyStart == null && destination == null && jumpedMessageId != messages.last().id) {
+                LaunchedEffect(messages.lastOrNull()?.id, terminalOutputs.lastOrNull()?.id, keyboardVisible, showPreparing, reducedMotion, historyStart == null) {
+                    val total = messages.size + terminalOutputs.size
+                    if (total > 0 && historyStart == null && destination == null && jumpedMessageId != messages.lastOrNull()?.id) {
                         // A new turn can arrive before the latest search hit's highlight expires.
                         jumpedMessageId = null
-                        val last = messages.lastIndex + if (showPreparing) 1 else 0
+                        val last = total - 1 + if (showPreparing) 1 else 0
                         if (reducedMotion) listState.scrollToItem(last) else listState.animateScrollToItem(last)
                     }
                 }
@@ -569,13 +1017,21 @@ internal fun MiraScreen(
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth().nestedScroll(historyScroll)
                             .sceneLayers(LayerTarget.FIELD, visibleLayers, fraction).testTag("conversation_list"), state = listState,
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            if (messages.isEmpty()) item("welcome") {
+                            contentPadding = PaddingValues(
+                                start = if (appearance.terminalChat) 14.dp else 18.dp,
+                                end = if (appearance.terminalChat) 14.dp else 18.dp,
+                                top = if (appearance.terminalChat) 14.dp else 18.dp,
+                                bottom = 14.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(if (appearance.terminalChat) 14.dp else 20.dp)) {
+                            if (messages.isEmpty() && terminalOutputs.isEmpty()) item("welcome") {
                                 val welcomeSize = if (!compact && roomy && !state.busy) Modifier.fillParentMaxHeight(.85f) else Modifier
                                 Box(welcomeSize.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                     ChatWelcome(t, compact, state.loaded && input.isBlank() && attachment == null,
                                         pickPhoto = { pickAttachment { redactPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) } },
-                                        fillDraft = { input = it })
+                                        fillDraft = { input = it },
+                                        reviewDocument = { openSecureDocument() },
+                                        runCommand = { executeTerminalCommand(it) })
                                 }
                             }
                             items(messages, key = { it.id }) { message ->
@@ -600,6 +1056,9 @@ internal fun MiraScreen(
                                         else -> null
                                     })
                             }
+                            items(terminalOutputs, key = { "term_${it.id}" }) { entry ->
+                                TerminalCommandBlock(entry, t) { terminalOutputs = emptyList() }
+                            }
                             if (showPreparing) item("preparing") { key(state.activeRequestId) { PreparingResponse(state.demo, state.interactionPhase, reducedMotion, t, accent,
                                 available && textGlitches && horrorOptions.unicode) } }
                         }
@@ -609,21 +1068,47 @@ internal fun MiraScreen(
                         returning && available && state.effect == null, t, Modifier.matchParentSize(), duration)
                     AvatarCloseUp(closeUp && showCloseUp && (!composed || horrorFrame.face != null), t.ko, Modifier.matchParentSize(), horrorFrame.face)
                     if (historyStart != null && listState.canScrollForward) {
-                        OutlinedButton(
-                            onClick = {
-                                jumpedMessageId = null
-                                historyStartId = null
-                                visibleCount = pageSize
-                            },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 8.dp)
-                                .testTag("scroll_to_latest"),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = MiraPalette.Elevated,
-                                contentColor = MiraPalette.Text),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            Icon(MiraIcons.Chevron, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(t("최신 메시지", "Latest messages"))
+                        val jumpLatest = {
+                            jumpedMessageId = null
+                            historyStartId = null
+                            visibleCount = pageSize
+                        }
+                        if (appearance.terminalChat) {
+                            OutlinedButton(
+                                onClick = jumpLatest,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp),
+                                border = androidx.compose.foundation.BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .85f)),
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp)
+                                    .testTag("scroll_to_latest"),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = MiraPalette.Elevated,
+                                    contentColor = MiraPalette.Text),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Icon(MiraIcons.Chevron, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    t("최신 메시지", "Latest messages"),
+                                    fontFamily = terminalFontFamily(appearance),
+                                )
+                            }
+                        } else {
+                            Surface(
+                                onClick = jumpLatest,
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = MiraPalette.Card,
+                                contentColor = MiraPalette.Text,
+                                shadowElevation = 2.dp,
+                                border = androidx.compose.foundation.BorderStroke(.5.dp, MiraPalette.Line),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 10.dp)
+                                    .size(40.dp)
+                                    .testTag("scroll_to_latest"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(MiraIcons.Chevron, t("최신 메시지", "Latest messages"), Modifier.size(18.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -640,7 +1125,10 @@ internal fun MiraScreen(
                         },
                         demo = if (offerDemo) ({ vm.tryChatDemo(pending) }) else null,
                         unanswered = pending != null,
-                        replyFailed = pending != null && state.notice == Notice.FAILED)
+                        replyFailed = pending != null && state.notice == Notice.FAILED,
+                        redactPhoto = { pickAttachment { redactPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) } },
+                        reviewDocument = { openSecureDocument() },
+                        duplicatePhotos = { hideComposerKeyboard(); vm.stopVoice(); duplicatePhotos = DuplicatePhotoState() })
                 }
                 if (state.loaded && state.effect == null && vm.breakupPhotoOffer.value) {
                     Surface(
@@ -698,6 +1186,15 @@ internal fun MiraScreen(
                     onPocketGame = { hideComposerKeyboard(); vm.stopVoice(); gameTheme = "" },
                     onCaptureLibrary = { openCaptures("") },
                     onDuplicatePhotos = { hideComposerKeyboard(); vm.stopVoice(); duplicatePhotos = DuplicatePhotoState() },
+                    onPersonPhotos = { hideComposerKeyboard(); vm.stopVoice(); personPhotos = PersonPhotoCleanupState() },
+                    onRunCommand = { executeTerminalCommand(it) },
+                    hasCommandHistory = commandHistory.isNotEmpty(),
+                    onRecallHistory = {
+                        if (commandHistory.isNotEmpty()) {
+                            historyCursor = if (historyCursor <= 0) commandHistory.lastIndex else historyCursor - 1
+                            input = commandHistory[historyCursor]
+                        }
+                    },
                     onRemoveImage = {
                         attachment = null
                         attachmentFeedback = null
@@ -716,26 +1213,24 @@ internal fun MiraScreen(
                     navigate = { if (it != settingsPages.lastOrNull()) settingsPages = settingsPages + it },
                     back = { focusedMemoryId = null; settingsPages = settingsPages.dropLast(1) },
                     close = { focusedMemoryId = null; settingsPages = emptyList() },
+                    requestCloud = {
+                        focusedMemoryId = null
+                        settingsPages = emptyList()
+                        pendingCloudStory = true
+                    },
                     deleteAll = { confirmDelete = true },
                     draft = input,
                     useVoiceDraft = { input = it; settingsPages = emptyList() },
                     focusedMemoryId = focusedMemoryId,
                 )
             }
-            if (roomsOpen) {
-                RoomPickerDialog(t, navigation, state.data.consent.takeIf { state.loaded },
-                    { rooms.select(it, vm) }, { rooms.create(vm) },
-                    rooms::rename, rooms::delete, onSearch = {
-                        roomsOpen = false
-                        searchOpen = true
-                    }) { roomsOpen = false }
-            }
             if (searchOpen) {
-                ConversationSearchDialog(t, rooms, roomIndex, state.data.revision.consent, onSelect = { hit ->
+                ConversationSearchDialog(t, rooms, roomIndex, state.data.revision.consent, initialQuery = searchInitialQuery, onSelect = { hit ->
                     searchOpen = false
+                    searchInitialQuery = ""
                     hideComposerKeyboard()
                     rooms.openSavedMessage(hit, vm)
-                }) { searchOpen = false }
+                }) { searchOpen = false; searchInitialQuery = "" }
             }
             if (selectedSources.isNotEmpty()) {
                 AlertDialog(onDismissRequest = { sourceReplyId = null },
@@ -776,12 +1271,65 @@ internal fun MiraScreen(
             personPhotos?.let { editor ->
                 PersonPhotoCleanupPanel(t.ko, editor, vm.viewModelScope) { personPhotos = null }
             }
+            if (legacyForget != null) AlertDialog(
+                onDismissRequest = { vm.confirmLegacyForget(false) },
+                title = { Text(t("이 방의 백업도 모두 삭제할까요?", "Delete all backups for this room?")) },
+                text = { Text(t("기존 백업에서 이전 기억 판본의 범위를 확인할 수 없어요. 백업에만 남은 대화도 삭제돼요.", "Older backups don't identify every revision of this memory. This also deletes conversations stored only in those backups.")) },
+                confirmButton = { TextButton(onClick = { vm.confirmLegacyForget(true) }) { Text(t("백업과 기억 삭제", "Delete backups and memory")) } },
+                dismissButton = { TextButton(onClick = { vm.confirmLegacyForget(false) }) { Text(t("취소", "Cancel")) } },
+            )
+            backupDeletionFailure?.let { failure ->
+                AlertDialog(
+                    onDismissRequest = vm::dismissBackupDeletionFailure,
+                    title = { Text(t("암호화 백업을 지우지 못했어요", "Couldn't erase encrypted backups")) },
+                    text = {
+                        Text(when (failure) {
+                            BackupDeletionFailure.MEMORY -> t(
+                                "백업 정리를 마치지 못해 앱에서 이 기억을 삭제하지 않았어요. 기억 목록에서 다시 시도해 주세요.",
+                                "The memory remains in the app because backup cleanup could not finish. Try again from the memories list.",
+                            )
+                            BackupDeletionFailure.CONSENT -> t(
+                                "백업 정리를 마치지 못했어요. 정리가 진행 중이면 이 방의 백업을 열거나 만들 수 없어요.",
+                                "Backup cleanup couldn't finish. Backup access stays blocked while cleanup is pending.",
+                            )
+                            BackupDeletionFailure.CORRECTION -> t(
+                                "백업 정리를 마치지 못해 기억을 수정하지 않았어요. 수정 창의 입력은 유지돼요.",
+                                "The memory wasn't changed because backup cleanup could not finish. Your edit stays in the editor.",
+                            )
+                            BackupDeletionFailure.ROOM -> t(
+                                "백업을 모두 삭제하지 못해 앱에서 대화와 기억을 지우지 않았어요. 모두 삭제를 다시 시도해 주세요.",
+                                "The chat and memories remain in the app because some backups couldn't be removed. Try Delete everything again.",
+                            )
+                        }, modifier = Modifier.testTag("backup_deletion_error"))
+                    },
+                    confirmButton = {
+                        if (failure == BackupDeletionFailure.CONSENT) {
+                            TextButton(onClick = vm::retryBackupCleanup) { Text(t("다시 시도", "Retry")) }
+                        } else TextButton(onClick = vm::dismissBackupDeletionFailure) { Text(t("확인", "OK")) }
+                    },
+                    dismissButton = if (failure != BackupDeletionFailure.ROOM) {
+                        {
+                            TextButton(
+                                onClick = vm::clearCorruptedBackupsAndResume,
+                                modifier = Modifier.testTag("backup_clear_recovery"),
+                            ) {
+                                Text(t("이 방 백업 모두 지우기", "Erase room backups"))
+                            }
+                        }
+                    } else null,
+                )
+            }
             if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, icon = { Icon(MiraIcons.Trash, null, tint = MiraPalette.Rose) },
                 title = { Text(t("이 방의 대화를 지울까요?", "Clear this conversation?")) },
-                text = { Text(t("이 방의 대화와 연결된 기억을 삭제해요. 진행 중인 답변은 취소돼요. 이 작업은 되돌릴 수 없어요.", "Delete this room's chat and linked memories and cancel active replies. This cannot be undone.")) },
-                confirmButton = { TextButton(onClick = { input = ""; attachment = null; attachmentFeedback = null; vm.clear(); confirmDelete = false }, colors = ButtonDefaults.textButtonColors(contentColor = MiraPalette.Rose)) { Text(t("모두 삭제", "Delete everything")) } },
+                text = { Text(t("이 방의 암호화 백업, 대화, 연결된 기억을 삭제해요. 진행 중인 답변은 취소돼요. 이 작업은 되돌릴 수 없어요.", "Delete this room's encrypted backups, chat, and linked memories, and cancel active replies. This cannot be undone.")) },
+                confirmButton = { TextButton(onClick = {
+                    input = ""; attachment = null; attachmentFeedback = null; terminalOutputs = emptyList()
+                    val clearedRoom = room.id
+                    vm.clear { releaseAutoTitle(clearedRoom) }; confirmDelete = false
+                }, colors = ButtonDefaults.textButtonColors(contentColor = MiraPalette.Rose)) { Text(t("모두 삭제", "Delete everything")) } },
                 dismissButton = { TextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("delete_all_cancel")) { Text(t("돌아가기", "Go back")) } })
             }
+        }
         }
         }
         }
@@ -798,12 +1346,11 @@ internal fun MiraScreen(
         }
         duplicatePhotos?.let { editor ->
             DuplicatePhotoPanel(t, editor, vm.viewModelScope) {
-                editor.commit?.cancel()
                 duplicatePhotos = null
             }
         }
         if (secureDocumentOpen) key(documentSession) {
-            SecureDocumentPanel(t.ko, initialReviewDocument, { initialReviewDocument = null }) {
+            SecureDocumentPanel(t.ko, initialReviewDocument, { initialReviewDocument = null }, reviewAcceptedShare) {
                 initialReviewDocument = null
                 secureDocumentOpen = false
             }
@@ -838,7 +1385,7 @@ internal fun MiraScreen(
                         }
                         SharedKind.DOCUMENT -> {
                             redaction = null
-                            openSecureDocument(file.uri)
+                            openSecureDocument(file.uri, acceptedShare = true)
                         }
                     }
                 }

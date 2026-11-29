@@ -29,7 +29,7 @@ class AnswerMemoryStorageTest {
         try {
             createV1(context, name, cipher, source, oldMemory, legacyReply)
             fun open() = Room.databaseBuilder(context, MiraDatabase::class.java, name)
-                .addMigrations(MiraDatabase.MIGRATION_1_2).build()
+                .addMigrations(MiraDatabase.MIGRATION_1_2, MiraDatabase.MIGRATION_2_3).build()
 
             val migratedDb = open()
             try {
@@ -55,6 +55,12 @@ class AnswerMemoryStorageTest {
                 store.save(reopened.copy(consent = reopened.consent.copy(recall = false)))
                 assertNull(reopenedDb.dao().allMessages().single { it.id == newReply.id }.memorySourceCipherText)
                 assertEquals(listOf(oldMemory), store.load().memories)
+                val lineage = setOf("ancestor-one", "ancestor-two")
+                val updated = oldMemory.copy(previousIds = lineage, incompleteLineage = true)
+                store.save(store.load().copy(memories = listOf(updated)))
+                assertEquals(updated, RoomLocalStore(reopenedDb, cipher).load().memories.single())
+                val encrypted = requireNotNull(reopenedDb.dao().allMemories("local").single().lineageCipherText)
+                assertTrue(lineage.none { encrypted.contains(it) })
             } finally {
                 reopenedDb.close()
             }

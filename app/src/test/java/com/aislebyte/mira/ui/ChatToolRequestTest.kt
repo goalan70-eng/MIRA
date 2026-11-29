@@ -13,6 +13,34 @@ class ChatToolRequestTest {
         assertNull(matchChatToolRequest("Make a game about delivering documents.", false))
     }
 
+    @Test fun galleryToolsAndDocumentContextStayDistinct() {
+        val people = "내 사진에서 같은 사람 찾아줘"
+        val duplicates = "내 갤러리에서 중복 사진 찾아줘"
+        assertEquals(ChatToolRequest.PERSON_PHOTOS, matchChatToolRequest(people, false))
+        assertEquals(ChatToolRequest.PERSON_PHOTOS, matchChatToolRequest("인물 사진 정리해줘", false))
+        assertEquals(ChatToolRequest.DUPLICATE_PHOTOS, matchChatToolRequest(duplicates, false))
+        val scaled = CaptureLibrary.scaleScreenshotLines(
+            listOf(
+                ScreenshotTextLine(
+                    text = "010-1234-5678",
+                    bounds = ScreenshotBounds(100f, 200f, 400f, 260f),
+                    words = listOf(ScreenshotTextWord("010-1234-5678", ScreenshotBounds(100f, 200f, 400f, 260f))),
+                    blockIndex = 0,
+                ),
+            ),
+            0.5f,
+            0.5f,
+        )
+        assertEquals(ScreenshotBounds(50f, 100f, 200f, 130f), scaled.single().bounds)
+        assertEquals(ScreenshotBounds(50f, 100f, 200f, 130f), scaled.single().words.single().bounds)
+        assertEquals(TerminalCommand.Unknown("/export lst"), parseTerminalCommand("/export lst"))
+        assertEquals(false, isCaptureQuestion(people))
+        assertEquals(false, isCaptureQuestion(duplicates))
+        assertNull(matchChatToolRequest("로그 파일 분석해줘", false))
+        assertNull(matchChatToolRequest("파이썬 파일 읽어줘", false))
+        assertEquals(ChatToolRequest.DOCUMENT, matchChatToolRequest("핵심 내용 요약해줘", true))
+    }
+
     @Test fun exactDuplicateCleanupNeedsAnExplicitPhotoRequest() {
         listOf("중복 사진 정리해줘", "똑같이 저장된 사진 좀 정리해줘", "같은 사진 찾아줘", "사진 중복 확인해줘",
             "완전히 같은 사진을 보여 주세요", "내 중복된 사진들을 삭제해 줄래?", "Find duplicate photos",

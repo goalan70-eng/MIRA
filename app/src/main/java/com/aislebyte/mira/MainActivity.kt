@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aislebyte.core.Language
@@ -54,8 +55,15 @@ class MainActivity : ComponentActivity() {
                         Column(Modifier.safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                             if (navigation.failed) {
-                                Text(if (ko) "대화방을 열지 못했어요." else "Couldn't open conversations.")
-                                Button(onClick = rooms::reload) { Text(if (ko) "다시 시도" else "Try again") }
+                                Text(when {
+                                    navigation.backupDeletionFailed && ko -> "암호화 백업을 모두 삭제하지 못했어요. 대화방 삭제를 완료하려면 다시 시도해 주세요."
+                                    navigation.backupDeletionFailed -> "Couldn't remove all encrypted backups. Retry to finish deleting the conversation."
+                                    ko -> "대화방을 열지 못했어요."
+                                    else -> "Couldn't open conversations."
+                                }, modifier = Modifier.testTag("conversation_storage_error"))
+                                Button(onClick = rooms::reload, modifier = Modifier.testTag("conversation_storage_retry")) {
+                                    Text(if (ko) "다시 시도" else "Try again")
+                                }
                             } else CircularProgressIndicator()
                         }
                     }

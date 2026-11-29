@@ -31,6 +31,7 @@ internal class DocumentReview(
     val blankPdfPages: List<Int>,
     val ocrPdfPages: List<Int>,
     val unreadOcrPages: List<Int>,
+    val uncheckedImages: Boolean,
     private val lines: List<DocumentQuote>,
 ) {
     fun evidence(keyword: String): List<DocumentQuote> {
@@ -112,6 +113,7 @@ internal fun buildDocumentReview(
     pdf: Boolean,
     ocrPages: List<Int> = emptyList(),
     unreadOcrPages: List<Int> = emptyList(),
+    uncheckedImages: Boolean = false,
 ): DocumentReview {
     val lines = buildList {
         for ((sourceIndex, source) in sources.withIndex()) {
@@ -167,6 +169,7 @@ internal fun buildDocumentReview(
         } else emptyList(),
         ocrPdfPages = ocrPages,
         unreadOcrPages = unreadOcrPages,
+        uncheckedImages = uncheckedImages,
         lines = lines,
     )
 }

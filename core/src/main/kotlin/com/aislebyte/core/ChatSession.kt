@@ -254,11 +254,12 @@ class ChatSession(
     suspend fun correctMemory(id: String, text: String): Boolean {
         var acceptedId: String? = null
         change { s ->
-            val old = s.data.memories.find { it.id == id && it.ownerId == s.data.ownerId }
-            if (old == null || text.isBlank() || text.length > 1000 || !s.data.consent.memory) s.copy(notice = Notice.INVALID_SOURCE) else {
+            val old = s.data.correctableMemory(id, text)
+            if (old == null) s.copy(notice = Notice.INVALID_SOURCE) else {
                 val source = Message(UUID.randomUUID().toString(), s.data.nextTurn, Role.MEMORY_SOURCE, text.trim())
                 val rev = s.data.revision.memory + 1
-                val updated = old.copy(id = UUID.randomUUID().toString(), sourceMessageId = source.id, text = source.text, revision = rev, supersedes = old.id)
+                val updated = old.copy(id = UUID.randomUUID().toString(), sourceMessageId = source.id, text = source.text, revision = rev, supersedes = old.id,
+                    previousIds = old.lineageIds)
                 acceptedId = updated.id
                 val data = s.data.copy(messages = s.data.messages + source, nextTurn = s.data.nextTurn + 1,
                     revision = s.data.revision.copy(memory = rev)).withMemories(s.data.memories.filterNot { it.id == id } + updated)

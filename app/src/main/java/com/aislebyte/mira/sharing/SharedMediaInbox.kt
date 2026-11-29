@@ -23,7 +23,11 @@ internal class SharedMediaInbox : ViewModel() {
 
     fun receive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_SEND) return
-        val plainText = readSharedParagraph(intent)
+        val plainText = readSharedParagraph(intent) { uri ->
+            uri.scheme == "content" && try {
+                context.contentResolver.getType(uri)?.startsWith("image/", true) == true
+            } catch (_: RuntimeException) { false }
+        }
         if (plainText != null) {
             offer = if (PrivateRewrite.accepts(plainText)) SharedMediaOffer(null, text = plainText)
                 else SharedMediaOffer(null, invalidText = true)
@@ -41,18 +45,21 @@ internal class SharedMediaInbox : ViewModel() {
     }
 }
 
-internal fun readSharedParagraph(intent: Intent): String? {
+internal fun readSharedParagraph(intent: Intent, isThumbnail: (Uri) -> Boolean = { false }): String? {
     if (intent.action != Intent.ACTION_SEND || !intent.type?.substringBefore(';')?.trim().equals("text/plain", true)) return null
     return try {
-        if (intent.hasExtra(Intent.EXTRA_STREAM)) return null
         val clip = intent.clipData
-        if (clip != null && clip.itemCount != 1) return null
-        val item = clip?.getItemAt(0)
-        if (item?.uri != null || item?.intent != null) return null
+        if (clip != null && !(1..4).contains(clip.itemCount)) return null
+        val items = if (clip == null) emptyList() else (0 until clip.itemCount).map { clip.getItemAt(it) }
+        if (items.any { it.intent != null }) return null
+        val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        val uris = (items.mapNotNull { it.uri } + listOfNotNull(stream)).distinct()
+        if (uris.size > 1 || uris.any { !isThumbnail(it) }) return null
+        val item = items.firstOrNull { it.text != null }
         val extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
         val text = extra ?: item?.text ?: return null
         if (text.length > PrivateRewrite.MAX_CHARS) return "" // Reject the whole input before copying it.
-        if (extra != null && item?.text != null && !extra.contentEquals(item.text)) return null
+        if (items.any { it.text?.let { value -> !text.contentEquals(value) } == true }) return null
         text.toString()
     } catch (_: BadParcelableException) {
         null

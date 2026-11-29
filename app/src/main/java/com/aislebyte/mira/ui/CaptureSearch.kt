@@ -76,6 +76,7 @@ internal fun isCaptureQuestion(text: String): Boolean {
     val question = searchable(text)
     if (isChatRedactionRequest(question, imageAttached = false) ||
         instructionalRequest.containsMatchIn(question) || sourceDefinition.containsMatchIn(question)) return false
+    if (matchChatToolRequest(question, documentAttached = false) in setOf(ChatToolRequest.PERSON_PHOTOS, ChatToolRequest.DUPLICATE_PHOTOS)) return false
     if (sourceMention.containsMatchIn(question)) return lookupRequest.containsMatchIn(question)
     if (imageMention.containsMatchIn(question) && lookupRequest.containsMatchIn(question) &&
         matchChatToolRequest(question, documentAttached = false) == null &&

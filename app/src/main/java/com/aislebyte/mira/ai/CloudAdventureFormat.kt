@@ -32,10 +32,18 @@ internal object CloudAdventureFormat {
     private fun JSONObject.label(key: String): String {
         val value = get(key)
         require(value is String && '|' !in value && value.none(Char::isISOControl))
-        return value
+        return value.trim()
     }
 
-    private fun JSONObject.number(key: String): Int = (get(key) as? Int) ?: throw IllegalArgumentException()
+    private fun JSONObject.number(key: String): Int {
+        val raw = get(key)
+        if (raw is Int) return raw
+        if (raw is Number) {
+            val asInt = raw.toInt()
+            if (raw.toDouble() == asInt.toDouble()) return asInt
+        }
+        throw IllegalArgumentException()
+    }
 
     private fun art(obj: JSONObject): String {
         val points = obj.getJSONArray("points")
@@ -47,10 +55,19 @@ internal object CloudAdventureFormat {
         return "ART|${obj.label("ink")}|$path"
     }
 
+    private fun stripJsonFence(raw: String): String {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("```")) return trimmed
+        val lines = trimmed.replace("\r\n", "\n").lines()
+        val body = lines.drop(1)
+        val end = body.indexOfLast { it.trim().startsWith("```") }
+        return (if (end >= 0) body.take(end) else body).joinToString("\n").trim()
+    }
+
     fun parse(raw: String, brief: String): DirectedGame? {
         if (raw.length !in 1..16000) return null
         return try {
-            val obj = JSONObject(raw)
+            val obj = JSONObject(stripJsonFence(raw))
             val scenes = obj.getJSONArray("scenes")
             require(scenes.length() in 3..8)
             val wire = buildString {
@@ -63,7 +80,7 @@ internal object CloudAdventureFormat {
                     require(choices.length() in 0..4)
                     val kind = if (choices.length() == 0) "END" else "NODE"
                     appendLine("$kind|$id|${node.label("line")}")
-                    if (node.has("drawing")) appendLine(art(node.getJSONObject("drawing")))
+                    if (!node.isNull("drawing")) appendLine(art(node.getJSONObject("drawing")))
                     for (i in 0 until choices.length()) {
                         val c = choices.getJSONObject(i)
                         appendLine("PICK|${c.label("label")}|${c.number("target")}|${c.number("points")}")

@@ -45,4 +45,12 @@ END|3|The beacon returns."""
             assertTrue(if (wire == graph) game?.content is PocketCreation.Scenes else game?.content is PocketCreation.Rules)
         }
     }
+
+    @Test fun directorToleratesCodeFencesBlankLinesAndPipeSpacingWithoutRelaxingValidation() {
+        val fenced = "```text\nFORMAT | SCENES\n\nART | ICE | 0X9P5X1P10X9\n\nThe last light\n\nNODE | 0 | The keeper offers a key.\nPICK | Take it | 1 | 1\nPICK | Wait | 2 | -1\n\nEND | 1 | The beacon returns.\nEND | 2 | The ferry leaves.\n```"
+        val parsed = requireNotNull(parseDirectedGame(fenced, "lighthouse", null))
+        assertTrue(parsed.content is PocketCreation.Scenes)
+        assertEquals(3, (parsed.content as PocketCreation.Scenes).design.scenes.size)
+        assertNull(parseDirectedGame(fenced.replace("The keeper offers a key.", "<script>"), "lighthouse", null))
+    }
 }

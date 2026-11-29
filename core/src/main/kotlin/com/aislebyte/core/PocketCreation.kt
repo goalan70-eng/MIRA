@@ -13,6 +13,28 @@ sealed interface PocketCreation {
     class Escape(val design: EscapeGame) : PocketCreation
 }
 
+/**
+ * Strips optional outer markdown code fences, normalizes line endings, trims each line,
+ * and drops empty separator lines without mutating field text.
+ */
+internal fun normalizedDesignLines(raw: String, expectedHeader: String? = null): List<String> {
+    var lines = raw.replace("\r\n", "\n").replace('\r', '\n').trim().lines().map(String::trim)
+    val fenceStart = lines.indexOfFirst { it.startsWith("```") }
+    if (fenceStart >= 0) {
+        val afterStart = lines.drop(fenceStart + 1)
+        val fenceEnd = afterStart.indexOfFirst { it.startsWith("```") }
+        lines = if (fenceEnd >= 0) afterStart.take(fenceEnd) else afterStart
+    }
+    val nonBlank = lines.filter { it.isNotEmpty() }
+    if (expectedHeader != null) {
+        val start = nonBlank.indexOfFirst {
+            it == expectedHeader || it.startsWith("$expectedHeader|") || it.startsWith("$expectedHeader |")
+        }
+        if (start in 1..2) return nonBlank.drop(start)
+    }
+    return nonBlank
+}
+
 // Free creation accepts only model-authored rules. A native control mode, when
 // selected, also requires a fresh matching design and never serves as a fallback.
 suspend fun createPocketGame(
@@ -33,13 +55,21 @@ suspend fun createPocketGame(
         "Make a small playable version of the requested game. Express its main player action and goal through the rules below.\n" + formatPrompt
     else formatPrompt
     repeat(2) { attempt ->
-        val correction = if (attempt == 0) "" else "\nThe last design failed validation. Rebuild it. Check fields, bounds and achievable victory."
+        val correction = if (attempt == 0) "" else
+            "\nThe last design failed validation. Output ONLY the required plain text lines (no code fences, no blank lines, no extra text). Recheck counts, bounds, distinct choices and achievable victory."
         val raw = generate(prompt + correction)
         val result = when (selected) {
             null -> withContext(Dispatchers.Default) {
+                val fieldLines = normalizedDesignLines(raw, "FIELD")
+                val rulesLines = normalizedDesignLines(raw, "RULES")
                 when {
-                    raw.trimStart().startsWith("FIELD") -> parseInventedField(raw, motion, requiresPush(theme))?.let(PocketCreation::Field)
-                    motion == null -> parseInventedGame(raw)?.let(PocketCreation::Rules)
+                    fieldLines.firstOrNull() == "FIELD" ->
+                        parseInventedField(raw, motion, requiresPush(theme))?.let(PocketCreation::Field)
+                    motion == null && rulesLines.firstOrNull() == "RULES" ->
+                        parseInventedGame(raw)?.let(PocketCreation::Rules)
+                    motion == null ->
+                        parseInventedGame(raw)?.let(PocketCreation::Rules)
+                            ?: parseInventedField(raw, null, requiresPush(theme))?.let(PocketCreation::Field)
                     else -> null
                 }
             }

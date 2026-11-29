@@ -18,8 +18,12 @@ import java.io.IOException
 import java.security.MessageDigest
 
 internal data class DuplicateGroup(val digest: String, val copies: List<PersonPhotoMedia>)
-internal data class DuplicateScan(val groups: List<DuplicateGroup>, val unreadable: Int)
+internal data class DuplicateScan(val groups: List<DuplicateGroup>, val unreadable: Int, val compared: Int = 0, val visible: Int = 0)
 
+/**
+ * Never fall back to the plain URI: Android blanks location bytes in that stream without changing
+ * its length, so photos that differ only there would compare as identical and could be trashed.
+ */
 private fun ContentResolver.original(uri: Uri): DataInputStream {
     val descriptor = openFileDescriptor(MediaStore.setRequireOriginal(uri), "r") ?: throw IOException()
     return DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(descriptor))
@@ -59,17 +63,21 @@ private suspend fun digest(resolver: ContentResolver, photo: PersonPhotoMedia): 
 internal suspend fun scanDuplicatePhotos(context: Context): DuplicateScan = withContext(Dispatchers.IO) {
     val rows = listPersonPhotoGallery(context, null)
     var skipped = rows.count { it.bytes <= 0 }
+    var compared = 0
     val matches = mutableListOf<DuplicateGroup>()
     for ((size, bucket) in rows.groupBy { it.bytes }) {
         if (size <= 0 || bucket.size < 2) continue
         val byDigest = linkedMapOf<String, MutableList<PersonPhotoMedia>>()
         for (photo in bucket) {
             val hash = digest(context.contentResolver, photo)
-            if (hash == null) skipped++ else byDigest.getOrPut(hash) { mutableListOf() }.add(photo)
+            if (hash == null) skipped++ else {
+                compared++
+                byDigest.getOrPut(hash) { mutableListOf() }.add(photo)
+            }
         }
         byDigest.filterValues { it.size > 1 }.forEach { (hash, copies) -> matches += DuplicateGroup(hash, copies) }
     }
-    DuplicateScan(matches, skipped)
+    DuplicateScan(matches, skipped, compared, rows.size)
 }
 
 internal fun stillActive(resolver: ContentResolver, photo: PersonPhotoMedia): Boolean {

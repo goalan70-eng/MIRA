@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,6 +25,8 @@ import java.io.File
 import java.util.UUID
 
 internal const val DEFAULT_ROOM = "default"
+/** Room ids whose title was copied from a first message; holds no title or message text. */
+internal const val AUTO_TITLE_PREFERENCES = "mira-auto-titles"
 internal const val MAX_ROOMS = 12
 private val roomId = Regex("[a-f0-9]{32}")
 internal fun validRoomId(id: String) = id == DEFAULT_ROOM || roomId.matches(id)
@@ -38,6 +41,7 @@ internal data class RoomNavigationState(
     val index: ConversationRoomIndex? = null,
     val working: Boolean = false,
     val failed: Boolean = false,
+    val backupDeletionFailed: Boolean = false,
     val historyDestination: HistoryDestination? = null,
 )
 
@@ -110,9 +114,33 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
     private val mutable = MutableStateFlow(RoomNavigationState())
     val state = mutable.asStateFlow()
 
+    private var restoredInactiveRooms = false
+
     init { reload() }
 
-    fun reload() = modify { withContext(Dispatchers.IO) { store.finishDeletion(store.load(), app::deleteRoomStorage) } }
+    fun reload() = modify {
+        val index = finishDeletion()
+        if (!restoredInactiveRooms) {
+            var allCleaned = true
+            for (room in index.rooms) {
+                if (room.id == index.activeId) continue
+                try {
+                    app.resumeInactiveRoomBackupCleanup(room.id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    allCleaned = false
+                    // Keep the pending marker so opening the affected room or next reload retries.
+                }
+            }
+            if (allCleaned) restoredInactiveRooms = true
+        }
+        index
+    }
+
+    private suspend fun finishDeletion(index: ConversationRoomIndex? = null) = app.roomBackupMutex.withLock {
+        withContext(Dispatchers.IO) { store.finishDeletion(index ?: store.load(), app::deleteRoomStorage) }
+    }
 
     fun model(id: String, avatar: AvatarController): MiraViewModel {
         require(id != DEFAULT_ROOM && validRoomId(id))
@@ -168,18 +196,26 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
         }
     }
 
-    fun create(current: MiraViewModel) {
+    fun create(current: MiraViewModel, initialTitle: String? = null) {
         update(current) { index ->
             require(index.rooms.size < MAX_ROOMS)
             val id = UUID.randomUUID().toString().replace("-", "")
-            index.copy(rooms = index.rooms + ConversationRoom(id), activeId = id)
+            val title = initialTitle?.trim()?.take(48)?.ifBlank { null }
+            index.copy(rooms = index.rooms + ConversationRoom(id, title), activeId = id)
         }
     }
 
-    fun rename(id: String, text: String) {
-        update { index ->
+    fun rename(id: String, text: String, onSaved: (Boolean) -> Unit = {}) {
+        val index = mutable.value.index
+        if (index == null || mutable.value.working || index.rooms.none { it.id == id }) {
+            onSaved(false)
+            return
+        }
+        modify(onComplete = onSaved) {
             val name = text.trim().take(48).ifBlank { null }
-            index.copy(rooms = index.rooms.map { if (it.id == id) it.copy(title = name) else it })
+            val updated = index.copy(rooms = index.rooms.map { if (it.id == id) it.copy(title = name) else it })
+            if (updated != index) withContext(Dispatchers.IO) { store.save(updated) }
+            updated
         }
     }
 
@@ -192,7 +228,7 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
                 // Record the confirmed deletion before touching the room's database or key.
                 withContext(Dispatchers.IO) { store.save(pending) }
                 models.remove(id)?.clear()
-                withContext(Dispatchers.IO) { store.finishDeletion(pending, app::deleteRoomStorage) }
+                finishDeletion(pending)
             } catch (error: Exception) {
                 // Reload the authoritative index on retry, including an interrupted deletion.
                 mutable.value = RoomNavigationState(working = true)
@@ -217,17 +253,22 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
 
     private fun modify(
         destination: HistoryDestination? = null,
+        onComplete: (Boolean) -> Unit = {},
         change: suspend () -> ConversationRoomIndex,
     ) {
         if (mutable.value.working) return
-        mutable.value = mutable.value.copy(working = true, failed = false)
+        mutable.value = mutable.value.copy(working = true, failed = false, backupDeletionFailed = false)
         viewModelScope.launch {
             try {
                 mutable.value = RoomNavigationState(index = change(), historyDestination = destination)
+                onComplete(true)
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
-                mutable.value = mutable.value.copy(working = false, failed = true)
+            } catch (failure: Exception) {
+                mutable.value = mutable.value.copy(
+                    working = false, failed = true, backupDeletionFailed = failure is RoomBackupDeletionException,
+                )
+                onComplete(false)
             }
         }
     }

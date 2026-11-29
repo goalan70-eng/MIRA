@@ -35,6 +35,7 @@ private fun Context.launchRelay(intent: Intent?): Boolean {
     return try { startActivity(intent); true }
     catch (_: ActivityNotFoundException) { false }
     catch (_: SecurityException) { false }
+    catch (_: RuntimeException) { false }
 }
 
 internal class RelayEditor(incoming: String? = null) {
@@ -55,6 +56,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
     var author by editor.author
     var editing by editor.editing
     var draft by editor.draft
+    var pasteTooLong by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
@@ -119,12 +121,21 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                                     (if (active.needsReview) "Review from " else "Revised answer from ") + active.next.label))
                                 Text(t("연결할 답변", "Answer being reviewed") + " · " + active.entries[if (active.needsReview) active.entries.lastIndex else active.entries.lastIndex - 1].take(96))
                             }
-                            OutlinedTextField(draft, { if (it.length <= PrivateRewrite.MAX_CHARS) draft = it },
+                            OutlinedTextField(draft, {
+                                if (it.length <= PrivateRewrite.MAX_CHARS) {
+                                    draft = it
+                                    pasteTooLong = false
+                                } else {
+                                    pasteTooLong = true
+                                }
+                            },
                                 label = { Text(t("답변 본문", "Answer text")) }, minLines = 3, maxLines = 7,
                                 modifier = Modifier.fillMaxWidth().testTag("relay_input"))
                             val link = isRelayLink(draft)
                             val duplicate = active != null && active.entries.last().trim() == draft.trim()
-                            if (link) Text(t("공유 링크가 들어왔어요. 원래 앱에서 답변 본문을 복사해 여기에 붙여넣으세요.",
+                            if (pasteTooLong) Text(t("텍스트가 너무 길어 붙여넣지 못했어요. 32,000자 이내로 나눠서 입력해 주세요.",
+                                "The text is too long to paste. Keep each entry within 32,000 characters."))
+                            else if (link) Text(t("공유 링크가 들어왔어요. 원래 앱에서 답변 본문을 복사해 여기에 붙여넣으세요.",
                                 "This is a share link. Copy the answer text in the original app and paste it here."))
                             else if (duplicate) Text(t("바로 전에 저장한 내용과 같아요.", "This matches the last saved entry."))
                             else if (draft.isNotBlank() && !PrivateRewrite.accepts(draft)) Text(t("텍스트가 너무 길거나 지원하지 않는 문자가 있어요.", "The text is too long or contains unsupported characters."))
@@ -141,14 +152,26 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                                     Text(t("${active.next.label}에 전달할 내용", "Text to send to ${active.next.label}"))
                                     key(prompt) { PagedReviewText(prompt, t, "relay_preview") { _, page -> Text(page) } }
                                     Button({
-                                        feedback = if (context.launchRelay(relayIntent(active.next, prompt))) ""
-                                            else t("직접 공유를 열 수 없어요. 복사한 후 해당 앱에 붙여넣으세요.", "Direct sharing is unavailable. Copy the prompt and paste it into the app.")
+                                        val direct = relayIntent(active.next, prompt)
+                                        feedback = when {
+                                            direct.resolveActivity(context.packageManager) != null && context.launchRelay(direct) ->
+                                                t("공유 화면을 열었어요.", "Opened the share screen.")
+                                            context.launchRelay(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, prompt)
+                                            }, null)) -> t("공유할 앱을 선택해 주세요.", "Choose an app to share with.")
+                                            else -> t("공유 화면을 열 수 없어요. 내용을 복사해 붙여넣으세요.", "Couldn't open sharing. Copy and paste the text.")
+                                        }
                                     }, modifier = Modifier.testTag("relay_share")) { Text(t("${active.next.label}로 공유", "Share to ${active.next.label}")) }
                                     TextButton({
                                         val clip = ClipData.newPlainText("MIRA", prompt)
                                         clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
                                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                                        val opened = context.launchRelay(context.packageManager.getLaunchIntentForPackage(active.next.packageName))
+                                        val launchIntent = context.packageManager.getLaunchIntentForPackage(active.next.packageName)
+                                            ?: if (active.next == RelayBot.GEMINI) {
+                                                context.packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
+                                            } else null
+                                        val opened = context.launchRelay(launchIntent)
                                         feedback = if (opened) t("복사했어요. 입력창에 붙여넣고 보내세요.", "Copied. Paste the prompt and send it.")
                                             else t("복사했어요. 사용할 챗봇을 직접 열어 붙여넣으세요.", "Copied. Open your chatbot and paste the prompt.")
                                     }, modifier = Modifier.testTag("relay_copy")) { Text(t("복사하고 앱 열기", "Copy and open app")) }

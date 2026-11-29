@@ -64,24 +64,33 @@ object ScreenshotPrivacy {
         """.trimIndent()
     }
 
-    fun parseSuggestions(response: String, lines: List<String>): Set<Int>? {
+    fun parseSuggestions(response: String, lines: List<String>): Set<Int>? = suggestionDetails(response, lines)?.value
+
+    fun suggestionDetails(response: String, lines: List<String>): ModelSuggestions<Set<Int>>? {
         if (response.length > MAX_MODEL_RESPONSE_CHARS) return null
-        val array = response.trim(*jsonSpace)
-        if (!array.startsWith('[') || !array.endsWith(']')) return null
-        val body = array.substring(1, array.lastIndex)
-        if (body.trim(*jsonSpace).isEmpty()) return emptySet()
-        val fields = body.split(',')
+        val normalized = ModelReplyText.unwrap(response).trim(*jsonSpace)
+        val fence = "```"
+        val unfinishedFence = normalized.startsWith(fence)
+        val array = if (unfinishedFence) normalized.substringAfter('\n', "").trim(*jsonSpace) else normalized
+        val closed = array.endsWith(']')
+        val hasArray = array.startsWith('[')
+        if (!hasArray && !array.startsWith("- ") && !array.startsWith("* ") && !array.startsWith("• ") &&
+            !Regex("""^\d+[.)]\s+""").containsMatchIn(array)) return null
+        val body = if (hasArray) array.drop(1).let { if (closed) it.dropLast(1) else it.substringBeforeLast(',', "") }
+            else array
+        if (hasArray && closed && body.trim(*jsonSpace).isEmpty()) return ModelSuggestions(emptySet(), !unfinishedFence)
+        val fields = if (hasArray) body.split(',') else ModelReplyText.rows(body)
+        var complete = !unfinishedFence && (!hasArray || closed)
         if (fields.size > MAX_MODEL_SUGGESTIONS) return null
 
         val allowed = modelInput(lines).mapTo(mutableSetOf()) { it.id }
         val result = mutableSetOf<Int>()
         for (field in fields) {
             val value = field.trim(*jsonSpace)
-            if (!decimalId.matches(value)) return null
-            val id = value.toIntOrNull() ?: return null
-            if (id !in allowed || !result.add(id)) return null
+            val id = value.takeIf(decimalId::matches)?.toIntOrNull()
+            if (id == null || id !in allowed) complete = false else result.add(id)
         }
-        return result
+        return if (result.isEmpty()) null else ModelSuggestions(result, complete)
     }
 
     private data class ModelLine(val id: Int, val json: String)

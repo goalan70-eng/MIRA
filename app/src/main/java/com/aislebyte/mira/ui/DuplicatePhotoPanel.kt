@@ -28,6 +28,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aislebyte.mira.photos.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -74,13 +77,45 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
             finally { busy = false }
         }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (personPhotoGalleryAccess(context) != PersonPhotoGalleryAccess.NONE) search()
-        else message = t("비교할 사진의 읽기 권한이 필요해요.", "Allow access to the photos you want to compare.")
+    var permissionDenied by remember { mutableStateOf(false) }
+    var metadataRequested by remember { mutableStateOf(false) }
+    var galleryAccess by remember { mutableStateOf(personPhotoGalleryAccess(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                galleryAccess = personPhotoGalleryAccess(context)
+                if (galleryAccess != PersonPhotoGalleryAccess.NONE &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    permissionDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val metadata = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionDenied = !granted
         if (granted) search()
-        else message = t("원본을 읽을 수 없는 사진은 건너뛰었어요.", "Photos whose originals are unavailable were skipped.")
+        else message = t("원본 비교 권한이 없어요. 읽을 수 있는 사진만 비교하려면 다시 누르세요.",
+            "Original access was denied. Tap Compare again to scan only readable originals.")
+    }
+    fun requestOriginalOrSearch() {
+        if (!metadataRequested && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION)
+            != PackageManager.PERMISSION_GRANTED) {
+            metadataRequested = true
+            metadata.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        } else search()
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (personPhotoGalleryAccess(context) != PersonPhotoGalleryAccess.NONE) {
+            permissionDenied = false
+            requestOriginalOrSearch()
+        }
+        else {
+            permissionDenied = true
+            message = t("비교할 사진의 읽기 권한이 필요해요.", "Allow access to the photos you want to compare.")
+        }
     }
     val changed = t("사진이 바뀌었거나 원본을 확인할 수 없어 이동을 중단했어요. 다시 비교해 주세요.",
         "A photo changed or could not be verified. The move was stopped. Scan again.")
@@ -134,7 +169,8 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
             }
         }
     }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false,
+    Dialog(onDismissRequest = { if (!busy || !review) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false,
+        dismissOnBackPress = !busy || !review, dismissOnClickOutside = !busy || !review,
         securePolicy = SecureFlagPolicy.SecureOn)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,13 +180,34 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                     "Allow Android to modify these copies. MIRA will check the kept photos again before moving only the listed copies to trash.")
                     else t("허용한 갤러리에서 파일 내용이 완전히 같은 사진을 찾습니다. 각 묶음에서 한 장은 남겨 주세요.",
                         "Find identical files in your allowed photos. Keep at least one photo from each group."))
+                if (!busy && !review && galleryAccess == PersonPhotoGalleryAccess.SELECTED) {
+                    TextButton(onClick = { permission.launch(personPhotoGalleryPermissions()) }) {
+                        Text(t("허용 사진 변경", "Change allowed photos"))
+                    }
+                }
+                if (!busy && permissionDenied) {
+                    TextButton(onClick = {
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null))
+                        try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
+                    }) { Text(t("앱 권한 설정", "App permissions")) }
+                }
                 if (message.isNotBlank()) Text(message)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val result = scan
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("duplicate_list"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (result != null) {
-                        if (result.groups.isEmpty()) item { Text(t("비교한 사진에서 중복을 찾지 못했어요.", "No duplicates found among compared photos.")) }
+                        if (!review) item {
+                            Text(t("허용된 사진 ${result.visible}장 · 원본 비교 ${result.compared}장",
+                                "${result.visible} visible photos · ${result.compared} originals read"))
+                        }
+                        if (result.groups.isEmpty()) item {
+                            Text(if (result.visible < 2 || result.compared < 2 && result.unreadable > 0)
+                                t("비교하려면 읽을 수 있는 사진이 두 장 이상 필요해요.",
+                                    "At least two readable photos are needed for comparison.")
+                            else t("비교한 사진에서 중복을 찾지 못했어요.", "No duplicates found among compared photos."))
+                        }
                         if (!review && result.unreadable > 0) item {
                             Text(t("원본 비교를 건너뛴 사진 ${result.unreadable}장", "Skipped ${result.unreadable} photos with unavailable originals"))
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -194,7 +251,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                     } else Button({
                         if (personPhotoGalleryAccess(context) == PersonPhotoGalleryAccess.NONE)
                             permission.launch(personPhotoGalleryPermissions())
-                        else search()
+                        else requestOriginalOrSearch()
                     }, enabled = !busy, modifier = Modifier.testTag("duplicate_scan")) {
                         Text(if (result == null) t("사진 비교", "Compare photos") else t("다시 비교", "Scan again"))
                     }

@@ -57,7 +57,23 @@ object AppearancePolicy {
     fun colors(settings: AppearanceSettings): AppearanceColors {
         settings.editorTheme?.let { return it.colors }
         val bg = argb(settings.normalized().backgroundHex)
-        if (bg == rgb(0x0C1018)) return AppearanceColors(bg, rgb(0x141B25), rgb(0x1C2632), rgb(0xE1E5E5), rgb(0xABB5BD), rgb(0x293340), rgb(0xADCFBD), rgb(0xADCFBD), rgb(0xE8B4C6), rgb(0x25312E), true)
+        if (bg == rgb(0x0C1018)) {
+            return run {
+                AppearanceColors(
+                    background = rgb(0x0A0E0B),
+                    panel = rgb(0x111713),
+                    elevated = rgb(0x161F19),
+                    text = rgb(0xDCFCE7),
+                    muted = rgb(0x8FB89B),
+                    line = rgb(0x25382B),
+                    sage = rgb(0x4ADE80),
+                    lavender = rgb(0x5EEAD4),
+                    rose = rgb(0xFDA4AF),
+                    userBubble = rgb(0x141D17),
+                    dark = true,
+                )
+            }
+        }
         val preferred = listOf(rgb(0xF5F5F0), rgb(0x111820)).maxBy { contrast(it, bg) }
         val fg = if (contrast(preferred, bg) >= 4.5) preferred else listOf(rgb(0xFFFFFF), rgb(0x000000)).maxBy { contrast(it, bg) }
         fun surface(toward: Int, amount: Double): Int {

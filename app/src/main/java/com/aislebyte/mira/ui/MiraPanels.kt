@@ -75,8 +75,8 @@ internal fun MemorySettingsContent(state: ChatState, vm: MiraViewModel, focusedM
             if (state.data.memories.isNotEmpty() && visibleMemories.isEmpty()) Text(t("일치하는 기억이 없어요. 검색어를 바꾸거나 지워 주세요.", "No matching memories. Change or clear your search."), modifier = Modifier.testTag("memory_search_empty"), color = MiraPalette.Muted)
             visibleMemories.forEach { memory ->
                 val focused = memory.id == focusedMemoryId
-                Surface(shape = RoundedCornerShape(20.dp), color = MiraPalette.Elevated,
-                    border = BorderStroke(1.dp, if (focused) MiraPalette.Sage else MiraPalette.Line)) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MiraPalette.Card,
+                    border = BorderStroke(if (focused) 1.5.dp else .5.dp, if (focused) MiraPalette.Sage else MiraPalette.Line)) {
                     Column(Modifier.padding(18.dp)) {
                         Text(if (focused) t("답변에 제공된 기억", "Memory supplied for the reply")
                             else t("내가 직접 남긴 발언", "A statement you made"),
@@ -96,7 +96,7 @@ internal fun MemorySettingsContent(state: ChatState, vm: MiraViewModel, focusedM
     }
     editing?.let { memory -> key(memory.id) {
         MemoryCorrectionDialog(memory.text, t.ko, state.loaded, vm::retryOpen,
-            { vm.correctMemory(memory.id, it) }, { editing = null })
+            { text, eraseLegacy -> vm.correctMemory(memory.id, text, eraseLegacy) }, { editing = null })
     } }
 }
 

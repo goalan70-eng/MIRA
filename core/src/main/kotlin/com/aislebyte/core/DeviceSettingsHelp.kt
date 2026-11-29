@@ -87,7 +87,7 @@ object DeviceSettingsHelp {
             """|어디\s*(?:(?:서|에)\s*)?(?:있|야|찾|켜|꺼|설정)|어떻게\s*(?:켜|끄|꺼|열|설정|들어가|바꿔|찾)""",
     )
     private val englishRequest = Regex(
-        """\b(?:open|show(?: me)?|find|go to|take me to|turn(?: on| off)?|enable|disable|adjust|raise|lower|increase|decrease|change|set|brighten|dim|manage|where (?:is|are))\s+(?:(?:the|my|our|your|a)\s+)?(?:settings\s+(?:for|of)\s+)?""",
+        """\b(?:open|show(?: me)?|find|go to|take me to|turn(?: on| off| up| down)?|enable|disable|adjust|raise|lower|increase|decrease|change|set|brighten|dim|manage|where (?:is|are))\s+(?:(?:the|my|our|your|a)\s+)?(?:settings\s+(?:for|of)\s+)?""",
     )
     private val symptom = Regex(
         """안\s*(?:돼|되|나|와|울|떠|들려|켜|꺼|잡|보여|붙|뜨|올|오네)|끊(?:겨|기|김)|먹통|연결\s*실패|(?:너무\s*)?어두워|너무\s*(?:밝|작|커|느려)|오지\s*않""" +
@@ -116,6 +116,10 @@ object DeviceSettingsHelp {
     /** Returns null for chat, an empty list for general device help, or up to four matches. */
     fun match(text: String): List<DeviceSetting>? {
         val input = normalize(quoted.replace(text, " "))
+        if (Regex("""^(?:please\s+)?turn (?:up|down) the (?:media )?volume[.!]?$""").matches(input)) return listOf(VOLUME)
+        if (Regex("""^(?:지금\s*)?알림(?:이|은)?\s*안\s*와요[.!]?$""").matches(input)) {
+            return listOf(MIRA_NOTIFICATIONS, LOCK_SCREEN_NOTIFICATIONS)
+        }
         if (input.isBlank() || hypothetical.containsMatchIn(input) || informationOrContent.containsMatchIn(input)) {
             return null
         }

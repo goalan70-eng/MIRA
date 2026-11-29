@@ -68,20 +68,21 @@ class InventedGame internal constructor(
     }
 }
 
-private val comparisonPattern = Regex("""([AB])\s*(>=|<=|=)\s*([0-9])""")
+private val comparisonPattern = Regex("""([AB])\s*(>=|<=|==|=)\s*([0-9])""")
 private fun condition(text: String): GameCondition? {
-    val m = comparisonPattern.matchEntire(text) ?: return null
-    return GameCondition(Meter.valueOf(m.groupValues[1]), Compare.entries.first { it.sign == m.groupValues[2] }, m.groupValues[3].toInt())
+    val m = comparisonPattern.matchEntire(text.trim()) ?: return null
+    val op = if (m.groupValues[2] == "==") Compare.EXACT else Compare.entries.first { it.sign == m.groupValues[2] }
+    return GameCondition(Meter.valueOf(m.groupValues[1]), op, m.groupValues[3].toInt())
 }
 private fun numbers(text: String, size: Int): List<Int>? {
-    val tokens = text.split(Regex("""\s+"""))
+    val tokens = text.trim().split(Regex("""\s+"""))
     if (tokens.size != size) return null
     return tokens.map { it.toIntOrNull() ?: return null }
 }
 
 fun parseInventedGame(raw: String): InventedGame? {
     if (raw.length > 720) return null
-    val lines = raw.trim().lines().map(String::trim)
+    val lines = normalizedDesignLines(raw, "RULES")
     if (lines.size !in 9..11 || lines[0] != "RULES" || !plainField(lines[1], 48)) return null
     val names = lines[2].split('|').map(String::trim)
     if (names.size != 2 || names.any { !plainField(it, 20) } || names[0].equals(names[1], true)) return null

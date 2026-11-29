@@ -8,5 +8,10 @@
             android:name="com.aislebyte.mira.briefing.FocusFixtureReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <activity android:name="com.aislebyte.mira.documents.DocumentShareFixtureActivity"
+            android:exported="true" android:permission="android.permission.DUMP" />
+        <provider android:name="com.aislebyte.mira.documents.DocumentShareFixtureActivity$Provider"
+            android:authorities="${applicationId}.document-fixtures"
+            android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

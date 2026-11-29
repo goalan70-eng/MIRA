@@ -64,15 +64,20 @@ internal class CaptureLibrary(context: Context) {
                 val bitmap = decodeSettingsScreenshot(resolver, uri)
                 val id = UUID.randomUUID().toString()
                 val values = try {
-                    val item = SavedCapture(id, displayName(resolver, uri), readScreenshotLines(bitmap), readSelectedCaptureDay(app, uri))
+                    val rawLines = readScreenshotLines(bitmap)
+                    val encoded = encodeCapturePreview(bitmap, budget.toInt())
+                    val scaledLines = scaleScreenshotLines(
+                        rawLines,
+                        encoded.width.toFloat() / bitmap.width.coerceAtLeast(1),
+                        encoded.height.toFloat() / bitmap.height.coerceAtLeast(1),
+                    )
+                    val item = SavedCapture(id, displayName(resolver, uri), scaledLines, readSelectedCaptureDay(app, uri))
                     val meta = encodeMetadata(item)
-                    val image = LimitedBuffer(budget.toInt())
-                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, image))
                     currentCoroutineContext().ensureActive()
                     ContentValues().apply {
                         put("id", id)
                         put("metadata", cipher.encrypt(meta, "capture-meta:$id"))
-                        put("pixels", cipher.encrypt(image.toByteArray(), "capture-image:$id"))
+                        put("pixels", cipher.encrypt(encoded.bytes, "capture-image:$id"))
                     }
                 } finally {
                     // ML Kit owns the bitmap until its asynchronous task finishes if OCR is cancelled.
@@ -172,6 +177,27 @@ internal class CaptureLibrary(context: Context) {
         }
     }
 
+    private data class EncodedCapturePreview(val bytes: ByteArray, val width: Int, val height: Int)
+
+    private fun encodeCapturePreview(bitmap: Bitmap, budget: Int): EncodedCapturePreview {
+        for (edge in listOf(2000, 1600, 1200, 800, 480, 240, 120)) {
+            val largest = maxOf(bitmap.width, bitmap.height)
+            val preview = if (largest <= edge) bitmap else Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width.toLong() * edge / largest).toInt().coerceAtLeast(1),
+                (bitmap.height.toLong() * edge / largest).toInt().coerceAtLeast(1), true,
+            )
+            try {
+                val image = LimitedBuffer(budget)
+                if (runCatching { preview.compress(Bitmap.CompressFormat.JPEG, 85, image) }.getOrDefault(false)) {
+                    return EncodedCapturePreview(image.toByteArray(), preview.width, preview.height)
+                }
+            } finally {
+                if (preview !== bitmap) preview.recycle()
+            }
+        }
+        error("Capture preview exceeds storage budget")
+    }
+
     companion object {
         private val lock = Mutex()
         private val captures = MutableStateFlow<List<SavedCapture>>(emptyList())
@@ -239,6 +265,23 @@ internal class CaptureLibrary(context: Context) {
 
         private fun DataInputStream.readBounds(): ScreenshotBounds? =
             if (readBoolean()) ScreenshotBounds(readFloat(), readFloat(), readFloat(), readFloat()) else null
+
+        internal fun scaleScreenshotLines(
+            lines: List<ScreenshotTextLine>,
+            scaleX: Float,
+            scaleY: Float,
+        ): List<ScreenshotTextLine> {
+            if (scaleX == 1f && scaleY == 1f) return lines
+            fun scale(b: ScreenshotBounds?) = b?.let {
+                ScreenshotBounds(it.left * scaleX, it.top * scaleY, it.right * scaleX, it.bottom * scaleY)
+            }
+            return lines.map { line ->
+                line.copy(
+                    bounds = scale(line.bounds),
+                    words = line.words.map { word -> word.copy(bounds = scale(word.bounds)) },
+                )
+            }
+        }
     }
 }
 

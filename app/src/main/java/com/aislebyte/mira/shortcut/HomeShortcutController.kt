@@ -148,7 +148,14 @@ class HomeShortcutController(private val port:HomeShortcutPort,private val scope
                 }
                 return@guarded
             }
-            if(!updated || epoch.get()!=stamp || !eligible() || now()-time>=leaseMs) { normalLocked();return@guarded }
+            if (!updated) {
+                normalLocked()
+                if (!mutable.value.restorePending) {
+                    mutable.update { it.copy(notice = HomeShortcutNotice.FAILED) }
+                }
+                return@guarded
+            }
+            if(epoch.get()!=stamp || !eligible() || now()-time>=leaseMs) { normalLocked();return@guarded }
             lastEffectAt=time
             startCooldown()
             mutable.update{it.copy(pinned=true,look=look,restorePending=false,notice=HomeShortcutNotice.NONE)}

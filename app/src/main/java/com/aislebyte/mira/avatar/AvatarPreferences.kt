@@ -1,19 +1,44 @@
 package com.aislebyte.mira.avatar
 
-enum class AvatarGender { WOMAN, MAN, ANDROGYNOUS, ANY }
-enum class AvatarMood { GENTLE, BRIGHT, CALM, MYSTERIOUS }
-enum class AvatarHair { SHORT, BOB, MEDIUM, LONG, ANY }
-enum class AvatarHairColor { BLACK, BROWN, BLONDE, SILVER, COLORFUL, ANY }
-enum class AvatarEyes { SOFT, LIVELY, SHARP, DREAMY, ANY }
-enum class AvatarOutfit { CASUAL, SMART, COZY, FUTURISTIC, ANY }
+enum class AvatarGender { WOMAN, MAN, ANDROGYNOUS, CUSTOM, ANY }
+enum class AvatarMood { GENTLE, BRIGHT, CALM, CUSTOM, MYSTERIOUS }
+enum class AvatarHair { SHORT, MEDIUM, LONG, CUSTOM, BOB, ANY }
+enum class AvatarHairColor { BLACK, BROWN, SILVER, CUSTOM, BLONDE, COLORFUL, ANY }
+enum class AvatarEyes { SOFT, LIVELY, SHARP, CUSTOM, DREAMY, ANY }
+enum class AvatarOutfit { CASUAL, SMART, COZY, CUSTOM, FUTURISTIC, ANY }
+
+internal val onboardingGenderChoices = listOf(AvatarGender.WOMAN, AvatarGender.MAN, AvatarGender.ANDROGYNOUS, AvatarGender.CUSTOM)
+internal val onboardingMoodChoices = listOf(AvatarMood.GENTLE, AvatarMood.BRIGHT, AvatarMood.CALM, AvatarMood.CUSTOM)
+internal val onboardingHairChoices = listOf(AvatarHair.SHORT, AvatarHair.MEDIUM, AvatarHair.LONG, AvatarHair.CUSTOM)
+internal val onboardingHairColorChoices = listOf(AvatarHairColor.BLACK, AvatarHairColor.BROWN, AvatarHairColor.SILVER, AvatarHairColor.CUSTOM)
+internal val onboardingEyesChoices = listOf(AvatarEyes.SOFT, AvatarEyes.LIVELY, AvatarEyes.SHARP, AvatarEyes.CUSTOM)
+internal val onboardingOutfitChoices = listOf(AvatarOutfit.CASUAL, AvatarOutfit.SMART, AvatarOutfit.COZY, AvatarOutfit.CUSTOM)
+internal val onboardingStyleChoices = listOf(AvatarStyle.ILLUSTRATION, AvatarStyle.ANIME, AvatarStyle.REALISTIC, AvatarStyle.CUSTOM)
+
+private val avatarWhitespace = Regex("""\s+""")
+
+internal fun sanitizeAvatarCustomInput(raw: String, maxChars: Int = 36): String =
+    raw.map { if (it.isISOControl()) ' ' else it }
+        .joinToString("")
+        .replace(avatarWhitespace, " ")
+        .trim()
+        .take(maxChars)
+
 data class AvatarPreferences(
-    val gender: AvatarGender = AvatarGender.ANY,
+    val gender: AvatarGender = AvatarGender.ANDROGYNOUS,
     val mood: AvatarMood = AvatarMood.GENTLE,
-    val hair: AvatarHair = AvatarHair.ANY,
-    val hairColor: AvatarHairColor = AvatarHairColor.ANY,
-    val eyes: AvatarEyes = AvatarEyes.ANY,
-    val outfit: AvatarOutfit = AvatarOutfit.ANY,
+    val hair: AvatarHair = AvatarHair.MEDIUM,
+    val hairColor: AvatarHairColor = AvatarHairColor.BLACK,
+    val eyes: AvatarEyes = AvatarEyes.SOFT,
+    val outfit: AvatarOutfit = AvatarOutfit.CASUAL,
     val style: AvatarStyle = AvatarStyle.ILLUSTRATION,
+    val customGender: String = "",
+    val customMood: String = "",
+    val customHair: String = "",
+    val customHairColor: String = "",
+    val customEyes: String = "",
+    val customOutfit: String = "",
+    val customStyle: String = "",
 ) {
     fun requests(): List<AvatarRequest> = listOf(
         AvatarRequest(this, AvatarVariation.ROUNDED_DAYLIGHT),
@@ -33,7 +58,28 @@ data class AvatarRequest(
             AvatarGender.WOMAN -> "feminine"
             AvatarGender.MAN -> "masculine"
             AvatarGender.ANDROGYNOUS -> "androgynous"
+            AvatarGender.CUSTOM -> sanitizeAvatarCustomInput(preferences.customGender).ifEmpty { "balanced gender expression" }
             AvatarGender.ANY -> "any gender expression"
+        }
+        val mood = when (preferences.mood) {
+            AvatarMood.CUSTOM -> sanitizeAvatarCustomInput(preferences.customMood).ifEmpty { "gentle" }
+            else -> preferences.mood.name.lowercase()
+        }
+        val hair = when (preferences.hair) {
+            AvatarHair.CUSTOM -> sanitizeAvatarCustomInput(preferences.customHair).ifEmpty { "medium" }
+            else -> preferences.hair.name.lowercase()
+        }
+        val hairColor = when (preferences.hairColor) {
+            AvatarHairColor.CUSTOM -> sanitizeAvatarCustomInput(preferences.customHairColor).ifEmpty { "natural" }
+            else -> preferences.hairColor.name.lowercase()
+        }
+        val eyes = when (preferences.eyes) {
+            AvatarEyes.CUSTOM -> sanitizeAvatarCustomInput(preferences.customEyes).ifEmpty { "soft" }
+            else -> preferences.eyes.name.lowercase()
+        }
+        val outfit = when (preferences.outfit) {
+            AvatarOutfit.CUSTOM -> sanitizeAvatarCustomInput(preferences.customOutfit).ifEmpty { "casual" }
+            else -> preferences.outfit.name.lowercase()
         }
         val style = when (preferences.style) {
             AvatarStyle.ILLUSTRATION -> "soft digital illustration"
@@ -41,6 +87,7 @@ data class AvatarRequest(
             AvatarStyle.WATERCOLOR -> "watercolor illustration"
             AvatarStyle.THREE_D -> "stylized 3D character"
             AvatarStyle.REALISTIC -> "photorealistic fictional adult portrait"
+            AvatarStyle.CUSTOM -> sanitizeAvatarCustomInput(preferences.customStyle).ifEmpty { "soft digital illustration" }
         }
         val composition = when (variation) {
             AvatarVariation.STANDARD -> "balanced facial proportions, soft light"
@@ -52,9 +99,9 @@ data class AvatarRequest(
             "Tight front-facing portrait of one face, centered and filling most of the square. " +
             "Keep hair, eyes and chin inside the circle. Show only the head and a little neck. " +
             "Plain background, no props, no text or logo. Art style: $style. " +
-            "Appearance: $presentation; ${preferences.mood.name.lowercase()}; " +
-            "hair:${preferences.hair.name.lowercase()} ${preferences.hairColor.name.lowercase()}; " +
-            "eyes:${preferences.eyes.name.lowercase()}; outfit:${preferences.outfit.name.lowercase()}; $composition."
+            "Appearance: $presentation; $mood; " +
+            "hair:$hair $hairColor; " +
+            "eyes:$eyes; outfit:$outfit; $composition."
     }
 }
 

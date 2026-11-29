@@ -147,7 +147,8 @@ private fun directSettingsIntents(setting: DeviceSetting, packageName: String): 
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
     )
     DeviceSetting.DEVELOPER_OPTIONS, DeviceSetting.USB_DEBUGGING -> listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-    DeviceSetting.AOD, DeviceSetting.BATTERY_SAVER, DeviceSetting.LOCK_SCREEN_NOTIFICATIONS -> emptyList()
+    DeviceSetting.BATTERY_SAVER -> listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+    DeviceSetting.AOD, DeviceSetting.LOCK_SCREEN_NOTIFICATIONS -> emptyList()
 }
 
 private fun settingsLaunchFeedback(context: Context, direct: List<Intent>, t: MiraCopy): String? {

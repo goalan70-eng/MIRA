@@ -55,12 +55,12 @@ fun arcadeDesignPrompt(genre: PocketGenre, theme: String, ko: Boolean): String {
 }
 
 fun parseArcadeDesign(genre: PocketGenre, raw: String): ArcadeDesign? {
-    if (genre in setOf(PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY) || raw.length > 300) return null
-    val lines = raw.trim().lines().map(String::trim)
+    if (genre in setOf(PocketGenre.ESCAPE, PocketGenre.QUIZ, PocketGenre.STORY) || raw.length > 360) return null
+    val lines = normalizedDesignLines(raw, genre.name)
     if (lines.size != 4 || lines[0] != genre.name || !plainField(lines[1], 48) || '|' in lines[1]) return null
     val names = lines[2].split('|').map(String::trim)
     if (names.size != 2 || names.any { !plainField(it, 24) } || names[0].equals(names[1], true)) return null
-    val digits = lines[3]
+    val digits = lines[3].filterNot(Char::isWhitespace)
     val max = if (genre == PocketGenre.LIGHTS) '9' else '3'
     if (digits.length != 6 || digits.any { it !in '1'..max } || digits.toSet().size < 2) return null
     val pattern = digits.map(Char::digitToInt)

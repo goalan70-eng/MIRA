@@ -18,6 +18,17 @@ class SecureDocumentReviewTest {
         assertTrue(hasPdfEncryptionMarker("1 0 obj << /Type /XRef /Encrypt 3 0 R >>".toByteArray()))
     }
 
+    @Test fun imageObjectsAreFoundWithoutAlternativeText() {
+        for (marker in listOf("<< /Type /XObject /Subtype /Image /Width 2 >>", "<</Subtype/Image>>", "/Subtype\r\n/Image/BitsPerComponent 8")) {
+            assertTrue(marker, hasPdfImageObject("%PDF-1.7\n$marker\nstream\n\u00ff\u0000endstream".toByteArray(Charsets.ISO_8859_1)))
+        }
+        for (other in listOf("<< /Subtype /Form >>", "<< /Subtype /ImageMask >>", "(Image) /Type /Page", "")) {
+            assertFalse(other, hasPdfImageObject(other.toByteArray()))
+        }
+        assertTrue(buildDocumentReview(listOf("Body"), pdf = true, uncheckedImages = true).uncheckedImages)
+        assertFalse(buildDocumentReview(listOf("Body"), pdf = true).uncheckedImages)
+    }
+
     @Test fun summaryAndEvidenceRetainSourceLocations() {
         val first = "The release schedule depends on the final approval of the review team."
         val next = "The signed release agreement stays in local storage for review."

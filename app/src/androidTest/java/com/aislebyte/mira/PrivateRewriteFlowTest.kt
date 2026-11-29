@@ -42,6 +42,8 @@ class PrivateRewriteFlowTest {
         }))
         assertNull(readSharedParagraph(intent(source).apply { clipData = ClipData.newPlainText("", "other") }))
         assertNull(readSharedParagraph(intent(source).putExtra(Intent.EXTRA_STREAM, Uri.parse("content://provider/document/1"))))
+        val thumbnail = Uri.parse("content://provider/image/1")
+        assertEquals(source, readSharedParagraph(intent(source).putExtra(Intent.EXTRA_STREAM, thumbnail)) { it == thumbnail })
         assertNull(readSharedParagraph(intent(source).apply { clipData = ClipData.newIntent("", Intent(Intent.ACTION_VIEW)) }))
         assertNull(readSharedParagraph(intent(source).setAction(Intent.ACTION_SEND_MULTIPLE)))
     }

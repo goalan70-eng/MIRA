@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.aislebyte.core.*
+import com.aislebyte.mira.ai.GameModelUnavailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -48,8 +49,9 @@ internal fun DirectedSceneGamePlayer(game: GameScenes, cover: LayerTrace?, t: Mi
         val scope = rememberCoroutineScope()
         var input by remember { mutableStateOf("") }
         var working by remember { mutableStateOf(false) }
+        var unavailable by remember { mutableStateOf(false) }
         var unmatched by remember { mutableStateOf(false) }
-        OutlinedTextField(input, { if (it.length <= 200) { input = it; unmatched = false } }, enabled = !working,
+        OutlinedTextField(input, { if (it.length <= 200) { input = it; unmatched = false; unavailable = false } }, enabled = !working,
             label = { Text(t("내 방식으로 행동하기", "Try your own action")) },
             modifier = Modifier.fillMaxWidth().testTag("deputy_game_input"))
         TextButton(enabled = !working && input.isNotBlank(), onClick = {
@@ -61,12 +63,16 @@ internal fun DirectedSceneGamePlayer(game: GameScenes, cover: LayerTrace?, t: Mi
                         if (choice != null && sceneId == shown) { points += choice.points; sceneId = choice.target }
                         else unmatched = true
                     } catch (c: CancellationException) { throw c }
+                    catch (_: GameModelUnavailable) { unavailable = true }
                     catch (_: Exception) { unmatched = true }
                     finally { working = false }
                 }
             }
         }, modifier = Modifier.testTag("deputy_game_act")) { Text(t("행동하기", "Act")) }
-        if (unmatched) Text(t("이 행동을 연결할 수 없어요. 위 선택지로 계속할 수 있어요.",
+        if (working) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("deputy_game_progress"))
+        if (unavailable) Text(t("기기 AI를 사용할 수 없어요. 위 선택지로 계속할 수 있어요.",
+            "On-device AI is unavailable. Continue with a choice above."))
+        else if (unmatched) Text(t("이 행동을 연결할 수 없어요. 위 선택지로 계속할 수 있어요.",
             "That action couldn't be matched. You can continue with a choice above."))
     }
     TextButton(edit) { Text(t("다른 게임 만들기", "Create another game")) }
