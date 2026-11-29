@@ -1,6 +1,6 @@
 # MIRA — Submission Description Draft
 
-**Not ready to submit.** Physical-device Nano 4 inference, production App Check enforcement, the public repository and license, and the public video are pending.
+**Not ready to submit.** Physical-device Nano 4 inference, production App Check enforcement, the public repository, the third-party rights review, and the public video are pending.
 
 ## Project and audience
 
@@ -41,7 +41,7 @@ Optional features include UsageStats, Android speech, photo cleanup and quizzes,
 
 ## Submission assets — pending
 
-- Public repository and open-source license: not provided.
+- Open-source license: [Apache License 2.0](../LICENSE). Public repository: not provided.
 - Public English/English-subtitled YouTube video, at most 180 seconds: not recorded/uploaded.
 - English installation and testing instructions: [draft](TESTING_EN.md).
 - Build-period and pre-existing work disclosure: [draft](BUILD_PERIOD_DISCLOSURE_EN.md).

@@ -1,0 +1,20 @@
+MIRA
+Copyright 2026 SUNGHO CHOI
+
+MIRA's own source code is licensed under the Apache License, Version 2.0.
+The full license text is in the LICENSE file.
+
+Third-party components keep their own licenses and terms:
+
+- YuNet face detection model (OpenCV Zoo): MIT License
+- SFace face recognition model (OpenCV Zoo) and OpenCV: Apache License 2.0
+  License copies and sources: app/src/main/assets/person_photo_models/
+- Offline place names derived from Natural Earth data: public domain
+- Instrumentation test APK only:
+  - travel-temple.jpg, from china.jpg by danielbuechele, CC BY 2.0
+    (app/src/androidTest/assets/travel-temple-LICENSE.txt)
+  - NASA astronaut images
+    (app/src/androidTest/assets/person_photo_fixtures/SOURCES.md)
+
+Android, Google Play services, Firebase and ML Kit libraries are used under
+their own licenses and terms. See docs/LICENSING_STATUS.md.

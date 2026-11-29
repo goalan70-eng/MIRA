@@ -4,7 +4,7 @@
 
 ## Project identity and history limits
 
-The project is now named MIRA, developed by 에일스바이트 (AisleByte). On November 15, 2026, the Android application ID changed to com.aislebyte.mira and the workspace moved to D:/Project/MIRA. This continues the existing implementation. Earlier raw logs and source-hash snapshots retain the identifiers used at their execution time; they do not verify the renamed build.
+The project is now named MIRA, developed by SUNGHO CHOI. On November 15, 2026, the Android application ID changed to com.aislebyte.mira and the workspace moved to D:/Project/MIRA. This continues the existing implementation. Earlier raw logs and source-hash snapshots retain the identifiers used at their execution time; they do not verify the renamed build.
 
 At preparation time the local repository had no initial commit or remote. Dated reports and before/after source hashes document work, but filesystem timestamps and AI-generated progress statements do not independently establish authorship, ownership or the complete pre-contest baseline. The owner must identify any earlier code/assets and review the period summary before submission.
 
@@ -39,8 +39,8 @@ Reports dated November 13–28 document the work and verification below. The dat
 
 - Identify the pre-window baseline and list any reused code/assets with sources and applicable permissions.
 - Review which dated changes actually occurred inside the submission period.
-- Select a root open-source license and confirm ownership/third-party notices.
+- Confirm third-party notices alongside the root [Apache License 2.0](../LICENSE) (Copyright 2026 SUNGHO CHOI, [NOTICE](../NOTICE)). See [licensing status](LICENSING_STATUS.md).
 - Establish the reviewed public source history and freeze the submitted version before the deadline.
 - Update this draft and mark existing_work_disclosure_reviewed only after the review. A flag in JSON does not establish provenance.
 
-Publication, license selection, external organizer contact and paid model calls have not been authorized by this document.
+Publication, external organizer contact and paid model calls have not been authorized by this document.

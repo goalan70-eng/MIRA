@@ -7,11 +7,11 @@ For an English-only competition APK, build with `./gradlew :app:assembleDebug -P
 
 First launch now offers an appearance questionnaire and three cloud portrait candidates with explicit selection. Every style, including realistic portraits, is selectable. Maybe later uses the default avatar. A Sprint 3 emulator run generated three cloud portraits and verified that the selected portrait persisted after reopening the controller. [Verification record](docs/FEATURE_VERIFICATION_2026-11-28.md)
 
-Developer: 에일스바이트 (AisleByte). Current package: `com.aislebyte.mira`; workspace: `D:/Project/MIRA`. See [identity migration and fresh verification](docs/IDENTITY_MIGRATION.md). Historical raw evidence retains its original identifiers.
+Developer: SUNGHO CHOI. Current package: `com.aislebyte.mira`; workspace: `D:/Project/MIRA`. See [identity migration and fresh verification](docs/IDENTITY_MIGRATION.md). Historical raw evidence retains its original identifiers.
 
 **MIRA-Memory-Integrated Relationship Assistant** is an Android interactive psychological horror experience combining private on-device conversation with abstract cloud-directed storytelling.
 
-**Development status:** emulator runs verified Firebase cloud scene and game generation and debug App Check token exchange. Physical-device Nano 4 inference, production App Check enforcement, the public repository/license and public video are pending. Scripted dialogue is explicitly labeled. Android speech-engine tests do not prove Gemini Nano execution.
+**Development status:** emulator runs verified Firebase cloud scene and game generation and debug App Check token exchange. Physical-device Nano 4 inference, production App Check enforcement, the public repository and public video are pending. Scripted dialogue is explicitly labeled. Android speech-engine tests do not prove Gemini Nano execution.
 
 ## Core architecture
 
@@ -24,7 +24,7 @@ Developer: 에일스바이트 (AisleByte). Current package: `com.aislebyte.mira`
 - Optional Glitch mode effects include a brief current-avatar close-up and session-only outside-app fictional notices. Close-ups and notices default off; notices require Android permission and use authored local copy without reading another app or calling a model. Android controls delivery timing and presentation. See the [implementation and verification record](docs/STAGE3_HORROR_EFFECTS.md).
 - Unicode styles include Fracture, Echo and Signal loss, with deterministic variation across events. Separately enabled screen artifacts add static bands, offset borders or scanlines and a short fictional caption at Moderate intensity. Reduced motion suppresses them. Copy, speech, accessibility and history keep canonical text; the captions are authored text, not new audio or model output. See [effects, samples and verification](docs/HORROR_VARIETY.md).
 - The optional AI scene director proposes 2–4 allowlisted steps and timings, followed by mandatory local recovery within a 1.5–3 second scene. Local validation enforces current permissions, manual style, bounds, cooldown and request freshness. Reduced motion skips planning; interruption caps the next plan at Mild. Explicit scripted demo uses authored mock plans, never a cloud fallback. See [setup, evidence and limits](docs/AUTOMATIC_SCENE_DIRECTOR.md).
-- App identity: com.aislebyte.mira. Developer: 에일스바이트 (AisleByte). Workspace: D:/Project/MIRA; Gradle project: MIRA.
+- App identity: com.aislebyte.mira. Developer: SUNGHO CHOI. Workspace: D:/Project/MIRA; Gradle project: MIRA.
 
 The intended audience is AI-character and interactive-story players who want continuity without uploading their private conversation history. See the [English description](docs/SUBMISSION_EN.md) and [original demo plan](docs/DEMO_SCRIPT_EN.md).
 
@@ -58,7 +58,7 @@ Without real Firebase configuration, On-device AI reports setup/availability rat
 
 Android speech recognition and synthesis, Android face detection, ML Kit OCR and image labeling, and the bundled OpenCV face models run outside Firebase AI Logic. Their eligibility in the submitted build is pending organizer confirmation. Android app-usage statistics are a separate platform integration. [Submission readiness](docs/SUBMISSION_READINESS.md)
 
-The root open-source license and asset/third-party rights review are not finalized. Do not describe this draft workspace as already published or licensed for the contest. Never publish App Check secrets, service-account keys, private user data or raw token-bearing Logcat. See [licensing status](docs/LICENSING_STATUS.md).
+Copyright 2026 SUNGHO CHOI. MIRA's own source is under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Third-party SDKs, models, data and images keep their own licenses and terms, and the rights review is not finalized. Do not describe this draft workspace as already published or cleared for the contest. Never publish App Check secrets, service-account keys, private user data or raw token-bearing Logcat. See [licensing status](docs/LICENSING_STATUS.md).
 
 
 Photo memory quizzes use an offline extract of [Natural Earth Populated Places 1:10m, v5.1.2](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/). The bundled table contains city and town points, country codes, and English and Korean names (English fallback). A match means proximity within 25 km, not an administrative boundary or street address. The data are [public domain](https://www.naturalearthdata.com/about/terms-of-use/).

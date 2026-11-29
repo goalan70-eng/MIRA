@@ -20,7 +20,7 @@
 
 첫 실행 외형 질문과 후보 3장 선택 흐름을 추가했습니다. [기능·검증·실제 생성에 필요한 준비](FIRST_RUN_AVATAR_ONBOARDING.md)를 확인하세요. 실제 클라우드 이미지 생성은 아직 검증하지 않았습니다.
 
-개발사 **에일스바이트**, 현재 패키지 **`com.aislebyte.mira`**, 프로젝트 **`D:/Project/MIRA`**. [패키지·폴더 변경과 최신 검증](IDENTITY_MIGRATION.md)을 확인하세요. 과거 로그·해시 원본은 당시 식별자를 유지합니다.
+개발자 **SUNGHO CHOI**, 현재 패키지 **`com.aislebyte.mira`**, 프로젝트 **`D:/Project/MIRA`**. [패키지·폴더 변경과 최신 검증](IDENTITY_MIGRATION.md)을 확인하세요. 과거 로그·해시 원본은 당시 식별자를 유지합니다.
 
 앱 이름은 **MIRA**, 풀네임은 **MIRA-Memory-Integrated Relationship Assistant**로 변경했습니다. 기본·한국어 앱 라벨과 앱 정보·설정 안내에 반영했고 debug APK 라벨을 확인했습니다. 이름 변경 검증 당시 debug 빌드·계측 컴파일·Lint 오류 0/경고 8, 제출 점검 도구 12개가 통과했습니다. 이후 검증 수치는 아래 최신 기록을 따릅니다. 패키지는 `com.aislebyte.mira`이며 Firebase 프로젝트 표시 이름·앱 닉네임은 `MIRA`를 사용합니다. [이름 변경 검증](mira-name-results.json). 이번 3단계 공포 작업에서 unsigned release도 다시 빌드했습니다.
 

@@ -1872,7 +1872,7 @@
   "identity_migration": {
     "date_kst": "2026-11-15",
     "project_name": "MIRA",
-    "developer": "에일스바이트",
+    "developer": "SUNGHO CHOI",
     "application_id": "com.aislebyte.mira",
     "namespace": "com.aislebyte.mira",
     "core_package": "com.aislebyte.core",

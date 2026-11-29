@@ -6,7 +6,7 @@ MIRA는 개인 정보를 기기 안에서 다루는 AI 도우미입니다. 글�
 
 첫 실행 외형 질문과 후보 3장 선택 흐름을 추가했습니다. [기능·검증·실제 생성에 필요한 준비](docs/FIRST_RUN_AVATAR_ONBOARDING.md)를 확인하세요. Sprint 3 에뮬레이터에서 실제 클라우드 이미지 후보 3장을 생성하고, 선택한 후보가 다시 로드되는 것을 확인했습니다. [검증 기록](docs/FEATURE_VERIFICATION_2026-11-28.md)
 
-개발사 **에일스바이트**, 현재 패키지 **`com.aislebyte.mira`**, 프로젝트 **`D:/Project/MIRA`**. [패키지·폴더 변경과 최신 검증](docs/IDENTITY_MIGRATION.md)을 확인하세요. 과거 로그·해시 원본은 당시 식별자를 유지합니다.
+개발자 **SUNGHO CHOI**, 현재 패키지 **`com.aislebyte.mira`**, 프로젝트 **`D:/Project/MIRA`**. [패키지·폴더 변경과 최신 검증](docs/IDENTITY_MIGRATION.md)을 확인하세요. 과거 로그·해시 원본은 당시 식별자를 유지합니다.
 
 **MIRA-Memory-Integrated Relationship Assistant**
 
@@ -146,6 +146,10 @@ $env:ANDROID_AVD_HOME = 'D:\Android\AVD'
 
 [꾸미기 화면](docs/screenshots/mira-appearance-controls.png) · [크림 배경·명조](docs/screenshots/mira-appearance-light.png) · [직접 색상 입력](docs/screenshots/mira-appearance-custom-settings.png)
 
+## 라이선스
+
+Copyright 2026 SUNGHO CHOI. MIRA의 자체 소스에는 [Apache License 2.0](LICENSE)을 적용합니다([NOTICE](NOTICE)). 외부 SDK·모델·데이터·이미지는 각자의 라이선스와 약관을 따릅니다. 외부 구성요소 검토 상태는 [라이선스 상태](docs/LICENSING_STATUS.md)를 확인하세요.
+
 ## 문서
 
 - [추가 기능 전체 재검증·수정 결과](docs/FEATURE_VERIFICATION.md)
@@ -161,7 +165,7 @@ $env:ANDROID_AVD_HOME = 'D:\Android\AVD'
 - [기존 작업·대회 기간 변경 고지 초안](docs/BUILD_PERIOD_DISCLOSURE_EN.md) · [제출 URL·영상 길이 입력](docs/submission-manifest.json)
 - [영문 제출 설명 초안](docs/SUBMISSION_EN.md) · [영문 설치·검증/시연 안내](docs/TESTING_EN.md)
 - [한국어 음성 모델 설치·실제 오프라인 검증](docs/KOREAN_VOICE_VERIFICATION.md)
-- [프로젝트 라이선스·외부 구성요소 미확정 항목](docs/LICENSING_STATUS.md)
+- [프로젝트 라이선스·외부 구성요소 상태](docs/LICENSING_STATUS.md)
 - [구조와 데이터 경계](docs/ARCHITECTURE.md)
 - [실제 개발 상태](docs/DEVELOPMENT_STATUS.md)
 - [실행한 검증과 한계](docs/TEST_RESULTS.md)
@@ -170,4 +174,4 @@ $env:ANDROID_AVD_HOME = 'D:\Android\AVD'
 - [최신 통합 MIRA 경험·검증과 한계](docs/INTEGRATED_MIRA_EXPERIENCE.md)
 - [레거시 교훈 적용](docs/LEGACY_LESSONS_APPLIED.md)
 
-Firebase API 근거: [Android 하이브리드 시작](https://firebase.google.com/docs/ai-logic/hybrid/android/get-started), [추론 모드·모델 선택](https://firebase.google.com/docs/ai-logic/hybrid/android/configuration-options), [ML Kit 지원 기기](https://developers.google.com/ml-kit/genai#prompt-device), [구조화 출력](https://firebase.google.com/docs/ai-logic/generate-structured-output?platform=android). 공식 대회의 기술·자료 요건은 확인했으며 [제출 준비 상태](docs/SUBMISSION_READINESS.md)에 연결했습니다. 실제 모델·App Check·공개 라이선스·영상과 음성 허용 범위가 남아 있어 참가 적격 또는 제출 완료로 판정하지 않습니다.
+Firebase API 근거: [Android 하이브리드 시작](https://firebase.google.com/docs/ai-logic/hybrid/android/get-started), [추론 모드·모델 선택](https://firebase.google.com/docs/ai-logic/hybrid/android/configuration-options), [ML Kit 지원 기기](https://developers.google.com/ml-kit/genai#prompt-device), [구조화 출력](https://firebase.google.com/docs/ai-logic/generate-structured-output?platform=android). 공식 대회의 기술·자료 요건은 확인했으며 [제출 준비 상태](docs/SUBMISSION_READINESS.md)에 연결했습니다. 실제 모델·App Check·공개 저장소·영상과 음성 허용 범위가 남아 있어 참가 적격 또는 제출 완료로 판정하지 않습니다.
