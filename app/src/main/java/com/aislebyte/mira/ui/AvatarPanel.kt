@@ -35,17 +35,19 @@ internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean, questionnaire
             photoPicker = { AvatarPhotoPicker(ko, !state.busy && state.loaded, vm::importAvatar) },
             extraContent = {
                 if (vm.avatarController.directedPortraitAvailable)
-                    DirectedPortraitControl(state, ko, vm::prepareDirectedPortrait, vm::setAvatarConsent)
+                    DirectedPortraitControl(state, ko, vm::prepareDirectedPortrait, vm::setAvatarConsent,
+                        vm::cancelDirectedPortrait)
                 HomeShortcutControls(homeShortcut,state.loaded && state.active!=null,ko,vm::pinHomeShortcut,vm::setHomeShortcutHorror,vm::previewHomeShortcutHorror,vm::restoreHomeShortcut) })
         }
     }
 }
 
 @Composable
-internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, prepare: (AvatarImage) -> Unit, setConsent: ((Boolean) -> Unit)? = null) {
+internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, prepare: (AvatarImage) -> Unit,
+    setConsent: ((Boolean) -> Unit)? = null, cancel: () -> Unit = {}) {
     val image = state.active?.takeIf { it.cloudGenerated } ?: return
-    var confirm by remember(image, state.consent, state.busy) { mutableStateOf(false) }
-    val enabled = state.consent && !state.busy && state.preview == null
+    var confirm by remember(image, state.consent, state.busy, state.directing) { mutableStateOf(false) }
+    val enabled = state.consent && !state.busy && !state.directing && state.preview == null
     val preparedHorror = state.expressions[AvatarExpression.HORROR_NEUTRAL]
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -61,8 +63,17 @@ internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, pr
         if (setConsent != null && !state.consent) TextButton(onClick = { setConsent(true) }, enabled = !state.busy) {
             Text(if (ko) "클라우드 이미지 생성 동의" else "Allow cloud image generation")
         }
-        if (state.busy && state.preview == null && state.candidates.isEmpty()) {
+        if (state.directing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                if (ko) "만들고 있어요. 이 화면이나 앱을 나가도 계속 진행해요."
+                else "Creating it now. This continues if you leave this screen or the app.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("avatar_directed_progress"),
+            )
+            TextButton(onClick = cancel, modifier = Modifier.testTag("avatar_directed_cancel")) {
+                Text(if (ko) "만들기 취소" else "Stop creating")
+            }
         }
         if (state.notice == AvatarNotice.DIRECTION_FAILED || state.notice == AvatarNotice.DIRECTED_IMAGE_FAILED) {
             Text(if (ko) "공포 초상화를 만들지 못했어요. 다시 시도할 수 있어요."
@@ -101,8 +112,8 @@ internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, pr
     }
     if (confirm && enabled) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(if (ko) "글리치 초상화를 만들까요?" else "Create a glitch portrait?") },
-        text = { Text(if (ko) "Gemini가 연출을 구상하고, 이미지 모델에 지금 선택한 AI 초상화를 보내 한 장을 만들어요. 완성되면 글리치 장면에 쓸 공포 표정으로 저장해요. 두 모델 호출에 비용이 발생할 수 있어요."
-            else "Gemini invents the effect, then the image model edits your selected AI portrait. The result replaces the eerie expression used in glitch scenes. Both model calls may incur charges.") },
+        text = { Text(if (ko) "Gemini가 연출을 구상하고, 이미지 모델에 지금 선택한 AI 초상화를 보내 한 장을 만들어요. 완성되면 글리치 장면에 쓸 공포 표정으로 저장해요. 기괴하고 불쾌하게 느껴질 수 있는 이미지가 만들어져요. 시작하면 화면이나 앱을 나가도 계속 만들어요. 두 모델 호출에 비용이 발생할 수 있어요."
+            else "Gemini invents the effect, then the image model edits your selected AI portrait. The result replaces the eerie expression used in glitch scenes. The result can be intensely unsettling. Once started, it continues if you leave this screen or the app. Both model calls may incur charges.") },
         confirmButton = { Button(onClick = { confirm = false; prepare(image) },
             modifier = Modifier.testTag("avatar_directed_confirm")) { Text(if (ko) "초상화 보내고 만들기" else "Send portrait and create") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(if (ko) "취소" else "Cancel") } })

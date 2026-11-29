@@ -35,6 +35,8 @@ data class AvatarCreationState(
     val makingExpressions: Boolean = false,
     val selectedCandidate:Int?=null, val preferences:AvatarPreferences=AvatarPreferences(), val questionStep:Int=0, val applicationRevision:Long=0,
     val expressionNotice: AvatarNotice = AvatarNotice.NONE,
+    /** A requested horror portrait is in progress. Separate from [busy] so navigation leaves it alone. */
+    val directing: Boolean = false,
 ) {
     val needsOnboarding get()=loaded && !onboardingCompleted
     val expressionTargets: List<AvatarExpression>
@@ -50,6 +52,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
     private val mutex=Mutex()
     private var revision=0L
     private var localImportRevision: Long? = null
+    private var portraitTicket = 0L
     val state=mutable.asStateFlow()
     val cloudAvailable get()=available()
     val directedPortraitAvailable get() = portraitDirector != null && expressionStore != null && available()
@@ -67,12 +70,13 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
     suspend fun setConsent(allowed: Boolean) = mutex.withLock {
         val current = mutable.value
         if (current.consent == allowed) return@withLock
+        portraitTicket++
         val localWork = current.makingExpressions || (current.busy && localImportRevision == revision)
         if (localWork || current.localPreview != null) {
-            mutable.value = current.copy(consent = allowed)
+            mutable.value = current.copy(consent = allowed, directing = false)
         } else {
             revision++
-            mutable.value = current.copy(consent = allowed, busy = false, preview = null,
+            mutable.value = current.copy(consent = allowed, directing = false, busy = false, preview = null,
                 candidates = emptyList(), selectedCandidate = null,
                 notice = if (current.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
         }
@@ -184,19 +188,22 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         }
     }
 
-    /** One explicit request prepares the existing horror-expression slot before chat playback. */
+    /**
+     * One explicit request prepares the existing horror-expression slot before chat playback. Leaving a
+     * screen does not stop it; cancelling the caller, changing consent or changing the face does.
+     */
     suspend fun prepareDirectedPortrait(reference: AvatarImage) {
         val director = portraitDirector ?: return
         val saved = expressionStore ?: return
         val id = mutex.withLock {
             val current = mutable.value
-            if (!current.loaded || current.busy || current.preview != null || current.active !== reference ||
+            if (!current.loaded || current.busy || current.directing || current.preview != null || current.active !== reference ||
                 !reference.cloudGenerated || !current.consent || !directedPortraitAvailable) return
-            mutable.value = current.copy(busy = true, notice = AvatarNotice.NONE, expressionNotice = AvatarNotice.NONE)
-            ++revision
+            mutable.value = current.copy(directing = true, notice = AvatarNotice.NONE, expressionNotice = AvatarNotice.NONE)
+            ++portraitTicket
         }
-        fun authorized() = id == revision && mutable.value.let {
-            it.active === reference && it.consent && it.busy && directedPortraitAvailable
+        fun authorized() = id == portraitTicket && mutable.value.let {
+            it.active === reference && it.consent && it.directing && directedPortraitAvailable
         }
         var notice = AvatarNotice.DIRECTION_FAILED
         try {
@@ -227,7 +234,8 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         } finally {
             withContext(NonCancellable) {
                 mutex.withLock {
-                    if (revision == id) mutable.value = mutable.value.copy(busy = false, notice = notice)
+                    if (portraitTicket == id) mutable.value = mutable.value.copy(directing = false,
+                        notice = if (notice == AvatarNotice.NONE) mutable.value.notice else notice)
                 }
             }
         }
@@ -309,16 +317,17 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         val preview=mutable.value.preview ?: return@withLock
         try {
             store.save(preview)
+            portraitTicket++
             // A persisted selected image also proves setup completion if the flag write is unavailable.
-            mutable.value=mutable.value.copy(active=preview,preview=null,localPreview=null,expressions=emptyMap(),candidates=emptyList(),selectedCandidate=null,
+            mutable.value=mutable.value.copy(directing=false,active=preview,preview=null,localPreview=null,expressions=emptyMap(),candidates=emptyList(),selectedCandidate=null,
                 onboardingCompleted=true,preferences=AvatarPreferences(),questionStep=0,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE,applicationRevision=mutable.value.applicationRevision+1)
             try { onboarding.write(true) } catch(c:CancellationException) { throw c } catch(_:Exception) { /* Selected image remains authoritative. */ }
         } catch(c:CancellationException) { throw c }
         catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
     }
     suspend fun skipOnboarding()=mutex.withLock {
-        revision++
-        mutable.value=mutable.value.copy(busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,consent=false)
+        revision++;portraitTicket++
+        mutable.value=mutable.value.copy(directing=false,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,consent=false)
         try {
             onboarding.write(true)
             mutable.value=mutable.value.copy(onboardingCompleted=true,preferences=AvatarPreferences(),questionStep=0,notice=AvatarNotice.NONE)
@@ -326,8 +335,8 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
     }
     suspend fun reset()=mutex.withLock {
-        revision++
-        mutable.value=mutable.value.copy(busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null)
+        revision++;portraitTicket++
+        mutable.value=mutable.value.copy(directing=false,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null)
         try { onboarding.write(true);store.clear();mutable.value=mutable.value.copy(loaded=true,active=null,expressions=emptyMap(),onboardingCompleted=true,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE) }
         catch(c:CancellationException) { throw c }
         catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }

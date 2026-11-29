@@ -74,7 +74,7 @@ internal class FirebaseHorrorPortraitDirector(
     private val writer by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName, onDeviceConfig = OnDeviceConfig(mode = InferenceMode.ONLY_IN_CLOUD),
-            generationConfig = generationConfig { temperature = 1f; maxOutputTokens = 768 },
+            generationConfig = generationConfig { temperature = 1f; maxOutputTokens = 2_048 },
         )
     }
 
@@ -82,7 +82,7 @@ internal class FirebaseHorrorPortraitDirector(
         if (!configured()) throw AvatarGenerationException(AvatarNotice.SETUP_REQUIRED)
         if (!connected()) throw AvatarGenerationException(AvatarNotice.OFFLINE)
         val result = try {
-            writer.generateContent(PortraitIdea.BRIEF)
+            writer.generateContent(PortraitIdea.brief(kotlin.random.Random.nextInt(PortraitIdea.mechanismCount)))
         } catch (c: CancellationException) {
             throw c
         } catch (e: Exception) {

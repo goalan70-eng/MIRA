@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only to finish an image the user asked for after they leave the app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -40,6 +42,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <service android:name=".avatar.DirectedPortraitService"
+            android:exported="false" android:foregroundServiceType="shortService" />
+        <receiver android:name=".avatar.DirectedPortraitCancelReceiver" android:exported="false" />
         <service android:name=".documents.SecureDocumentService"
             android:exported="false" android:isolatedProcess="true" android:process=":document_review" />
         <receiver android:name=".horror.HorrorNoticeReceiver" android:exported="false" />

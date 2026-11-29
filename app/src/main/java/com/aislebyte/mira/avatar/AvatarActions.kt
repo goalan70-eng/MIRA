@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 internal class AvatarActions(
     private val avatarController: AvatarController,
     private val scope: CoroutineScope,
+    private val portraits: DirectedPortraitRunner,
 ) {
     private val avatarState = avatarController.state
 
@@ -30,10 +31,12 @@ internal class AvatarActions(
         if (avatarGeneration?.isActive == true) return
         avatarGeneration = scope.launch { avatarController.generateExpressions(reference, targets) }
     }
+    /** Not tied to this screen's scope: it finishes after the user leaves. */
     fun prepareDirectedPortrait(reference: AvatarImage) {
         if (avatarGeneration?.isActive == true) return
-        avatarGeneration = scope.launch { avatarController.prepareDirectedPortrait(reference) }.also { avatarCloudGeneration = it }
+        portraits.start(avatarController, reference)
     }
+    fun cancelDirectedPortrait() = portraits.cancel()
     private var avatarGeneration: Job? = null
     val activeJob get() = avatarGeneration
     private var avatarCloudGeneration: Job? = null

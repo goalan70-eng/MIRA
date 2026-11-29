@@ -347,7 +347,7 @@ class MiraViewModel @JvmOverloads constructor(
         catch (_: Exception) { usageError.value = true; session.setUsageAccess(app.usageReader.hasAccess()) }
     }
     val appearance = app.appearanceStore.state
-    internal val avatarController = sharedAvatar ?: app.newAvatarController()
+    internal val avatarController = sharedAvatar ?: app.directedPortraits.controller ?: app.newAvatarController()
     val avatarState = avatarController.state
     val homeShortcutState = app.homeShortcut.state
     fun pinHomeShortcut() { app.shortcutScope.launch { app.homeShortcut.pin() } }
@@ -360,7 +360,7 @@ class MiraViewModel @JvmOverloads constructor(
         app.homeShortcut.setGate(HomeShortcutGate(current.loaded,current.data.stage,current.data.consent.horror,
             current.data.intensity,directorReducedMotion,current.data.revision.copy(generation=0)))
     }
-    private val avatarActions = AvatarActions(avatarController, viewModelScope)
+    private val avatarActions = AvatarActions(avatarController, viewModelScope, app.directedPortraits)
     val avatarCloudAvailable get() = avatarActions.avatarCloudAvailable
     val avatarExpressionsAvailable get() = avatarActions.avatarExpressionsAvailable
     val expressionOffer = avatarActions.expressionOffer
@@ -368,6 +368,7 @@ class MiraViewModel @JvmOverloads constructor(
     internal fun importAvatar(photo: LocalAvatarPreview) = avatarActions.importAvatar(photo)
     fun generateAvatarExpressions(reference: AvatarImage, targets: List<AvatarExpression>) = avatarActions.generateAvatarExpressions(reference, targets)
     fun prepareDirectedPortrait(reference: AvatarImage) = avatarActions.prepareDirectedPortrait(reference)
+    fun cancelDirectedPortrait() = avatarActions.cancelDirectedPortrait()
     fun setAvatarConsent(allowed: Boolean) = avatarActions.setAvatarConsent(allowed)
     fun generateAvatar(request: AvatarRequest) = avatarActions.generateAvatar(request)
     fun updateAvatarPreferences(preferences: AvatarPreferences) = avatarActions.updateAvatarPreferences(preferences)

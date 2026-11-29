@@ -115,6 +115,15 @@ class MiraApplication : Application() {
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    internal val directedPortraits by lazy {
+        DirectedPortraitRunner(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+            // Requested by a tap in the foreground. If Android refuses the service, the request still
+            // runs for as long as the process is allowed to.
+            try { startForegroundService(android.content.Intent(this, DirectedPortraitService::class.java)) }
+            catch (_: RuntimeException) { }
+        }
+    }
+
     fun newAvatarController(): AvatarController {
         val available = { firebaseReady && BuildConfig.AVATAR_CLOUD_ENABLED }
         val images = FirebaseAvatarGenerator(available, BuildConfig.AVATAR_CLOUD_MODEL, ::hasCloudConnection)

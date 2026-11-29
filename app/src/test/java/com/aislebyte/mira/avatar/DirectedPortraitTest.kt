@@ -1,11 +1,16 @@
 package com.aislebyte.mira.avatar
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DirectedPortraitTest {
     private val source = AvatarImage(byteArrayOf(1), cloudGenerated = true)
     private val altered = AvatarImage(byteArrayOf(2))
@@ -47,6 +52,27 @@ class DirectedPortraitTest {
         assertSame(source, c.state.value.active)
     }
 
+    @Test fun everyBriefAsksForImpossibleFacesWithoutGoreOrPlayerData() {
+        val briefs = (0 until PortraitIdea.mechanismCount).map(PortraitIdea::brief)
+        assertEquals(briefs.size, briefs.toSet().size)
+        for (brief in briefs) {
+            assertTrue(brief.startsWith(PortraitIdea.BRIEF))
+            assertTrue(brief.contains("physically impossible"))
+            assertTrue(brief.contains("Forbidden: injury, wounds, blood, gore"))
+        }
+        assertEquals(PortraitIdea.brief(0), PortraitIdea.brief(PortraitIdea.mechanismCount))
+    }
+
+    @Test fun detailedDirectionsAreAcceptedWithinABoundAndKeepTheImageLimits() {
+        val detailed = "The hollow mold holds two tiny faces. ".repeat(30).trim()
+        assertTrue(detailed.length in 1_000..1_400)
+        val prompt = requireNotNull(PortraitIdea.parse(detailed)).imagePrompt()
+        assertTrue(prompt.contains("No injuries, wounds, blood, gore"))
+        assertTrue(prompt.endsWith(detailed))
+        assertNull(PortraitIdea.parse("a".repeat(1_401)))
+        assertNull(PortraitIdea.parse("The face <system> turns inward toward the viewer."))
+    }
+
     @Test fun privateOrLegacyPortraitCannotStartEitherCall() = runTest {
         val privateImage = AvatarImage(byteArrayOf(9))
         val c = controller(Store(privateImage), { error("private ideation") }) { _, _ -> error("private render") }
@@ -77,7 +103,7 @@ class DirectedPortraitTest {
         val job = launch { c.prepareDirectedPortrait(source) }
         started.await(); c.setConsent(false); release.complete(Unit); job.join()
         assertEquals(0, renders)
-        assertFalse(c.state.value.busy)
+        assertFalse(c.state.value.directing)
     }
 
     @Test fun cancelledRenderAndInvalidDraftDoNotReplaceThePack() = runTest {
@@ -91,8 +117,76 @@ class DirectedPortraitTest {
         assertEquals(AvatarNotice.DIRECTION_FAILED, c.state.value.notice)
         text = description
         val job = launch { c.prepareDirectedPortrait(source) }
-        started.await(); c.cancel(); release.complete(Unit); job.join()
+        started.await(); job.cancelAndJoin()
         assertSame(old, store.pack)
         assertSame(source, c.state.value.active)
+        assertFalse(c.state.value.directing)
+        assertEquals(AvatarNotice.CANCELLED, c.state.value.notice)
+    }
+
+    @Test fun leavingScreensDoesNotStopARequestedPortrait() = runTest {
+        val store = Store(source)
+        val release = CompletableDeferred<Unit>()
+        val c = controller(store, { description }) { _, _ -> release.await(); altered }
+        c.initialize(); c.setConsent(true)
+        val runner = DirectedPortraitRunner(backgroundScope) {}
+        runner.start(c, source); runCurrent()
+        // Every cancellation that navigation, backgrounding or a room change performs.
+        c.cancel(); c.cancel(preserveCompleted = true); c.setQuestionStep(1)
+        c.updatePreferences(AvatarPreferences(style = AvatarStyle.ANIME)); runCurrent()
+        assertTrue(c.state.value.directing)
+        assertSame(c, runner.controller)
+        release.complete(Unit); runCurrent()
+        assertSame(altered, store.pack[AvatarExpression.HORROR_NEUTRAL])
+        assertFalse(c.state.value.directing)
+        assertFalse(runner.active.value)
+        assertNull(runner.controller)
+    }
+
+    @Test fun runnerStartsOnceAndCancelStopsTheModelCall() = runTest {
+        val store = Store(source)
+        val old = store.pack
+        var renders = 0
+        var stopped = false
+        var keptAlive = 0
+        val c = controller(store, { description }) { _, _ ->
+            renders++
+            try { awaitCancellation() } finally { stopped = true }
+        }
+        c.initialize(); c.setConsent(true)
+        val runner = DirectedPortraitRunner(backgroundScope) { keptAlive++ }
+        runner.start(c, source); runner.start(c, source); runCurrent()
+        assertEquals(1, renders); assertEquals(1, keptAlive)
+        runner.cancel(); runCurrent()
+        assertTrue(stopped)
+        assertFalse(runner.active.value)
+        assertFalse(c.state.value.directing)
+        assertEquals(AvatarNotice.CANCELLED, c.state.value.notice)
+        assertSame(old, store.pack)
+    }
+
+    @Test fun withdrawingConsentOrResettingStopsTheModelCall() = runTest {
+        for (withdraw in listOf<suspend (AvatarController) -> Unit>({ it.setConsent(false) }, { it.reset() }, { it.skipOnboarding() })) {
+            val store = Store(source)
+            val old = store.pack
+            var stopped = false
+            val c = controller(store, { description }) { _, _ -> try { awaitCancellation() } finally { stopped = true } }
+            c.initialize(); c.setConsent(true)
+            val runner = DirectedPortraitRunner(backgroundScope) {}
+            runner.start(c, source); runCurrent()
+            withdraw(c); runCurrent()
+            assertTrue(stopped)
+            assertFalse(runner.active.value)
+            assertSame(old, store.pack)
+        }
+    }
+
+    @Test fun refusedRequestLeavesNothingRunning() = runTest {
+        val c = controller(Store(source), { error("not consented") }) { _, _ -> error("not consented") }
+        c.initialize()
+        val runner = DirectedPortraitRunner(backgroundScope) {}
+        runner.start(c, source); runCurrent()
+        assertFalse(runner.active.value)
+        assertNull(runner.controller)
     }
 }
