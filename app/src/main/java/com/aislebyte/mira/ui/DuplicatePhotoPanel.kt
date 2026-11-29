@@ -7,9 +7,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.text.format.Formatter
 import android.util.Size
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +56,7 @@ internal class DuplicatePhotoState {
 @Composable
 internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retainedScope: CoroutineScope, onClose: () -> Unit) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     var scan by state.scan
     var selected by state.selected
@@ -213,7 +216,17 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                                 Text(t("일부 원본은 Android의 사진 위치정보 권한이 필요합니다. MIRA는 위치를 추출하거나 저장하지 않아요.",
                                     "Android may require photo location access to read original bytes. MIRA does not extract or store locations."))
-                                TextButton({ metadata.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) }, enabled = !busy) {
+                                TextButton({
+                                    val requiresSettings = permissionDenied && activity != null &&
+                                        !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_MEDIA_LOCATION)
+                                    if (requiresSettings) {
+                                        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null))
+                                        try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
+                                    } else {
+                                        metadata.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                                    }
+                                }, enabled = !busy) {
                                     Text(t("원본 비교 권한 요청", "Allow original-file comparison"))
                                 }
                             }

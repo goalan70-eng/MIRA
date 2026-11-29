@@ -326,13 +326,18 @@ class MiraViewModel @JvmOverloads constructor(
     private suspend fun performUsageCheck() {
         if (!foreground || !state.value.loaded) return
         try {
-            val access = app.usageReader.hasAccess()
+            var access = app.usageReader.hasAccess()
             session.setUsageAccess(access)
             // An unfinished availability check is not ineligibility: polling now would erase the armed
             // interval. Revoked permission or consent does not wait.
             if (access && state.value.data.consent.appUsage && !state.value.demo) {
                 availabilityChecking.first { !it }
-                if (!foreground) return
+                if (!foreground || !state.value.loaded) return
+                val currentAccess = app.usageReader.hasAccess()
+                if (currentAccess != access) {
+                    access = currentAccess
+                    session.setUsageAccess(access)
+                }
             }
             val revision = state.value.data.revision
             val signal = usageMonitor.poll(state.value.data.consent.appUsage, access, canInspectUsage())

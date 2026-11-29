@@ -219,12 +219,21 @@ internal class ConversationRooms(application: Application) : AndroidViewModel(ap
         }
     }
 
-    fun delete(id: String) {
+    fun delete(id: String, current: MiraViewModel? = null) {
         val index = mutable.value.index ?: return
-        if (id == DEFAULT_ROOM || id == index.activeId || index.rooms.none { it.id == id }) return
+        if (id == DEFAULT_ROOM || index.rooms.none { it.id == id }) return
+        val deletingActive = id == index.activeId
+        if (deletingActive && current == null) return
         modify {
-            val pending = index.copy(rooms = index.rooms.filterNot { it.id == id }, pendingDeletion = id)
+            val nextActive = if (deletingActive) index.rooms.first { it.id != id }.id else index.activeId
+            val pending = index.copy(
+                rooms = index.rooms.filterNot { it.id == id },
+                activeId = nextActive,
+                pendingDeletion = id,
+            )
             try {
+                // Park the active room before touching its database or key.
+                if (deletingActive) current?.parkRoom()
                 // Record the confirmed deletion before touching the room's database or key.
                 withContext(Dispatchers.IO) { store.save(pending) }
                 models.remove(id)?.clear()

@@ -117,11 +117,11 @@ class MiraApplication : Application() {
 
     fun newAvatarController(): AvatarController {
         val available = { firebaseReady && BuildConfig.AVATAR_CLOUD_ENABLED }
-        val images = FirebaseAvatarGenerator({ available() && hasCloudConnection() }, BuildConfig.AVATAR_CLOUD_MODEL)
+        val images = FirebaseAvatarGenerator(available, BuildConfig.AVATAR_CLOUD_MODEL, ::hasCloudConnection)
         return AvatarController(images, avatarStore, available, onboarding = avatarOnboardingStore,
             expressionGenerator = LocalAvatarExpressionGenerator(), expressionStore = avatarStore,
             portraitDirector = if (BuildConfig.CLOUD_ENABLED && BuildConfig.AVATAR_CLOUD_ENABLED)
-                FirebaseHorrorPortraitDirector({ available() && hasCloudConnection() }, BuildConfig.CLOUD_MODEL, images) else null)
+                FirebaseHorrorPortraitDirector(available, BuildConfig.CLOUD_MODEL, images, ::hasCloudConnection) else null)
     }
     override fun onCreate() {
         super.onCreate()

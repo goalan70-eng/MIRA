@@ -171,7 +171,11 @@ fun AvatarPanelContent(state: AvatarCreationState, cloudAvailable: Boolean, ko: 
         }
         if (state.notice != AvatarNotice.NONE) Text(when (state.notice) {
             AvatarNotice.CONSENT_REQUIRED -> text("외형 선택지 전송을 먼저 허용해 주세요.", "Allow sending appearance choices first.")
-            AvatarNotice.SETUP_REQUIRED -> text("Firebase 이미지 생성 설정을 확인해 주세요.", "Check the Firebase image generation setup.")
+            AvatarNotice.SETUP_REQUIRED -> text("Firebase 이미지 생성 설정 또는 API 활성화를 확인해 주세요.", "Check Firebase image generation setup and enabled APIs.")
+            AvatarNotice.OFFLINE -> text("인터넷 연결을 확인한 뒤 다시 시도해 주세요.", "Check your internet connection and try again.")
+            AvatarNotice.AUTH_FAILED -> text("Firebase 인증 또는 App Check 검증에 실패했어요. 디버그 빌드라면 이 기기의 App Check 디버그 토큰을 등록해 주세요.", "Firebase auth or App Check failed. On debug builds, register this device's App Check debug token.")
+            AvatarNotice.QUOTA_EXCEEDED -> text("Firebase 요금제 또는 할당량 제한으로 이미지를 만들지 못했어요. Blaze 요금제와 가용 할당량을 확인해 주세요.", "Image generation hit a Firebase billing or quota limit. Check your Blaze plan and quota.")
+            AvatarNotice.BLOCKED -> text("안전 정책으로 이미지를 만들지 못했어요. 그림 스타일을 바꿔 다시 시도해 주세요.", "Safety filters blocked image generation. Try a different style.")
             AvatarNotice.DIRECTION_FAILED -> text("감독의 연출안을 받지 못했어요.", "The director could not provide a usable idea.")
             AvatarNotice.DIRECTED_IMAGE_FAILED -> text("감독은 연출을 구상했지만 초상화를 완성하지 못했어요. 현재 표정을 계속 사용해요.", "The director designed an effect, but the portrait could not be completed. Your current expression is still in use.")
             AvatarNotice.GENERATION_FAILED -> text("이미지를 만들지 못했어요. 그림 스타일을 바꾸거나 다시 시도해 주세요.", "Could not generate an image. Change the portrait style or try again.")

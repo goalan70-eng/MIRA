@@ -161,6 +161,13 @@ internal fun MiraScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var pendingClearDefault by remember { mutableStateOf(false) }
+    LaunchedEffect(room.id, pendingClearDefault) {
+        if (pendingClearDefault && room.id == DEFAULT_ROOM) {
+            pendingClearDefault = false
+            confirmDelete = true
+        }
+    }
     var settingSuggestions by remember { mutableStateOf<List<DeviceSetting>?>(null) }
     var playback by remember { mutableStateOf<Pair<String?,SceneMoment>>(null to SceneMoment()) }
     var signalLossOpacity by remember { mutableFloatStateOf(0f) }
@@ -778,8 +785,10 @@ internal fun MiraScreen(
             vm.send(text) {
                 if (input == text) input = ""
                 if (candidateTitle != null) {
-                    autoTitlePrefs.edit { putBoolean(room.id, true) }
-                    rooms.rename(room.id, candidateTitle)
+                    val titledRoom = room.id
+                    rooms.rename(titledRoom, candidateTitle) { saved ->
+                        if (saved) autoTitlePrefs.edit { putBoolean(titledRoom, true) }
+                    }
                 }
             }
         }
@@ -895,7 +904,16 @@ internal fun MiraScreen(
                     onRename = { id, newTitle ->
                         rooms.rename(id, newTitle) { saved -> if (saved) autoTitlePrefs.edit { remove(id) } }
                     },
-                    onDelete = rooms::delete,
+                    onDelete = { id -> rooms.delete(id, vm) },
+                    onClearDefault = {
+                        drawerScope.launch { drawerState.close() }
+                        if (room.id == DEFAULT_ROOM) {
+                            confirmDelete = true
+                        } else {
+                            pendingClearDefault = true
+                            rooms.select(DEFAULT_ROOM, vm)
+                        }
+                    },
                     onSearch = {
                         drawerScope.launch { drawerState.close() }
                         searchInitialQuery = ""

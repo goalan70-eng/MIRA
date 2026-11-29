@@ -326,15 +326,34 @@ fun AvatarQuestionnaireContent(
                         state.candidates.forEach { candidate ->
                             AvatarCandidateCard(candidate, state.selectedCandidate == candidate.index, !state.busy, ko) { select(candidate.index) }
                         }
+                        if (photoPicker != null && (state.localPreview != null ||
+                                (!state.busy && state.candidates.isNotEmpty() && state.candidates.none { it.status == AvatarCandidateStatus.READY }))) {
+                            photoPicker.invoke()
+                            state.localPreview?.let { photo ->
+                                LocalAvatarPreviewContent(photo, ko)
+                                Button(onClick = apply, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("onboarding_photo_apply")) {
+                                    Text(t("이 얼굴 사용하기", "Use this face"))
+                                }
+                            }
+                        }
                     }
                 }
+                val hasReady = state.candidates.any { it.status == AvatarCandidateStatus.READY }
                 if (state.notice != AvatarNotice.NONE) Text(
                     when (state.notice) {
                         AvatarNotice.CONSENT_REQUIRED -> t("외형 취향 전송을 먼저 허용해 주세요.", "Allow sending appearance choices first.")
-                        AvatarNotice.SETUP_REQUIRED -> t("이미지 생성 연결을 확인해 주세요.", "Check the image generation connection.")
+                        AvatarNotice.SETUP_REQUIRED -> t("Firebase 이미지 생성 설정 또는 API 활성화를 확인해 주세요.", "Check Firebase image generation setup and enabled APIs.")
+                        AvatarNotice.OFFLINE -> t("인터넷 연결을 확인한 뒤 다시 시도해 주세요.", "Check your internet connection and try again.")
+                        AvatarNotice.AUTH_FAILED -> t("Firebase 인증 또는 App Check 검증에 실패했어요. 디버그 빌드라면 이 기기의 App Check 디버그 토큰을 Firebase 콘솔에 등록해 주세요.", "Firebase auth or App Check failed. On debug builds, register this device's App Check debug token in Firebase Console.")
+                        AvatarNotice.QUOTA_EXCEEDED -> t("Firebase 요금제 또는 할당량 제한으로 이미지를 만들지 못했어요. 클라우드 이미지 생성에는 Blaze 요금제와 가용 할당량이 필요해요.", "Image generation hit a Firebase billing or quota limit. Cloud image generation requires a Blaze plan with available quota.")
+                        AvatarNotice.BLOCKED -> t("안전 정책으로 인해 이 조합의 이미지를 만들지 못했어요. 선택지를 조금 바꿔 다시 시도해 주세요.", "Safety filters blocked this combination. Adjust a choice and try again.")
                         AvatarNotice.DIRECTION_FAILED -> t("감독의 연출안을 받지 못했어요.", "The director could not provide a usable idea.")
                         AvatarNotice.DIRECTED_IMAGE_FAILED -> t("연출안은 준비됐지만 초상화를 완성하지 못했어요.", "The idea was ready, but the portrait could not be completed.")
-                        AvatarNotice.GENERATION_FAILED -> t("완성하지 못한 후보가 있어요. 완성된 모습을 고르거나 다시 만들 수 있어요.", "Some portraits could not be created. Choose a completed one or generate a new set.")
+                        AvatarNotice.GENERATION_FAILED -> if (hasReady) {
+                            t("일부 후보를 만들지 못했어요. 완성된 모습을 고르거나 다시 만들 수 있어요.", "Some portraits could not be created. Choose a completed one or generate a new set.")
+                        } else {
+                            t("후보 이미지를 만들지 못했어요. 네트워크·Firebase 설정을 확인하거나 내 사진을 선택해 시작할 수 있어요.", "Could not create portrait candidates. Check network and Firebase setup, or choose your own photo.")
+                        }
                         AvatarNotice.STORAGE_FAILED -> t("선택을 저장하지 못했어요. 다시 시도해 주세요.", "Could not save your choice. Please try again.")
                         AvatarNotice.CANCELLED -> t("생성을 중단했어요. 원할 때 다시 시작할 수 있어요.", "Generation stopped. You can start again when ready.")
                         AvatarNotice.TIMED_OUT -> t("일부 후보의 생성이 오래 걸려 기다리기를 멈췄어요.", "Stopped waiting for portraits that took too long.")

@@ -58,21 +58,19 @@ object AppearancePolicy {
         settings.editorTheme?.let { return it.colors }
         val bg = argb(settings.normalized().backgroundHex)
         if (bg == rgb(0x0C1018)) {
-            return run {
-                AppearanceColors(
-                    background = rgb(0x0A0E0B),
-                    panel = rgb(0x111713),
-                    elevated = rgb(0x161F19),
-                    text = rgb(0xDCFCE7),
-                    muted = rgb(0x8FB89B),
-                    line = rgb(0x25382B),
-                    sage = rgb(0x4ADE80),
-                    lavender = rgb(0x5EEAD4),
-                    rose = rgb(0xFDA4AF),
-                    userBubble = rgb(0x141D17),
-                    dark = true,
-                )
-            }
+            return AppearanceColors(
+                background = rgb(0x0B0B0C),
+                panel = rgb(0x141416),
+                elevated = rgb(0x1D1E21),
+                text = rgb(0xF2F2F2),
+                muted = rgb(0xA6A8AE),
+                line = rgb(0x32343A),
+                sage = rgb(0xE4E4E7),
+                lavender = rgb(0xC8CCD4),
+                rose = rgb(0xF4A3AC),
+                userBubble = rgb(0x18191C),
+                dark = true,
+            )
         }
         val preferred = listOf(rgb(0xF5F5F0), rgb(0x111820)).maxBy { contrast(it, bg) }
         val fg = if (contrast(preferred, bg) >= 4.5) preferred else listOf(rgb(0xFFFFFF), rgb(0x000000)).maxBy { contrast(it, bg) }

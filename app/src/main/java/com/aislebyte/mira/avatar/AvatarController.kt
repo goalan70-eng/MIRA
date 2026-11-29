@@ -17,7 +17,15 @@ interface AvatarAssetStore {
     suspend fun save(image: AvatarImage)
     suspend fun clear()
 }
-enum class AvatarNotice { NONE, CONSENT_REQUIRED, SETUP_REQUIRED, GENERATION_FAILED, DIRECTION_FAILED, DIRECTED_IMAGE_FAILED, STORAGE_FAILED, CANCELLED, TIMED_OUT }
+enum class AvatarNotice {
+    NONE, CONSENT_REQUIRED, SETUP_REQUIRED, OFFLINE, AUTH_FAILED, QUOTA_EXCEEDED, BLOCKED,
+    GENERATION_FAILED, DIRECTION_FAILED, DIRECTED_IMAGE_FAILED, STORAGE_FAILED, CANCELLED, TIMED_OUT,
+}
+internal class AvatarGenerationException(val notice: AvatarNotice, cause: Throwable? = null) :
+    RuntimeException(notice.name, cause)
+internal fun AvatarNotice.stopsBatch(): Boolean =
+    this == AvatarNotice.OFFLINE || this == AvatarNotice.AUTH_FAILED ||
+        this == AvatarNotice.QUOTA_EXCEEDED || this == AvatarNotice.SETUP_REQUIRED
 data class AvatarCreationState(
     val loaded:Boolean=false, val consent:Boolean=false, val active:AvatarImage?=null,
     val preview:AvatarImage?=null, val busy:Boolean=false, val notice:AvatarNotice=AvatarNotice.NONE,
@@ -212,6 +220,8 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         } catch (e: CancellationException) {
             notice = AvatarNotice.CANCELLED
             throw e
+        } catch (e: AvatarGenerationException) {
+            notice = e.notice
         } catch (_: Exception) {
             // Keep the existing expression pack if either model or the atomic save fails.
         } finally {
@@ -233,6 +243,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
             }
         } catch(_:TimeoutCancellationException) { finishFailure(id,AvatarNotice.TIMED_OUT) }
         catch(c:CancellationException) { withContext(NonCancellable) { finishFailure(id,AvatarNotice.CANCELLED) };throw c }
+        catch(e:AvatarGenerationException) { finishFailure(id,e.notice) }
         catch(_:Exception) { finishFailure(id,AvatarNotice.GENERATION_FAILED) }
     }
     /** Exactly three bounded, sequential attempts. Partial successes remain selectable; no automatic retry. */
@@ -253,11 +264,23 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
                 val image=try { withTimeout(timeoutMs) { generator.generate(request) } }
                     catch(_:TimeoutCancellationException) { failure=AvatarNotice.TIMED_OUT;null }
                     catch(c:CancellationException) { throw c }
+                    catch(e:AvatarGenerationException) { failure=e.notice;null }
                     catch(_:Exception) { null }
+                val stopBatch = image == null && failure.stopsBatch()
                 val accepted=mutex.withLock {
                     when {
                         id!=revision -> false
                         !mutable.value.consent || !available() -> { mutable.value=mutable.value.copy(busy=false,candidates=emptyList(),notice=AvatarNotice.SETUP_REQUIRED);false }
+                        stopBatch -> {
+                            mutable.value=mutable.value.copy(
+                                busy=false,
+                                candidates=mutable.value.candidates.map {
+                                    if(it.index>=index && it.status!=AvatarCandidateStatus.READY) it.copy(status=AvatarCandidateStatus.FAILED,image=null) else it
+                                },
+                                notice=failure,
+                            )
+                            false
+                        }
                         else -> {
                             mutable.value=mutable.value.copy(candidates=mutable.value.candidates.map {
                                 if(it.index==index) it.copy(status=if(image!=null) AvatarCandidateStatus.READY else AvatarCandidateStatus.FAILED,image=image) else it

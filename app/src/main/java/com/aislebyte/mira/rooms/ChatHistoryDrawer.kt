@@ -42,6 +42,7 @@ internal fun ChatHistoryDrawerContent(
     onCreate: () -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
+    onClearDefault: () -> Unit = {},
     onSearch: () -> Unit,
     onToggleDarkMode: (() -> Unit)? = null,
     onToggleTerminal: () -> Unit,
@@ -64,6 +65,7 @@ internal fun ChatHistoryDrawerContent(
             onCreate = onCreate,
             onRequestRename = { renaming = it },
             onRequestDelete = { deleting = it },
+            onRequestClearDefault = { onClose(); onClearDefault() },
             onSearch = onSearch,
             onSwitchToChatbot = onToggleTerminal,
             onOpenSettings = onOpenSettings,
@@ -81,6 +83,7 @@ internal fun ChatHistoryDrawerContent(
             onCreate = onCreate,
             onRequestRename = { renaming = it },
             onRequestDelete = { deleting = it },
+            onRequestClearDefault = { onClose(); onClearDefault() },
             onSearch = onSearch,
             onToggleDarkMode = onToggleDarkMode,
             onSwitchToTerminal = onToggleTerminal,
@@ -123,7 +126,12 @@ internal fun ChatHistoryDrawerContent(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(t("취소", "Cancel")) } },
             confirmButton = {
                 TextButton(
-                    onClick = { onDelete(room.id); deleting = null },
+                    onClick = {
+                        val wasActive = room.id == index.activeId
+                        onDelete(room.id)
+                        deleting = null
+                        if (wasActive) onClose()
+                    },
                     modifier = Modifier.testTag("conversation_confirm_delete"),
                 ) { Text(t("삭제", "Delete"), color = MiraPalette.Rose) }
             },
@@ -142,6 +150,7 @@ private fun TerminalSessionDrawerSheet(
     onCreate: () -> Unit,
     onRequestRename: (ConversationRoom) -> Unit,
     onRequestDelete: (ConversationRoom) -> Unit,
+    onRequestClearDefault: () -> Unit,
     onSearch: () -> Unit,
     onSwitchToChatbot: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -317,11 +326,17 @@ private fun TerminalSessionDrawerSheet(
                                     onClick = { menu = false; onRequestRename(room) },
                                     modifier = Modifier.testTag("conversation_rename"),
                                 )
-                                if (!selected && room.id != DEFAULT_ROOM) {
+                                if (room.id != DEFAULT_ROOM) {
                                     DropdownMenuItem(
-                                        text = { Text(t("대화방 삭제", "Delete room"), color = MiraPalette.Rose, fontFamily = bodyFont) },
+                                        text = { Text(t("대화 삭제", "Delete chat"), color = MiraPalette.Rose, fontFamily = bodyFont) },
                                         onClick = { menu = false; onRequestDelete(room) },
                                         modifier = Modifier.testTag("conversation_delete"),
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text(t("대화 삭제", "Clear chat"), color = MiraPalette.Rose, fontFamily = bodyFont) },
+                                        onClick = { menu = false; onRequestClearDefault() },
+                                        modifier = Modifier.testTag("conversation_clear_default"),
                                     )
                                 }
                             }
@@ -413,6 +428,7 @@ private fun ClassicChatDrawerSheet(
     onCreate: () -> Unit,
     onRequestRename: (ConversationRoom) -> Unit,
     onRequestDelete: (ConversationRoom) -> Unit,
+    onRequestClearDefault: () -> Unit,
     onSearch: () -> Unit,
     onToggleDarkMode: (() -> Unit)?,
     onSwitchToTerminal: () -> Unit,
@@ -549,11 +565,17 @@ private fun ClassicChatDrawerSheet(
                                     onClick = { menu = false; onRequestRename(room) },
                                     modifier = Modifier.testTag("conversation_rename"),
                                 )
-                                if (!selected && room.id != DEFAULT_ROOM) {
+                                if (room.id != DEFAULT_ROOM) {
                                     DropdownMenuItem(
-                                        text = { Text(t("대화방 삭제", "Delete room"), color = MiraPalette.Rose) },
+                                        text = { Text(t("대화 삭제", "Delete chat"), color = MiraPalette.Rose) },
                                         onClick = { menu = false; onRequestDelete(room) },
                                         modifier = Modifier.testTag("conversation_delete"),
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text(t("대화 삭제", "Clear chat"), color = MiraPalette.Rose) },
+                                        onClick = { menu = false; onRequestClearDefault() },
+                                        modifier = Modifier.testTag("conversation_clear_default"),
                                     )
                                 }
                             }

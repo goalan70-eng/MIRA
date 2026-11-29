@@ -131,12 +131,14 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
     }
     val density = LocalDensity.current
     val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val compactPortrait = WindowInsets.ime.getBottom(density) > 0 || windowHeight < 540.dp || density.fontScale >= 1.3f
+    val imeOpen = WindowInsets.ime.getBottom(density) > 0
+    val compactPortrait = imeOpen || windowHeight < 520.dp || density.fontScale >= 1.35f
     val terminal = LocalAppearanceSettings.current.terminalChat
+    val stageHeight = if (compactPortrait) 72.dp else (windowHeight * 0.25f).coerceIn(168.dp, 256.dp)
     val portraitSize = when {
-        !terminal -> if (compactPortrait) 44.dp else 64.dp
-        compactPortrait -> 56.dp
-        else -> 84.dp
+        compactPortrait -> if (terminal) 52.dp else 50.dp
+        terminal -> (stageHeight - 28.dp).coerceIn(124.dp, 200.dp)
+        else -> (stageHeight - 44.dp).coerceIn(128.dp, 196.dp)
     }
     val statusDotColor = when {
         state.demo -> accent
@@ -144,15 +146,16 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
         availability == Availability.DOWNLOADING -> accent.copy(alpha = .7f)
         else -> MiraPalette.Muted.copy(alpha = .55f)
     }
+    val aiStatusShort = when {
+        state.demo -> t("스크립트 데모", "Scripted demo")
+        availability == Availability.AVAILABLE -> t("기기 AI", "On-device AI")
+        availability == Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing AI")
+        else -> t("기기 AI 준비 필요", "AI not ready")
+    }
     val statusSummary = if (state.demo) {
         t("스크립트 데모 · 실제 AI 추론 아님", "Scripted demo · no AI inference")
     } else {
-        val aiStatus = when (availability) {
-            Availability.AVAILABLE -> t("기기 AI", "On-device AI")
-            Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing on-device AI")
-            else -> t("기기 AI 준비 필요", "On-device AI not ready")
-        }
-        t.modeTitle(state.data.chatMode) + " · " + aiStatus
+        t.modeTitle(state.data.chatMode) + " · " + aiStatusShort
     }
     val headerBg = if (terminal) MiraPalette.Panel else MiraPalette.Ink
     val portraitNode: @Composable () -> Unit = {
@@ -250,51 +253,72 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
             }
         }
         if (terminal) {
-            // Pinned avatar viewport inside the terminal window frame, always visible while scrolling.
+            // Pinned ~25% screen terminal monitor pane with large portrait viewport + telemetry stack.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = if (compactPortrait) 4.dp else 8.dp)
+                    .padding(horizontal = 10.dp, vertical = if (compactPortrait) 4.dp else 6.dp)
+                    .height(stageHeight)
                     .background(MiraPalette.Ink, RoundedCornerShape(2.dp))
                     .border(1.dp, MiraPalette.Line.copy(alpha = .85f), RoundedCornerShape(2.dp))
-                    .padding(horizontal = 10.dp, vertical = if (compactPortrait) 6.dp else 8.dp)
+                    .padding(horizontal = if (compactPortrait) 10.dp else 14.dp, vertical = if (compactPortrait) 6.dp else 10.dp)
                     .testTag("terminal_pinned_avatar_pane"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compactPortrait) 12.dp else 16.dp),
             ) {
                 Box(
                     Modifier
-                        .border(1.dp, MiraPalette.Sage.copy(alpha = .45f), RoundedCornerShape(2.dp))
-                        .padding(3.dp),
+                        .border(1.dp, MiraPalette.Sage.copy(alpha = .5f), RoundedCornerShape(2.dp))
+                        .padding(if (compactPortrait) 2.dp else 4.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     portraitNode()
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(if (compactPortrait) 3.dp else 6.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
                         Text(
                             if (state.demo) "MIRA // DEMO" else "MIRA // LIVE",
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style = MaterialTheme.typography.labelLarge.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                             ),
                             color = MiraPalette.Text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        statusSummary,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = if (state.demo) accent else MiraPalette.Muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     if (!compactPortrait) {
+                        HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .65f))
                         Text(
-                            "> status: ${avatar.state.label(t.ko)}",
+                            "mode   : ${t.modeTitle(state.data.chatMode)}",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MiraPalette.Sage.copy(alpha = .85f),
+                            color = MiraPalette.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "engine : $aiStatusShort",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = if (state.demo) accent else MiraPalette.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "> state: ${avatar.state.label(t.ko)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MiraPalette.Sage.copy(alpha = .9f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Text(
+                            statusSummary,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = if (state.demo) accent else MiraPalette.Muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -302,42 +326,88 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                 }
             }
         } else {
-            // Pinned avatar anchor bar for classic chatbot mode, always visible above the chat stream.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (compactPortrait) 4.dp else 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MiraPalette.Card,
-                    border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .65f)),
-                    modifier = Modifier.testTag("classic_pinned_avatar_bar"),
+            // Pinned ~25% screen editorial companion stage in classic mode; smoothly compacts when IME opens.
+            if (compactPortrait) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(stageHeight)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        Modifier.padding(
-                            start = if (compactPortrait) 6.dp else 8.dp,
-                            end = if (compactPortrait) 14.dp else 16.dp,
-                            top = if (compactPortrait) 4.dp else 6.dp,
-                            bottom = if (compactPortrait) 4.dp else 6.dp,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MiraPalette.Card,
+                        border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .65f)),
+                        modifier = Modifier.testTag("classic_pinned_avatar_bar"),
                     ) {
-                        portraitNode()
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
+                        Row(
+                            Modifier.padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            portraitNode()
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
+                                    Text(
+                                        "MIRA",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MiraPalette.Text,
+                                        maxLines = 1,
+                                    )
+                                }
                                 Text(
-                                    "MIRA",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MiraPalette.Text,
+                                    statusSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.demo) accent else MiraPalette.Muted,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(stageHeight)
+                        .background(MiraPalette.Panel.copy(alpha = .42f))
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .testTag("classic_pinned_avatar_bar"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(portraitSize + 10.dp)
+                            .background(MiraPalette.Card.copy(alpha = .55f), CircleShape)
+                            .border(1.dp, accent.copy(alpha = .24f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        portraitNode()
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MiraPalette.Card,
+                        border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .65f)),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
                             Text(
-                                statusSummary,
+                                "MIRA",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MiraPalette.Text,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "· $statusSummary",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (state.demo) accent else MiraPalette.Muted,
                                 maxLines = 1,
@@ -359,7 +429,7 @@ internal fun ChatWelcome(t: MiraCopy, compact: Boolean,
     val appearance = LocalAppearanceSettings.current
     val terminal = appearance.terminalChat
     val bodyFont = terminalFontFamily(appearance)
-    Column(Modifier.fillMaxWidth().padding(top = if (compact) 14.dp else 24.dp, bottom = 18.dp),
+    Column(Modifier.fillMaxWidth().padding(top = if (compact) 10.dp else 12.dp, bottom = 14.dp),
         horizontalAlignment = if (terminal) Alignment.Start else Alignment.CenterHorizontally) {
         if (terminal) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

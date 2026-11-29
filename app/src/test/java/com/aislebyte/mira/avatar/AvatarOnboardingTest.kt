@@ -229,4 +229,48 @@ class AvatarOnboardingTest {
         subject.updatePreferences(AvatarPreferences(mood=AvatarMood.BRIGHT));subject.cancel()
         assertFalse(subject.state.value.loaded);assertEquals(AvatarNotice.STORAGE_FAILED,subject.state.value.notice)
     }
+
+    @Test fun fatalCloudErrorsStopRemainingCandidateCallsAndSurfaceExactReason() = runTest(timeout = 3.seconds) {
+        for (fatal in listOf(AvatarNotice.OFFLINE, AvatarNotice.AUTH_FAILED, AvatarNotice.QUOTA_EXCEEDED, AvatarNotice.SETUP_REQUIRED)) {
+            var calls = 0
+            val subject = controller {
+                calls++
+                throw AvatarGenerationException(fatal)
+            }
+            subject.initialize()
+            subject.setConsent(true)
+            subject.generateCandidates(preferences)
+            assertEquals("Fatal $fatal must not waste extra requests", 1, calls)
+            assertFalse(subject.state.value.busy)
+            assertEquals(fatal, subject.state.value.notice)
+            assertEquals(3, subject.state.value.candidates.size)
+            assertTrue(subject.state.value.candidates.all { it.status == AvatarCandidateStatus.FAILED })
+        }
+    }
+
+    @Test fun perCandidateSafetyBlockStillAllowsRemainingCandidatesToSucceed() = runTest(timeout = 3.seconds) {
+        var calls = 0
+        val subject = controller {
+            if (++calls == 1) throw AvatarGenerationException(AvatarNotice.BLOCKED)
+            AvatarImage(byteArrayOf(calls.toByte()))
+        }
+        subject.initialize()
+        subject.setConsent(true)
+        subject.generateCandidates(preferences)
+        assertEquals(3, calls)
+        assertEquals(AvatarNotice.BLOCKED, subject.state.value.notice)
+        assertEquals(2, subject.state.value.candidates.count { it.status == AvatarCandidateStatus.READY })
+    }
+
+    @Test fun firebaseExceptionClassificationMapsQuotaAuthOfflineAndSafetyCleanly() {
+        assertEquals(AvatarNotice.QUOTA_EXCEEDED, classifyAvatarFailure(AvatarGenerationException(AvatarNotice.QUOTA_EXCEEDED)))
+        assertEquals(AvatarNotice.OFFLINE, classifyAvatarFailure(java.io.IOException("network down")))
+        assertEquals(AvatarNotice.OFFLINE, classifyAvatarFailure(RuntimeException("wrapped", java.io.IOException("socket closed"))))
+        assertEquals(AvatarNotice.GENERATION_FAILED, classifyAvatarFailure(IllegalStateException("generic")))
+        assertEquals(AvatarNotice.AUTH_FAILED, classifyFirebaseMessage("403 App Check token invalid"))
+        assertEquals(AvatarNotice.QUOTA_EXCEEDED, classifyFirebaseMessage("429 RESOURCE_EXHAUSTED billing"))
+        assertEquals(AvatarNotice.BLOCKED, classifyFirebaseMessage("Response blocked by safety policy"))
+        assertEquals(AvatarNotice.SETUP_REQUIRED, classifyFirebaseMessage("404 model not found"))
+        assertEquals(AvatarNotice.GENERATION_FAILED, classifyFirebaseMessage("unexpected internal error"))
+    }
 }

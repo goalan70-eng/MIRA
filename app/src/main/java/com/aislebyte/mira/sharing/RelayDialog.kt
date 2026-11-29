@@ -56,7 +56,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
     var author by editor.author
     var editing by editor.editing
     var draft by editor.draft
-    var pasteTooLong by remember { mutableStateOf(false) }
+    var pasteTooLong by remember(session, editing) { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
@@ -79,6 +79,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                 withContext(Dispatchers.IO) { store.replace(previous, next) }
                 session = next
                 draft = ""
+                pasteTooLong = false
                 editing = false
                 delete = false
                 preview = false
@@ -142,7 +143,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                             Button({ persist(active?.append(draft) ?: RelaySession.start(author, draft)) },
                                 enabled = PrivateRewrite.accepts(draft) && !link && !duplicate && (active?.entries?.size ?: 0) < RelaySession.MAX_ENTRIES,
                                 modifier = Modifier.testTag("relay_save")) { Text(t("이 기기에 저장", "Save on this device")) }
-                            if (active != null) TextButton({ editing = false }) { Text(t("검토 기록으로", "Back to review")) }
+                            if (active != null) TextButton({ editing = false; pasteTooLong = false }) { Text(t("검토 기록으로", "Back to review")) }
                         }
                         else -> {
                             Text(t("검토 ${active.reviews}회", "Reviews: ${active.reviews}") + " · " + active.author.label + " ↔ " + active.author.other.label)
@@ -178,7 +179,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                                 } else Button({ preview = true }, modifier = Modifier.testTag("relay_show_prompt")) {
                                     Text(if (active.needsReview) t("검증 요청 미리보기", "Preview review request") else t("수정 요청 미리보기", "Preview revision request"))
                                 }
-                                TextButton({ draft = ""; editing = true; feedback = "" }, modifier = Modifier.testTag("relay_add_result")) {
+                                TextButton({ draft = ""; pasteTooLong = false; editing = true; feedback = "" }, modifier = Modifier.testTag("relay_add_result")) {
                                     Text(t("${active.next.label} 답변 붙여넣기", "Paste answer from ${active.next.label}"))
                                 }
                             }
