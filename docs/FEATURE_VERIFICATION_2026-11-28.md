@@ -1,44 +1,44 @@
-# MIRA 주요 기능 검증 · 2026-11-28
+# MIRA main feature verification · November 28, 2026
 
-기준은 develop의 dae7575와 당시 로컬 작업 트리다. 기본 APK를 API 36 에뮬레이터에 설치해 비행기 모드를 켜고 Wi-Fi와 모바일 데이터를 껐다. 실제 클라우드 이미지는 별도의 Sprint 3 에뮬레이터에서 검사했다. 휴대폰과 사용자의 개인 자료는 사용하지 않았다.
+The baseline is `dae7575` on develop plus the local working tree at that time. The default APK was installed on an API 36 emulator with airplane mode on and Wi-Fi and mobile data off. Real cloud images were checked on a separate Sprint 3 emulator. No phone and no personal user data were used.
 
-## 검사 집계
+## Totals
 
-| 검사 | 결과 |
+| Check | Result |
 | --- | --- |
-| 단위 테스트 강제 재실행 | core 217개, Android 앱 314개, 총 531개 통과. 실패·건너뜀 0개 |
-| 빌드 및 정적 검사 | 기본 debug APK·계측 APK·lintDebug 성공. Lint 경고 41개와 참고 1개 |
-| 검사 도구 | 제출 준비 도구 31개와 Firebase 설정 도구 14개 통과 |
-| Android 전체 계측 최초 실행 | 272개 중 통과 249개, 실패 10개, 조건 불충족 13개 |
-| 최초 실패 10개 재검사 | 7개는 아래 조건에서 통과했다. 화면 연출 2개와 터미널 표정 판별 1개는 미해결이다. |
-| 추가 빌드 | 대회 영어 모드에서 앱 재생성 후에도 영어 유지 확인. 이미지 생성 전용 빌드에서 App Check 토큰 교환 성공 |
+| Forced rerun of unit tests | 217 core and 314 Android app, 531 passed in total. 0 failed or skipped |
+| Build and static checks | Default debug APK, instrumentation APK and lintDebug succeeded. 41 lint warnings and 1 note |
+| Tooling | 31 submission readiness tool checks and 14 Firebase configuration tool checks passed |
+| First full Android instrumentation run | Of 272: 249 passed, 10 failed, 13 had unmet conditions |
+| Re-check of the first 10 failures | 7 passed under the conditions below. 2 screen effects and 1 terminal expression check remained open |
+| Additional builds | English kept after app recreation in the contest English mode. App Check token exchange succeeded in the image-generation-only build |
 
-## 기능별 결과
+## Results by feature
 
-| 기능 | 실제 확인한 동작 |
+| Feature | Behavior actually observed |
 | --- | --- |
-| 대화·첫 사용 | 기기 AI 미준비 상태에서 명시적 데모 선택, 기존 질문에 답변 한 번 표시. 한국어·영어 전환, 설정·테마·채팅 방식 전환 후 초안과 기록 유지. 첫 영어 인사 후 한국어 전환은 새 설치 상태에서 재검사해 통과했다. 기존 메시지를 읽다가 최신으로 이동하는 검사는 개별 재실행에서 통과했다. |
-| 대화방·기억·저장 | 방 사이 메시지와 초안 분리, 이전 방 대화 검색, 기억 출처 확인·동의 철회, 취소된 답변 제외, 암호화 저장소 재열기·삭제 통과. PC Gemma 한국어 회상 및 Galaxy 검증 범위는 [별도 실측](LOCAL_MODEL_DEVICE_VERIFICATION.md)에 기록했다. |
-| 아바타 | Sprint 3에서 기본 외형 선택지로 실제 이미지 3장을 생성했다. 세 PNG의 내용이 서로 달랐고 두 번째 후보 적용 후 컨트롤러를 새로 열어도 선택한 PNG가 일치했다. 해당 얼굴로 기기 내에서 미소·공포 무표정을 만들어 복원했다. 설문·후보 선택 화면은 모의 이미지로 별도 검사했다. 일반 채팅에서는 단계와 복구에 따른 표정 화면 검사도 통과했다. |
-| 클라우드 감독·글리치 | 이번 작업본의 운영 소스 164개가 직전 감독 실측 복사본과 일치했다. 그 실측에서 Gemini가 만든 입력창 변화 → 가짜 닫기 버튼 장면이 정상 답변 뒤 재생돼 1,512ms에 복구됐다. 답변과 초안은 보존됐으며 로컬 재생 판단은 대역이었다. 이번 전체 검사에서도 화면·초안 복구, 중단·동의 변경 및 모션 감소 경로를 확인했다. [클라우드 실측](CLOUD_DIRECTOR_LIVE_CHECK.md) |
-| 앱 밖 연출·사용량·알림 | 특별 접근 허용 후 다른 앱 위의 얼굴이 1,013ms 동안 표시되고 터치가 아래 앱에 전달됐다. 채팅 후 앱을 나간 실제 예약 흐름도 통과했다. 시스템 알림 중복 방지·복귀 시 제거, 선택한 앱의 알림 수신·권한 철회, 사용정보 접근 철회 및 체크포인트를 검사했다. 런처에서 바로가기 고정·변경·복원 후 앱 열기도 통과했다. |
-| 사진 정리 | 중복 그룹에 한 장 이상 남기는 조건, 선택·취소·재생성·확인 중 원본 변경을 검사했다. 다른 앱 소유의 사본은 사진 읽기만 허용하면 원본 비교 단계에서 검사가 멈췄고, Android의 원본 비교 권한까지 허용하면 선택한 사본만 이동하고 보존본이 남았다. 특정 인물 정리는 권한을 아직 주지 않은 상태에서 시작해 기준 사진·후보 검토·시스템 확인·선택분 휴지통 이동까지 통과했다. |
-| 추억 퀴즈·캡처 검색 | 여행 사진 선별, 문항 10개 상한, 위치 권한 허용·거절 각각의 퀴즈 흐름을 확인했다. 선택한 캡처를 오프라인에서 검색해 원문 위치를 표시하고, 보관함에서 뺀 뒤 진행 중이던 검색 결과도 사라졌다. |
-| 문서·개인정보·공유 | 합성 PDF·텍스트의 격리 읽기와 페이지 출처, 지원하지 않는 자료 처리, 한·영 OCR, 마스킹·지우기 후 원본 보존, 가공된 PNG만 공유하는 경로가 통과했다. 공유된 답변과 검토 결과의 분리·복원은 Android 공유 입력으로 확인했다. 외부 챗봇 앱에서의 실제 발송·회수는 이번 검증 범위 밖이다. |
-| 음성·설정 도움 | 비행기 모드에서 실제 로컬 TTS 오디오를 한국어 STT에 입력해 한글 문장이 일치했다. 자동·수동 읽기, 입 모양 변화와 중단을 확인했다. 설정 안내에서 AOD 검색으로 이동하고 돌아오는 흐름은 개별 재실행에서 통과했다. 사람의 실제 발화·청취 및 제조사별 설정 화면은 미측정이다. |
+| Chat and first use | With on-device AI unready, the demo was chosen explicitly and the pending question got exactly one reply. Draft and history kept across Korean/English switching and setting, theme and chat mode changes. Switching to Korean after a first English greeting passed on re-check in a fresh install. Jumping to the latest message while reading older ones passed when rerun alone. |
+| Rooms, memory and storage | Messages and drafts separated between rooms, search of earlier chats, memory source check and consent withdrawal, exclusion of cancelled replies, and reopening and deletion of the encrypted store passed. The scope of PC Gemma Korean recall and Galaxy checks is in [separate measurements](LOCAL_MODEL_DEVICE_VERIFICATION.md). |
+| Avatar | On Sprint 3, three real images were generated from the default appearance options. The three PNGs differed, and after applying the second candidate and reopening the controller the selected PNG matched. A smile and a fearful blank face were created on the device from that face and restored. Survey and candidate screens were checked separately with mock images. Expression screen checks across stages and recovery passed in ordinary chat. |
+| Cloud director and glitch | All 164 production sources of this working copy matched the copy used for the preceding director measurement. In that measurement, a Gemini-designed input field change → false dismiss button scene played after the normal reply and recovered at 1,512 ms. Reply and draft were preserved; the local playback decision was a test double. This full run also checked screen and draft recovery, interruption, consent change and reduced motion. [Cloud measurement](CLOUD_DIRECTOR_LIVE_CHECK.md) |
+| Outside effects, usage and notifications | After special access was granted, the face over another app showed for 1,013 ms and touches reached the app below. The real scheduling flow after chatting and leaving also passed. Checked: no duplicate system notifications and removal on return, notification access for chosen apps and its withdrawal, usage access withdrawal and checkpoints. Pinning, changing and restoring the shortcut in the launcher and then opening the app passed. |
+| Photo cleanup | Checked that duplicate groups keep at least one photo, and selection, cancellation, regeneration and original changes during confirmation. For copies owned by another app, with photo read access only the check stopped at comparing originals; with Android's original comparison permission, only the selected copy moved and a kept copy remained. Cleanup by a specific person started without permissions and passed through reference photo, candidate review, system confirmation and trashing the selection. |
+| Memory quiz and screenshot search | Travel photo selection, the 10-question limit and the quiz flow with location permission granted and denied were checked. Selected screenshots were searched offline with original text positions shown, and results of an in-progress search disappeared after removal from the vault. |
+| Documents, privacy and sharing | Isolated reading of synthetic PDF and text with page sources, handling of unsupported material, Korean and English OCR, preservation of originals after masking and erasing, and sharing only the processed PNG passed. Separation and restoration of shared replies and review results were checked with Android share input. Actually sending and retracting in an external chatbot app is outside this check. |
+| Voice and setting help | In airplane mode, real local TTS audio fed into Korean STT matched the Korean sentence. Automatic and manual reading, mouth movement and stopping were checked. Navigating from setting guidance to the AOD search and back passed when rerun alone. Real human speech and listening and manufacturer-specific settings screens were not measured. |
 
-## 최초 검사에서 재현한 세 문제
+## Three problems reproduced in the first run
 
-1. **답변에서 말풍선으로 옮겨가는 커서**. 스크립트 감독은 SIGNAL_LOSS 장면과 기호 경로를 반환했다. 그러나 두 채팅 방식 모두에서 검사가 기다린 커서 요소를 관찰하지 못했다.
-2. **입력 점 세 개가 빈 말풍선으로 바뀌는 연출**. ECHO 장면이 활성화되고 종료된 사실은 관찰했다. 두 채팅 방식 모두에서 점 세 개가 표시되는 검사가 시간 초과됐다. 두 사례 모두 계획 생성 이후의 문제다. 짧은 연출이 그려지지 않는지, 화면 검사에서 놓치는지는 프레임 단위 확인이 더 필요하다.
-3. **터미널 표정 구분**. 같은 512×512 가상 초상화로 일반 채팅의 단계별 표정 검사는 통과했다. 터미널에서는 동반자 단계의 미소 화면이 RGB 비교에서 원본에 더 가깝게 나왔다. 현재 검사가 터미널 변환 전 이미지를 기준으로 삼으므로, 이 결과만으로 앱이 잘못된 표정 이미지를 선택했다고 판단할 수 없다.
+1. **Cursor moving from reply to bubble.** The scripted director returned a SIGNAL_LOSS scene and a glyph route. In both chat modes the test never observed the cursor element it waited for.
+2. **Three typing dots turning into an empty bubble.** The ECHO scene was observed starting and ending. In both chat modes the check for three dots timed out. Both cases are after plan creation. Whether the short effect is not drawn or the screen test misses it needed frame-level checking.
+3. **Terminal expression distinction.** With the same 512×512 fictional portrait, stage-by-stage expression checks passed in ordinary chat. In the terminal, the companion-stage smile measured closer to the original in an RGB comparison. The test compared against the image before terminal conversion, so this alone does not show the app chose the wrong expression.
 
-## 세 문제 수정 후 에뮬레이터 재검사
+## Emulator re-check after fixing the three problems
 
-API 36 에뮬레이터에 최신 디버그 APK를 설치하고 터미널·일반 채팅에서 아래 세 시나리오를 각각 실행했다. 6회 모두 통과했다. 두 연출은 스크립트 감독으로 재현했다. 같은 터미널 설치에서 세 시나리오를 초기화 없이 연달아 실행한 검사도 3/3 통과했다. 관련 에뮬레이터 회귀 검사 27개와 단위 테스트 531개가 통과했고, 디버그 앱·테스트 APK 빌드 및 Android Lint가 완료됐다(Lint 오류 0, 경고 41, 참고 1).
+The latest debug APK was installed on an API 36 emulator and the three scenarios below were run in terminal and ordinary chat. All six runs passed. The two effects were reproduced with the scripted director. Running the three scenarios back to back in the same terminal install without resetting also passed 3/3. 27 related emulator regression checks and 531 unit tests passed, and the debug app and test APK builds and Android lint completed (0 lint errors, 41 warnings, 1 note).
 
-- **커서 이동.** 기존 검사는 Compose가 유휴 상태가 될 때까지 기다려 짧은 장면을 놓쳤다. 이제 화면을 그리는 순간의 표시 영역을 수집한다. 답변의 커서가 먼저 나타나고 그 아래 말풍선으로 옮겨졌다. 두 커서가 동시에 보인 프레임은 없었고 복구 후 초안·입력 포커스·대화 기록이 유지됐다.
-- **점 세 개 → 빈 말풍선.** 같은 방식으로 점 세 개와 빈 말풍선의 순서를 확인했다. 두 단계가 동일한 크기로 그려지도록 수정했다. 복구 후 임시 말풍선이 사라졌고 사용자 메시지와 MIRA 답변은 각각 한 건이었다.
-- **터미널 미소.** 일반 대화 중 모든 감정을 무표정으로 치환하던 터미널 경로에서 미소를 보존한다. 기본 초상화의 입 모양과 로컬 사진 표정 생성기의 입꼬리 보정을 조정했다. 테스트 기준에도 터미널과 같은 픽셀 변환을 적용했다. 512×512 가상 초상화로 각 모드에서 9개의 실제 헤더 화면을 캡처했다. 원본·미소·공포 무표정과 복구 후 원본이 모두 예상 이미지와 일치했다.
+- **Cursor movement.** The old test waited for Compose to become idle and missed short scenes. It now collects visible regions at the moment of drawing. The cursor on the reply appears first and then moves to the bubble below. No frame showed both cursors, and draft, input focus and history were kept after recovery.
+- **Three dots → empty bubble.** The order of three dots and the empty bubble was checked the same way. Both phases were changed to draw at the same size. The temporary bubble disappeared after recovery, with one user message and one MIRA reply.
+- **Terminal smile.** The terminal path that replaced every emotion with a blank face during ordinary chat now keeps the smile. The default portrait mouth and the mouth-corner adjustment of the local photo expression generator were tuned. The same pixel conversion as the terminal was applied to the test reference. With a 512×512 fictional portrait, nine real header screens were captured per mode. Original, smile, fearful blank face and the original after recovery all matched the expected images.
 
-실제 Gemini Nano 한국어 대화·회상·감독의 재생/보류/건너뛰기 판단, Play Integrity 운영 환경, 일반 사용자의 얼굴 인식 정확도와 OEM별 동작은 이번 결과로 확정할 수 없다. PC Gemma의 회상 성공 기록과 Android 음성 인식 성공은 서로 다른 실행 경로다.
+Korean dialogue, recall and play/hold/skip decisions on real Gemini Nano, a Play Integrity production environment, face recognition accuracy for ordinary users and per-OEM behavior cannot be established by these results. The PC Gemma recall success and the Android speech recognition success are different execution paths.

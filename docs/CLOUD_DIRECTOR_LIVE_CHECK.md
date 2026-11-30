@@ -1,127 +1,78 @@
-# 실제 클라우드 공포 감독 연결 검증 준비
+# Cloud scene director: live connection checks
 
-## 2026-11-28 수정 후 로컬 검증
+## November 28, 2026: local verification after fixes
 
-아래 실측에서 두 번 거절된 응답 원문은 보존하지 않아 해당 필드를 역추적할 수 없다. 대신 당시처럼 여덟 가지 화면 효과만 제공하는 조건에서 재현 가능한 불일치를 수정했다. Firebase 응답 형식 자체가 허용된 효과와 표정만 제공하며, 감독이 시작·중간·끝과 속도를 선택한다. 경로·레이어·부가 동작을 설계할 수 있는 조건은 기존 명령 형식을 사용한다. 교정에는 잘못된 명령 위치·문법·효과·허용 시간에 대한 단서가 포함된다. 최종 검토의 SKIP은 유효한 결정이며 계측 결과에서 교정 실패와 구별한다.
+The raw text of the two rejected responses in the measurement below was not kept, so the failing fields cannot be traced. The reproducible mismatch under the same conditions (only eight screen effects offered) was fixed: the Firebase response schema now offers only permitted effects and faces, and the director chooses opening, middle, ending and pace. Conditions that allow routes, layers or additional actions use the command format. Correction hints name the wrong position, grammar, effect or duration. A final SKIP review is a valid decision, recorded separately from correction failure.
 
-서로 다른 효과를 쓰는 두 단계 조합 504개가 검사를 통과했고, 같은 효과를 되풀이한 72개는 거절됐다. 단위 테스트 541개, 디버그 빌드, Android lint가 통과했다. Android 에뮬레이터에서 선택형 장면의 말풍선 이동 → 터미널 초기화 → 복구와 기존 기호 이동 장면의 중단·복구를 검사했다. 첫 기동의 시스템 UI 응답 대기창을 정리한 뒤 두 화면 검사가 모두 통과했고 원래 답변·초안·기록이 보존됐다. 수정 후 화면 검사는 로컬 테스트 장면을 사용했다. 실제 Gemini 채택률은 재측정 전이다.
+All 504 two-beat combinations of different effects passed and 72 repeated-effect combinations were rejected. 541 unit tests, the debug build and Android lint passed. On an emulator, option-based scenes (bubble movement → terminal reset → recovery) and the existing glyph movement scene including interruption were checked, preserving the reply, draft and history. These UI checks used local test scenes; the real Gemini acceptance rate was not re-measured.
 
-## 2026-11-28 일상 대화 뒤 인터페이스 오류 연출 실측
+## November 28, 2026: interface faults after everyday chat
 
-Sprint 3 프로젝트 `fb-ailogic26vrt-3329`의 `gemini-3.5-flash-lite`와 `MIRA_Sprint3` 에뮬레이터에서 검사했다. App Check 디버그 토큰 교환에 2.454초가 걸렸다. 대화는 기기 측 합성 예문을 사용했고 매번 답변이 실제 채팅 화면에 보이는지 확인했다. 감독이 받은 정보는 동일한 추상 화면 조건이었다. 헤더 어긋남, 제목 말림, 구분선 어긋남, 입력란 테두리 잔상, 말풍선 이동, 글자 크기 변화, 초상화 접근, 터미널 초기화의 여덟 효과를 열어 두었다.
+Project `fb-ailogic26vrt-3329`, `gemini-3.5-flash-lite`, emulator `MIRA_Sprint3`. The App Check debug token exchange took 2.454 s. Synthetic on-device conversation was used and each reply was confirmed visible. The director received the same abstract screen conditions with eight effects open.
 
-| 기기에서만 사용한 대화 | 초안 | 교정 또는 최종 검토 | 화면 재생 |
+| Conversation used only on the device | Draft | Correction or final review | Playback |
 | --- | --- | --- | --- |
-| 기차에서 읽을 책 | INVALID_CHOICE | 교정도 INVALID_CHOICE | 없음 |
-| 달걀과 밥으로 만드는 점심 | ACCEPTED | Gemini 검토 결과 SKIP | 없음 |
-| 짧은 산책 준비물 | INVALID_CHOICE | 교정도 INVALID_CHOICE | 없음 |
+| A book to read on the train | INVALID_CHOICE | correction also INVALID_CHOICE | none |
+| Lunch from eggs and rice | ACCEPTED | Gemini review: SKIP | none |
+| Packing for a short walk | INVALID_CHOICE | correction also INVALID_CHOICE | none |
 
-초안 3회, 교정 2회, 최종 검토 1회로 실제 모델을 총 6회 호출했다. 검토에서 건너뛴 점심 장면의 세부 동작은 당시 기록하지 않았다. 두 교정 실패의 구체적인 필드도 이 결과만으로 특정할 수 없다. 모델 응답 원문은 저장하지 않는다. 대화 답변과 로컬 재생 판단은 테스트 대역을 사용했다.
+Six real model calls (3 drafts, 2 corrections, 1 review). A separate offline control drew draft echo → false dismiss → status display at 0, 550 and 1005 ms and recovered at 1768 ms; two other combinations showed each beat and recovery. Reply, unsent draft and history were preserved in all three. 539 unit tests, build and lint passed.
 
-별도 오프라인 대조군에서는 초안 잔상 → 가짜 닫기 → 상태 표시가 첫 효과 기준 0ms, 550ms, 1005ms에 그려졌고 1768ms에 복구됐다. 말풍선 이동 → 터미널 복구로 끝나는 조합과 초상화 접근 → 글자 크기 변화 → 문장부호 흉내 조합도 화면에서 각 단계와 복구를 확인했다. 세 대조군에서 답변·미전송 초안·저장 기록이 보존됐다. 실시간 측정은 첫 대조군만 해당한다. 별도 화면 캡처 검사에서도 평범한 답변 → 오른쪽으로 이동한 말풍선 → `mira/chat · frame lost` 터미널 → 원래 답변과 입력 초안 순서를 확인했다. 구간별 캡처는 검사 시계를 멈춘 상태에서 얻었다. Android 빌드·lint 성공, 단위 테스트 539개 통과.
+## November 28, 2026: director variety on the contest project
 
-## 2026-11-28 Sprint 3 감독 조합 비교
+After a debug App Check exchange, `gemini-3.5-flash-lite` received three fictional emotions once each with identical effects, intensity and history. No human emotion or real conversation was used.
 
-`fb-ailogic26vrt-3329`에서 App Check 디버그 토큰을 교환한 후 `gemini-3.5-flash-lite`에 가상 감정 세 가지를 각각 한 번 제시했다. 허용 효과, 강도, 직전 장면 이력은 동일하게 두었다. 아래 결과는 모델이 설계·검토하고 기기가 채택한 계획이다. 사람의 감정이나 실제 대화는 사용하지 않았다.
-
-| 가상 감정 | 첫 초안 | 교정 | 최종 계획 |
+| Fictional emotion | First draft | Correction | Final plan |
 | --- | --- | --- | --- |
-| 차분함 | INVALID_CHOICE | INVALID_CHOICE | 채택하지 않음 |
-| 친근함 | 통과 | 생략 | 배경 효과를 동반한 멈춤 → 초상화 지연 → 초상화 정지 |
-| 질투 | 통과 | 생략 | 초상화 지연 → 초상화 정지 |
+| Calm | INVALID_CHOICE | INVALID_CHOICE | not accepted |
+| Friendly | accepted | not needed | pause with backdrop → portrait lag → portrait freeze |
+| Jealous | accepted | not needed | portrait lag → portrait freeze |
 
-첫 초안 2/3 통과, 교정 1회 중 채택 0회, 최종 2/3 채택. 순서와 화면 동작을 기준으로 2개 조합이지만 같은 두 동작으로 끝났다. 두 계획 모두 직접 그리는 선, 모양 변형, 연속 이동 경로, 경유지 반응을 선택하지 않았다. 모델 호출은 초안 3회·교정 1회·검토 2회였다. 거절된 응답의 원문은 보관하지 않아 어느 필드에서 실패했는지는 확정할 수 없다. 이 검사는 장면 설계까지만 다루며 실제 화면 재생이나 Nano의 맥락 판단은 측정하지 않았다.
+Two of three final plans were accepted, both ending in the same two actions, with no drawn lines, morphs, routes or reactions chosen. Calls: 3 drafts, 1 correction, 2 reviews. This covers design only. The current version no longer sends relationship stage or emotion to the cloud. `FirebaseStoryDirectorConnectionTest.measureThreeSyntheticDirectorTrials` compares three independent samples when given `verifyDirectorDiversity=true` and the exact project ID, using at most nine model requests.
 
-위 표는 당시 감정 필드를 포함한 버전의 실측이다. 현재 버전은 관계 단계와 감정을 클라우드에 보내지 않는다. `FirebaseStoryDirectorConnectionTest.measureThreeSyntheticDirectorTrials`는 동일한 추상 화면 조건으로 독립된 표본 세 개를 비교한다. 승인된 Sprint 3 테스트 빌드에서 계측 인자 `verifyDirectorDiversity=true`와 정확한 프로젝트 ID를 함께 제공해야 동작한다. 한 번 실행하면 초안·교정·검토를 합해 최대 9회의 모델 요청이 발생한다.
+## November 28, 2026: measurement on the contest project
 
-## 2026-11-28 대회 Sprint 3 프로젝트 실측
+A copy of the working tree with only the text director enabled exchanged an App Check debug token with `fb-ailogic26vrt-3329`. One scene designed and reviewed by `gemini-3.5-flash-lite` was checked at normal speed on an emulator.
 
-현재 MIRA 작업본을 별도 복사해 텍스트 감독만 활성화했다. 대회 프로젝트 `fb-ailogic26vrt-3329`의 App Check 디버그 토큰 교환이 성공했다. Android 에뮬레이터에서 `gemini-3.5-flash-lite`가 설계하고 검토한 한 장면을 기본 재생 속도로 확인했다.
-
-| 관찰 | 결과 |
+| Observation | Result |
 | --- | --- |
-| 일반 답변 표시 후 재생 | 허용 후보 세 개 중 입력창이 바뀌어 보이는 효과 400ms(STARE), 가짜 닫기 버튼 300ms(ORIGINAL) 순으로 계획이 승인됨 |
-| 화면에 나타난 시점 | 첫 효과를 기준으로 각각 0ms와 395ms. 1,512ms에 정상 화면 확인 |
-| 대화 보존 | 일반 답변, 작성 중이던 초안, 대화 기록이 복구 전후 일치 |
-| 대조 검사 | 에뮬레이터의 Android 시스템 UI 대기 창으로 첫 검사가 화면 포커스에서 시간 초과됨. 창을 닫은 뒤 고정 계획 3단계가 순서대로 나타나 1,795ms에 복구됨 |
+| Playback after the normal reply | Approved plan: input field disguise 400 ms (STARE), false dismiss button 300 ms (ORIGINAL) |
+| On screen | First effect at 0 ms, second at 395 ms, normal screen at 1,512 ms |
+| Conversation | Reply, unsent draft and history identical before and after |
+| Control | The first run timed out behind an Android system dialog; after closing it, a fixed three-beat plan played and recovered at 1,795 ms |
 
-대화 답변과 기기의 재생 판단은 고정된 테스트 대역을 사용했다. 클라우드 생성·검토, 앱의 계획 검증, 화면 재생·복구는 실제 경로다. 토큰 교환은 서버 측 App Check 강제 적용 여부를 입증하지 않는다. 이 한 장면의 결과만으로 장면 다양성이나 장기 성공률을 평가할 수 없다.
+The chat reply and playback decision used fixed test doubles; cloud generation and review, plan validation and screen playback were real. Token exchange does not prove server-side App Check enforcement, and one scene cannot measure variety or success rate.
 
-## 2026-11-25 추가 검증 · Spark 프로젝트
+## November 25, 2026: Spark project check
 
-현재 작업본의 기기 내 사전 준비 흐름에서 합성 상황 세 가지를 사용했다. 실제 Gemini에 건넨 데이터는 허용 효과, 강도, 장면 이력 등 추상 상태뿐이다. 프로젝트는 mira-84558, 이미지 생성은 껐다.
+Three synthetic situations on project `mira-84558`, with image generation off; the model received only abstract state.
 
-| 조건 | 실제 결과 | 검증 범위 |
+| Condition | Result | Scope |
 | --- | --- | --- |
-| 일반 글리치 장면 | 가짜 취소 버튼 → 상태 표시 이상. 첫 화면 기준 0ms, 613ms에 관찰하고 1,479ms에 정상 복구 | 실제 Android 화면, 원문과 미전송 초안 보존. 대화·로컬 승인은 테스트 대역 |
-| 문자 효과 허용, 화면 장식과 확대 끔 | INVALID_CHOICE로 초안 거절 | 실행되지 않음. 원문 응답을 기록하지 않아 어떤 필드에서 실패했는지는 미확정 |
-| 직전 장면 중단 | 글자 왜곡 → 정지 → 오류 문자 → 아바타 정지. 2,200ms 계획, 강도 상한 1 | 기기 검증 및 복구 시간표 통과. 화면 재생은 미실행 |
+| Ordinary glitch scene | False cancel button → status fault, seen at 0 and 613 ms, recovered at 1,479 ms | Real Android screen; reply and draft preserved; dialogue and local approval were doubles |
+| Text effects allowed, screen decoration and close-up off | Draft rejected with INVALID_CHOICE | Not played; failing field unknown |
+| Previous scene interrupted | Text distortion → freeze → glitch text → portrait freeze, 2,200 ms, intensity 1 | Passed validation and recovery timing; not played on screen |
 
-이 실행 후 허용되지 않은 선택 필드는 응답 스키마에서도 제외하고, 선택 구간과 기호 경로의 조건을 프롬프트에 명시했다. 변경한 스키마는 로컬 회귀 검사 대상이며 같은 버전의 추가 실제 호출은 수행하지 않았다.
+Unpermitted optional fields were then removed from the response schema and the conditions stated in the prompt; no further real calls were made with that version.
 
-## 2026-11-25 실제 Gemini 감독과 채팅 화면 검증
+## November 25, 2026: real Gemini director and chat screen
 
-Android 16 에뮬레이터, Firebase 프로젝트 `mira-84558`, 모델 `gemini-3.5-flash-lite`에서 확인했다. App Check 디버그 토큰 교환이 성공했다. 계측 테스트는 화면으로 구별할 수 있는 세 후보를 허용했고, 실제 클라우드 감독이 순서, 표정, 진행 속도를 정했다. 이미지 생성은 꺼 두었다.
+Android 16 emulator, project `mira-84558`, `gemini-3.5-flash-lite`, App Check debug exchange succeeded, image generation off. Three visually distinct candidates were allowed and the real cloud director chose order, faces and pace.
 
-| 방식 | Gemini가 반환하고 기기가 검증한 순서 | 화면에서 확인한 결과 |
+| Mode | Order returned by Gemini and validated | On screen |
 | --- | --- | --- |
-| 각 구간을 멈춰 확인 | 상태 표시 이상 600ms → 입력창 변조 450ms → 가짜 취소 버튼 300ms | 세 요소가 순서대로 나타나고 마지막 구간부터 자동 복구 |
-| 기본 시계로 재생 | 가짜 취소 버튼 300ms → 입력창 변조 450ms → 상태 표시 이상 600ms | 첫 요소가 그려진 시점 기준 0ms → 288ms → 755ms. 정상 화면은 1,674ms에 관찰 |
+| Paused at each beat | status fault 600 ms → input disguise 450 ms → false cancel 300 ms | Three elements appeared in order and recovered |
+| Real clock | false cancel 300 ms → input disguise 450 ms → status fault 600 ms | 0 → 288 → 755 ms from the first draw, normal screen at 1,674 ms |
 
-두 번째 장면의 스타일·전달 방식은 `SIGNAL_LOSS / HESITANT`, 표정 지시는 `ORIGINAL → SMILE → STARE`였다. 장면의 계획 길이 1,650ms에는 마지막 복구 시간 300ms가 포함된다. 시간은 Android 그리기 콜백에서 해당 Compose 요소가 화면 영역에 있음을 관찰한 값이다. 개별 표정의 픽셀이나 물리 디스플레이의 광출력은 측정하지 않았다.
+The second scene used `SIGNAL_LOSS / HESITANT` with faces `ORIGINAL → SMILE → STARE`; its 1,650 ms plan includes 300 ms recovery. Times are Compose draw observations, not display light output. Two of three director sessions were validated and played; the first real-clock attempt logged `CANCELLED_OR_TIMED_OUT` and the retry succeeded. The normal reply appeared before the cloud request and draft and history matched afterwards. Dialogue and the `PLAY` approval were test doubles. Nano decisions on the S25+ and server-side App Check enforcement were out of scope.
 
-실제 감독 세션 세 번 중 두 번이 계획 검증 및 재생에 성공했다. 기본 속도 검사 첫 시도는 계획 반환 전에 취소되었고, 앱 로그는 `CANCELLED_OR_TIMED_OUT`을 기록했다. 같은 조건의 재시도에서 위의 실측 결과를 얻었다. 성공한 두 실행에서 평범한 답변이 클라우드 요청 전에 먼저 보였고, 종료 후 미전송 초안과 대화 기록이 원문과 같았다.
+Reproduce with `FirebaseDirectorPlaybackTest#livePlanPlaysOnChatScreen` on a debug build with the cloud director on, passing `verifyCloudDirector=true` and `expectedProjectId` (`observeRealtime=true` observes real-clock frames). `offlineControlPlaysOnChatScreen` is a synthetic control.
 
-대화와 재생 승인은 합성 대사와 고정 `PLAY`를 쓰는 테스트 대역이다. 클라우드 계획, 로컬 계획 검증, MIRA 화면 재생·복구는 실제 경로를 사용했다. Galaxy S25+의 Nano 판단, App Check 서버 측 강제 적용 및 나머지 신규 연출은 이 검사의 검증 범위 밖이다.
+## November 16, 2026: preparation of the connection test
 
-재현 시 `FirebaseDirectorPlaybackTest#livePlanPlaysOnChatScreen`을 클라우드 감독이 켜진 debug 빌드에서 실행한다. `verifyCloudDirector=true`와 `expectedProjectId`가 필요하다. `observeRealtime=true`는 기본 시계로 프레임을 관찰하며, 생략하면 각 구간을 멈춰 확인한다. `offlineControlPlaysOnChatScreen`은 별도의 합성 대조군이다.
+The automatic director path was already wired: accept a local reply → detect the on-device jealousy event → send permitted abstract state → structured Gemini proposal → local validation → local follow-up → automatic playback and recovery. `FirebaseStoryDirectorConnectionTest` makes no network call by default; with `verifyCloudDirector=true`, a cloud-enabled build and a matching `expectedProjectId` it makes one cloud generation from synthetic enum and numeric state, without retry, validates it with `SceneRules` and `HorrorEventValidator`, checks that reuse, consent withdrawal and stage change block execution, and prints no prompts, responses, tokens or keys. On that date it was only compiled; no real Gemini request was made. Run it only after confirming the project, pricing and quota, with image generation off.
 
-## 이전 연결 검사 준비 기록
-
-2026-11-16 (한국시간)
-
-## 현재 구현과 요청의 관계
-
-자동 감독의 실사용 경로는 이미 연결되어 있다. 일반 로컬 답변 수락 → 기기 내 질투 사건 감지 → 허용된 추상 상태를 클라우드에 전달 → Gemini의 구조화된 장면 제안 → 로컬 검증 → 로컬 후속 답변 → 장면 자동 재생·복구 순서다. 자동 감독이 켜져 있을 때 사용자가 장면마다 적용 버튼을 누를 필요는 없다.
-
-현재 배포하지 않은 기본 debug APK는 CLOUD_ENABLED=false로 실제 감독이 비활성이다. 클라우드 감독은 Gemini 3.5 Flash-Lite의 텍스트/JSON 생성이며, 이미지 생성과 별도다. 공식 문서상 Spark에서 지원되는 무료 제공량으로 시험할 수 있으나 현재 프로젝트의 요금제와 실제 가용 quota 확인이 필요하다. 사용자가 진행 중 Spark/Blaze/대회 임시 계정을 확인하는 질문은 아직 답변 대기 중이다.
-
-## 새 전용 검사
-
-`app/src/androidTest/java/com/aislebyte/mira/FirebaseStoryDirectorConnectionTest.kt`
-
-- 기본 실행에서 네트워크를 호출하지 않는다. verifyCloudDirector=true, CLOUD_ENABLED=true, 명시한 expectedProjectId가 실제 Firebase 프로젝트와 일치할 때만 진행한다.
-- 별도 이미지 플래그가 꺼져 있는지 확인한다.
-- 실제 FirebaseAbstractStoryPlanner를 사용해 enum·숫자·허용 효과만 담긴 합성 상태로 클라우드 생성 1회를 시도한다. 자동 재시도는 없다.
-- 개인 대화 엔진·대화/기억 저장소·사진·외부 앱 기록을 사용하지 않는다.
-- 엄격하게 파싱된 응답을 SceneRules와 HorrorEventValidator로 검증한다.
-- 같은 사건 재사용, 동의 철회 및 단계 변경 후 실행이 차단되는지 확인한다.
-- 장면 끝에 로컬 복구 단계가 있으며 이후 NORMAL이 되는지 확인한다.
-- raw 프롬프트·응답·토큰·API 키를 출력하지 않는다. 성공 시 검증된 효과 enum·스타일·시간만 출력한다.
-- 실제 UI 재생은 이 검사에서 수행하지 않는다. 클라우드 생성 검증과 실제 Nano 대화·UI 통합 검증을 구분한다.
-
-## 이번 실제 결과
-
-- `:core:test :app:assembleDebugAndroidTest :app:lintDebug -PenableCloud=false -PenableAvatarCloud=false --offline`: BUILD SUCCESSFUL.
-- core 123개 결과는 기존 통과 결과 재사용.
-- 새 실제 클라우드 검사: 컴파일 확인만 수행; 실행하지 않음.
-- 실제 Gemini 요청: 0회.
-- 앱의 기본 cloud/image 비활성 상태 유지.
-
-## 프로젝트와 비용 조건 확인 후 진행
-
-1. Firebase 프로젝트 ID·Spark 요금제 또는 제공된 대회 계정의 quota 범위를 확인한다. Blaze에서 발생할 수 있는 비용은 별도 승인 없이 실행하지 않는다.
-2. 이미지 생성은 끈 상태로 `-PenableCloud=true -PenableAvatarCloud=false` 빌드를 준비한다.
-3. 기존 debug 토큰을 등록한 에뮬레이터 또는 실제 기기에서 App Check 연결을 확인한다. 기기마다 별도 debug secret 등록이 필요할 수 있다.
-4. 위 전용 검사를 verifyCloudDirector=true, expectedProjectId=선택한 실제 프로젝트 ID로 1회 실행한다.
-5. 기기 로컬 모델이 준비된 실제 휴대폰에서 실제 기기 AI 모드를 선택한다.
-6. 설정 → 대화와 성격 → OBSESSION, 공포 허용, 강도, 원하는 시각 효과, AI 자동 연출 감독을 선택한다. 개인정보 및 데이터에서 별도 클라우드 서사 동의를 허용한다. 모션 감소 시 자동 감독은 쉬도록 유지한다.
-7. 개인정보 없는 질투 트리거 문장으로 자동 설계·재생·복구를 검증한다. 실제 클라우드와 scripted demo는 별도 기록한다.
-
-AI는 앱에 구현된 효과를 새롭게 조합한다. 앱 코드 생성·임의 스크립트 실행·원문 메시지 변경·단계/동의 변경을 위한 형식은 제공하지 않는다. 현재 사건 종류는 질투 대화와 별도 동의된 AI 앱 사용량 신호이며, 아무 대화에서 무제한으로 장면을 만들거나 지속 백그라운드 요청을 하지는 않는다.
-
-공식 근거:
 - https://firebase.google.com/docs/ai-logic/pricing?api=dev
 - https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
 
-기존 자동 감독 구현·모의 통합 검증: [AUTOMATIC_SCENE_DIRECTOR.md](AUTOMATIC_SCENE_DIRECTOR.md).
+Earlier implementation and mock integration: [AUTOMATIC_SCENE_DIRECTOR.md](AUTOMATIC_SCENE_DIRECTOR.md).

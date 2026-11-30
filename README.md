@@ -1,86 +1,108 @@
 # MIRA
 
-**MIRA (Memory-Integrated Relationship Assistant)**는 개인 대화는 휴대폰에서 처리하고, 추상화한 상태만으로 클라우드가 허구의 장면을 연출하는 Android 인터랙티브 심리 호러입니다. 대화는 평소처럼 이어지다가, 답변이 끝난 뒤 커서가 엉뚱한 곳에 나타나거나 지워진 글자의 잔상이 다른 말풍선에 남습니다. 화면 효과와 별도로 허용한 앱 밖 알림은 허구의 연출이며 언제든 중단하거나 나갈 수 있습니다. Firebase Hybrid AI Hackathon 2026 출품작입니다.
+**MIRA (Memory-Integrated Relationship Assistant)** is an Android interactive psychological horror experience that pairs private on-device conversation with abstract, cloud-directed storytelling. The conversation stays ordinary. Sometimes, after a reply, a cursor lands in the wrong place or a fragment of text lingers in another message. The interface recovers and the conversation continues. Screen effects and separately permitted outside-app notifications are fiction, and you can stop them or leave at any time. MIRA is an entry in the Firebase Hybrid AI Hackathon 2026.
 
-개발자 **SUNGHO CHOI** · 애플리케이션 ID `com.aislebyte.mira` · [English overview](README_EN.md)
+It is made for fans of AI characters and interactive fiction who want continuity without uploading their private chat history. Developer: SUNGHO CHOI. Application ID: `com.aislebyte.mira`.
 
-2026-11-30 기준: Galaxy S25+(`nano-v4-fast`)에서 기기 답변과 클라우드 장면을 결합한 흐름을 임시 계측으로 확인했습니다([실기기 기록](docs/LOCAL_MODEL_DEVICE_VERIFICATION.md)). 이 휴대폰의 App Check 토큰 교환은 거절됐으며, 운영 App Check 강제 적용과 외부 구성요소 권리 검토는 남아 있습니다.
+## Demo video
 
-## 빌드
+[Watch on YouTube](https://youtu.be/MPumsHDyI80)
 
-Android Studio, Java 21, `app/build.gradle.kts`에 지정한 Android SDK가 필요합니다. SDK 경로는 Git에서 제외하는 `local.properties`에 설정합니다. `dev.ps1`은 개발자 PC의 Windows 도구 경로를 사용하는 보조 스크립트이므로, 다른 환경에서는 Gradle wrapper를 직접 실행하세요.
+The video was recorded on a Galaxy S25+ with a local recording build that is not part of this repository. It shows horror portraits prepared in advance instead of live image generation, uses shortened scene intervals, drives the input automatically and adds sound effects in editing. Screens that block screen recording are summarized as slides. The on-device replies and cloud scene requests shown are real.
 
-```powershell
-.\gradlew.bat :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-.\dev.ps1 verify    # 위 검사와 제출 점검 도구 검사
-.\dev.ps1 readiness # 외부 접속 없이 제출 준비의 누락·미검증 항목 표시
+## Status (November 30, 2026)
+
+- **On-device AI:** on a Galaxy S25+, the runtime reported the model `nano-v4-fast`, with SDK-confirmed on-device Korean replies, recent-context recall and directed-scene decisions after a prompt fix on November 30. [Device record](docs/LOCAL_MODEL_DEVICE_VERIFICATION.md)
+- **Hybrid flow:** on the same phone, on-device replies, real cloud scenes, validation, playback and recovery worked with the AI scene director both off and on, in a temporary instrumented run with an in-memory chat. Earlier emulator runs also verified cloud scenes and a debug App Check token exchange.
+- **Not yet verified:** App Check on this phone (its token exchange was refused), App Check enforcement and the third-party rights review.
+
+Scripted dialogue is always labeled and never counts as model inference.
+
+## First launch
+
+1. Choose a language, then a **Terminal** or **Classic chat** layout. The English-only competition build skips this step and opens in the terminal layout.
+2. Set up MIRA's avatar, or skip it. Seven one-question screens cover look, mood, hair length, hair color, eyes, outfit and art style. A cloud-enabled build can then create three portraits after your consent. You can also import your own photo or keep the default avatar.
+
+The app and the scripted demo work without a Firebase configuration file. By default, replies use the **real on-device path, with chat saving off, horror effects off and cloud off**. A real inference request without the setup ends with a setup notice; the app never invents a sentence that looks like an AI reply.
+
+To try the interface, choose **Scripted demo** in the `MIRA` title menu. Demo mode is labeled at the top, and each demo reply is labeled next to its text. Send "I talked to another AI" to get one reply, a screen effect and then the original conversation. **Recover now**, cancelling the request, exiting or going to the background stops an effect.
+
+## How it works
+
+- **Private dialogue** uses Firebase AI Logic with `ONLY_ON_DEVICE`, requesting the Nano 4 Fast preview. A stable on-device model can be selected in diagnostics. There is no cloud fallback for private chat. Memories are saved only when you choose them, and each keeps its source.
+- **Story planning** is a separate `ONLY_IN_CLOUD` adapter. It receives abstract state: stage, emotion, intensity, sequence and trigger. When the AI scene director is on, it also receives the allowed effects and styles and recent plan or interruption metadata. It receives no dialogue, memories, free text or database access.
+- **The app stays in control.** Local code validates every proposal for consent, bounds, cooldown, revision and event uniqueness before anything is shown.
+- **Effects are display-only.** They never change stored messages, copied text or speech. You can recover immediately, reduce motion or leave.
+
+See the [architecture and data boundaries](docs/ARCHITECTURE.md).
+
+## Using the app
+
+- **Settings → Chat mode:** choose Normal or Glitch, then Mild or Moderate intensity. Both modes use the same conversational tone. With motion enabled, brief offline glitches appear three to seven turns apart in Glitch mode.
+- **Glitch effects:** Glitch mode applies the portrait close-up and afterimage, chat effects, the AI scene director and eerie portraits without separate switches. Effect style (Varied, Fracture, Echo, Signal loss), Afterimages & signal loss, Glitch sound effects, a jump scare over other apps and outside-app story notifications remain your choice. Overlay and notification effects need Android permission; Android decides when a notification appears. These options apply to the current session.
+- **Settings → Data controls:** chat saving, chosen memories, recall in chat and, in cloud builds, consent for cloud scenes. With saving allowed, the current and later chats are encrypted on the device. With memory saving also allowed, press **Remember** on your own message. Withdrawing consent deletes the linked records.
+- **Settings → Appearance:** layout, Gothic, Mincho-style or monospace fonts, 90 to 140% text size, four recommended styles (Classic dark, Warm paper, Soft sage, Quiet night), background presets or a custom `#RRGGBB` color, and Reduce motion. Android's animation-off setting is also respected. These choices are stored on the device.
+- Optional tools: voice chat, photo cleanup and memory quizzes, isolated document review, notification summaries and effects based on time spent in other AI apps.
+
+Effect details: [close-up and notices](docs/STAGE3_HORROR_EFFECTS.md), [styles and samples](docs/HORROR_VARIETY.md), [AI scene director](docs/AUTOMATIC_SCENE_DIRECTOR.md).
+
+## Other AI app usage
+
+In Settings → **Other AI app usage**, turn on **Allow usage-based effects** and grant Android usage access. It works only in Glitch mode and is off by default. If you use the official ChatGPT, Claude or Gemini apps for two minutes or more in total and return to MIRA, a validated scene can play, within a 15 minute window and a 30 minute cooldown. App names, package names, usage times and detailed records are never sent to a model or kept as history. The scene is chosen by on-device rules. Turning the consent off stops collection and any running effect.
+
+## Voice chat
+
+Enable voice from the microphone in the chat or in Settings → **Voice chat**. It uses only on-device speech recognition and installed offline speech synthesis and is off by default. Recognized text goes into the input box for you to review and send; it is never sent automatically. Leaving the app, cancelling, deleting data or changing permissions stops voice. Voice quality on physical devices and precise lip sync are not claimed from automated results.
+
+## Cloud features
+
+All cloud features are off by default. Each needs a build flag, your own Firebase project and the relevant in-app consent, and calls may incur charges.
+
+| Build flag | Feature |
+|---|---|
+| `-PenableCloud=true` | Cloud story scenes and the scene director |
+| `-PenableAvatarCloud=true` | Cloud avatar portraits |
+| `-PenableGameCloud=true` | Optional photo-quiz rule suggestion. Gemini receives a fixed request and no photos, metadata, questions, answers or scores |
+
+Cloud story requests have a 60 second cooldown, a per-request timeout and a minimum scene interval you choose in Settings (1, 5, 15 or 30 minutes; default 5). Avatar generation sends only the fixed appearance choices, and you pick which preview to apply.
+
+**Eerie portrait candidates** need both the story and avatar flags.
+
+- Eerie portraits are made automatically in Glitch mode. Allowing Glitch mode is the consent to send the AI portrait generated in this version, which Settings states, and it may incur charges.
+- Imported photos are never sent, and the scripted demo makes no requests.
+- Leaving Glitch mode or cancelling in avatar settings stops it.
+- It makes at most five candidates per portrait, two at a time. Glitch scenes show them in turn, and you can pick which appears next in avatar settings. Candidates are stored encrypted in app-private storage.
+- Quota, authentication, connection and setup errors stop further requests without automatic retry. Cancelling keeps finished images.
+- It continues with a notification after you leave, within Android's short-service limit of about three minutes.
+- This feature has been tested with test doubles only, not with real cloud calls.
+
+## Firebase setup for real inference
+
+1. In the Firebase console, register the Android app `com.aislebyte.mira` and configure the Gemini Developer API in AI Logic.
+2. Put the downloaded configuration at `app/google-services.json`. The Google Services plugin is applied only when it exists. The file is not committed to Git.
+3. Register and enforce App Check. Debug builds use the Debug provider and release builds use Play Integrity. Register debug tokens in the console and never put them in documents, Git or shared logs.
+4. On a supported device, check that AICore, the OS and the model are ready. If the model is downloadable, use the download button in the app.
+5. Measure real inference results, language quality, conversation length and latency separately. Emulator or scripted tests are not Nano verification.
+
+Private dialogue is `ONLY_ON_DEVICE` and never switches to the cloud, even when the model is unready, unsupported or times out. The app requests `OnDeviceModelOption.PREVIEW_FAST`, but AICore chooses the actual model for the device; Nano 4 is not guaranteed on unsupported devices. A step-by-step guide is available [in Korean](docs/FIREBASE_SETUP_KO.md).
+
+## Build
+
+Use Java 21, Android SDK 36 with the minor SDK and build tools listed in `app/build.gradle.kts`, and the included Gradle wrapper. Set your SDK path in `local.properties`. The first build downloads dependencies and generates no AI content.
+
+```text
+./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
-## 처음 실행
+For the English-only competition APK:
 
-처음 켜면 언어와 화면 형태(**터미널** 또는 **일반 챗봇**)를 고릅니다. 영어 전용 대회 빌드는 이 단계 없이 터미널 화면으로 시작합니다. 이어서 아바타를 설정하거나 건너뜁니다. 모습·분위기·머리 길이·머리 색·눈매·옷차림·그림 스타일을 한 화면에 하나씩 묻고, 클라우드 빌드에서는 동의 후 후보 3장을 만듭니다. 내 사진을 가져오거나 기본 아바타를 써도 됩니다.
+```text
+./gradlew :app:assembleDebug -PcompetitionEnglish=true
+```
 
-실제 Firebase 설정 파일 없이도 앱과 스크립트 데모를 사용할 수 있습니다. 기본값은 **실제 온디바이스 경로, 저장 꺼짐, 공포 연출 꺼짐, 클라우드 꺼짐**입니다. 설정이 없는 실제 추론 요청은 설정 필요 안내로 끝나며, AI 응답처럼 보이는 대체 문장을 만들지 않습니다.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk` and needs Android API 31 or later. Installing it does not imply Gemini Nano 4 support. Without a Firebase configuration, on-device mode shows a setup notice instead of inventing a reply, and the scripted demo remains available for interface checks. See the [installation and testing guide](docs/TESTING_EN.md). The `dev.ps1` helper script reflects the developer's Windows tool paths.
 
-UI를 시험하려면 상단 `MIRA` 메뉴에서 `스크립트 데모`를 직접 선택합니다. 데모 모드는 상단에, 개별 데모 응답은 본문 옆에 표시됩니다. 설정 → **대화 모드**에서 일반 또는 글리치를 바로 고를 수 있습니다. 글리치를 선택하고 설정을 닫으면 모션이 허용된 채팅 상단이 잠시 어긋났다 돌아옵니다. 글리치 모드의 가벼운 연출은 3~7턴 간격으로 나타나며 직전 효과는 연속으로 고르지 않습니다. 데모에서 `다른 AI와 이야기했어`를 보내면 답변 한 개가 표시되고, 화면 연출이 끝나면 원문으로 대화를 계속할 수 있습니다. `즉시 복구`, 요청 취소, 앱 종료 또는 백그라운드 전환은 연출을 중단합니다. 사진 정리와 추억 퀴즈에서 갤러리에 접근할 때는 Android 버전별 사진 권한을 요청합니다. 위치 단서를 사용할 때는 사진 위치 접근을 별도로 요청합니다. 앱 사용정보는 설정에서 별도 동의와 OS 접근을 직접 허용한 경우에만 확인합니다.
-
-모션 감소는 설정 → **화면 및 글꼴**에서 켤 수 있습니다. Android의 애니메이션 끄기도 반영하며, 이때 원문을 그대로 보여주고 움직임·메시지 숨김·왜곡을 억제합니다. 실제 통합 경로는 기존 클라우드 빌드 허용과 별도 서사 동의가 있어야 추상 상태를 자동 전송합니다. 기본 빌드의 데모는 실제 클라우드나 Nano를 호출하지 않습니다.
-
-[통합 경험 검증](docs/INTEGRATED_MIRA_EXPERIENCE.md)
-
-글리치 모드를 켜면 아바타 확대·잔상, 채팅 이상 연출, AI 자동 연출 감독, 기괴한 초상화 자동 생성이 별도 스위치 없이 적용됩니다. 설정 → **대화 모드**의 **공포 연출**에서는 `화면 잔상·신호 끊김`, `글리치 효과음`, `앱 밖의 이야기 알림`, `다른 앱 위에 점프스케어 표시`를 선택합니다. 이 네 항목은 기본적으로 꺼져 있고 공포 옵션은 이번 실행에만 적용됩니다. 알림과 점프스케어에는 별도 Android 권한이 필요합니다. 알림은 고정 문구를 사용하며 다른 앱 내용을 조회하거나 모델을 호출하지 않습니다. Android가 시점을 결정하므로 즉시 표시는 보장하지 않습니다. [구현·검증](docs/STAGE3_HORROR_EFFECTS.md)
-
-**오류 연출 스타일**에는 문자 균열·메아리·신호 끊김과 사건마다 번갈아 고르는 `상황에 따라`가 있습니다. 별도 **화면 잔상·신호 끊김**을 켜면 보통 강도 사건에 짧은 화면 잔상을 추가합니다. 모션 감소·즉시 복구를 따르고 복사·음성·화면 읽기·기록에는 원문을 사용합니다. [효과 설명·샘플·검증](docs/HORROR_VARIETY.md).
-
-글리치 모드에서 자동으로 켜지는 **AI 자동 연출 감독**은 허용된 효과의 종류·순서·시간을 계획하고 검증 후 자동으로 재생합니다. 이 모드의 `상황에 따라`는 감독에게 스타일 선택을 맡기며, 직접 고른 스타일·효과 허용·강도는 지킵니다. 클라우드에는 별도 동의 후 추상 상태와 허용 효과·직전 장면 계획/중단 요약만 보냅니다. 일반 모드에서는 꺼지고, 중단 후 다음 계획은 약한 강도로 제한합니다. Firebase 없이 직접 선택하는 스크립트 데모에서는 **모의 자동 연출**로 표시합니다. [사용 방법·검증·실제 연결 한계](docs/AUTOMATIC_SCENE_DIRECTOR.md).
-
-대화 저장에 동의하면 **현재 대화와 이후 대화**가 기기에 암호화 저장됩니다. 기억 저장에 별도로 동의한 뒤 사용자 발언의 `기억하기`를 누릅니다. 기억은 사용자 진술과 원문 출처를 보존하며 객관적으로 검증된 사실로 표시하지 않습니다. 설정에서 회상 허용·기억 수정·삭제·전체 삭제를 제어합니다. 저장 동의 철회 시 연결된 기록을 삭제합니다.
-
-기본 기기 모델은 Nano 4 Fast 프리뷰입니다. 프리뷰를 사용할 수 없으면 설정 → 기기 AI·음성 진단에서 이번 앱 실행에 사용할 안정 버전을 직접 선택할 수 있습니다. 두 모델 모두 온디바이스 전용이며 다운로드는 별도 버튼으로 시작합니다.
-
-## 나만의 MIRA 이미지 생성
-
-설정 → **MIRA 아바타**에서 그림 스타일을 고르거나 취향 질문에 답할 수 있습니다. 별도 동의와 생성 버튼으로 요청을 시작하면 정해진 외형 선택지만 Firebase에 전달합니다. 미리보기를 확인하고 적용할 PNG를 선택하면 앱 전용 백업 제외 저장소에 보관합니다.
-
-이미지 생성은 Firebase AI Logic의 별도 클라우드 경로입니다. 기본 빌드에서는 꺼져 있어 Firebase 설정이 없는 상태에선 생성 버튼을 사용할 수 없습니다. 실제 호출·과금 승인 및 아래 Firebase/App Check 설정을 준비한 후 `-PenableAvatarCloud=true`로 빌드해야 활성화됩니다. 서사 생성의 `-PenableCloud=true`와는 별개입니다. 자동 재시도는 없으며, 자동 생성은 아래의 선택형 공포 초상화 후보에만 있습니다.
-
-사진 추억 퀴즈의 출제와 채점은 오프라인에서도 기기에서 처리합니다. Firebase AI Logic과 App Check를 설정한 프로젝트에서 `-PenableGameCloud=true`로 빌드하면, 사용자가 요청한 경우에 한해 Gemini가 날짜·장소 중 어떤 문제를 우선할지와 보기 수(2~4개)를 제안합니다. 매번 같은 규칙 요청을 보내며 사진 선택, 촬영 정보, 위치 권한, 문제 수, 정답, 점수는 전달하지 않습니다.
-
-기본 표정은 기기 안에서 만듭니다. 클라우드 감독과 이미지 생성을 모두 켠 빌드(`-PenableCloud=true -PenableAvatarCloud=true`)에서는 이 버전에서 생성해 적용한 AI 아바타로 **감독에게 글리치 초상화 맡기기**를 사용할 수 있습니다. 사용자가 확인하면 Gemini가 연출안을 쓰고, 이미지 모델이 그 지시로 초상화 한 장을 편집합니다. 완성되면 공포 표정으로 저장해 글리치 장면에서 다시 사용합니다. 갤러리에서 가져온 사진과 출처를 확인할 수 없는 이전 아바타는 기기에서만 처리합니다.
-
-같은 빌드에서 글리치 모드를 켜면 **기괴한 초상화 자동 생성**이 적용됩니다. 글리치 모드를 허용하는 것은 이 버전에서 생성해 적용한 AI 아바타를 클라우드로 보내는 데 동의하는 것이고 비용이 들 수 있으며, 설정 화면에 이 내용을 표시합니다. 한 아바타에 후보를 최대 5장 만들며(두 장씩 요청, 후보마다 연출안과 이미지 편집을 요청), 장면마다 후보를 차례로 보여 주고 아바타 설정에서 다음에 보일 이미지를 고를 수 있습니다. 후보는 앱 전용 저장소에 암호화해 보관하고, 후보가 이미 있는 아바타는 다시 만들지 않습니다. 사용 한도·인증·연결·설정 오류가 나면 남은 요청을 시작하지 않으며 같은 실행에서는 다시 시도하지 않습니다. 아바타 설정에서 취소하거나 글리치 모드를 끄면 중단하고 완성한 후보는 남깁니다. 앱을 나가도 알림을 표시하며 계속하지만 Android의 짧은 작업 시간 제한(약 3분)이 지나면 끝납니다. 가져온 사진과 스크립트 데모에서는 요청하지 않습니다.
-
-## 다른 AI 앱 사용 후 나타나는 화면 글리치
-
-설정 → **다른 AI 앱 사용정보**에서 `사용량에 따른 연출 허용`을 켜고, Android 사용정보 접근을 직접 허용하세요. **글리치 모드**에서만 작동합니다. MIRA로 돌아와 확인을 시작한 뒤 ChatGPT/Claude/Gemini 공식 앱을 합계 2분 이상 사용하고 다시 돌아오면, 최근 15분 창과 허용 중 30분 쿨다운 안에서 기존 검증된 연출 경로를 실행합니다. 기본값은 꺼짐이며 글리치 모드 진입에 이 권한은 필요하지 않습니다.
-
-현재 기본 빌드에서는 스크립트 데모를 직접 선택해야 모델 호출 없이 경로를 체험할 수 있습니다. 데모도 실제 사용량 조건과 OS 접근을 요구하며 가짜 사용량을 자동 만들지 않습니다. 개발 중 양성 테스트는 합성 사용량임을 별도로 표시했습니다. 실제 사용량 기반 장면은 기기 내 규칙으로 선택하고, 반응은 설치된 온디바이스 모델로 생성합니다.
-
-앱/패키지명·사용 시간·상세 기록은 모델로 보내거나 사용 이력으로 저장하지 않습니다. 앱 내 동의를 끄면 수집과 진행 중 연출을 중단하고 로컬 확인/쿨다운 시점을 삭제합니다. Android 접근은 시스템 설정에서 별도로 회수할 수 있습니다. 자세한 [구현·검증과 집계 한계](docs/APP_USAGE_JEALOUSY.md)를 확인하세요.
-
-## 로컬 음성 대화
-
-채팅창의 마이크 또는 설정 → **음성 대화**에서 이번 실행의 `음성 사용`을 켭니다. 전용 온디바이스 STT와 설치된 오프라인 TTS만 사용하며 기본값은 꺼짐입니다. 마이크 권한을 허용한 뒤 시작을 다시 눌러야 인식합니다. 결과는 확인 후 입력창으로 가져와 수정·전송하며 자동 전송하지 않습니다. 답변 옆 스피커는 저장된 원문을 읽고, 새 답변 자동 읽기는 따로 켤 수 있습니다.
-
-기본 아바타의 입은 재생 상태에 맞춰 움직이며 모션 감소·정지 시 닫힙니다. 생성 이미지에는 테두리 표시를 사용합니다. 앱 이탈·중단·삭제·권한/상태 변경은 음성을 취소합니다. 미지원 기기는 안내와 텍스트 채팅을 유지합니다. 실제 기기의 음성 품질·인식 성공과 정밀 립싱크는 자동화 결과로 주장하지 않습니다. [구현·검증 상세](docs/LOCAL_VOICE.md)를 확인하세요.
-
-## 실제 Firebase 추론 설정
-
-새 프로젝트 생성부터 S25+ 연결·App Check 등록까지는 [Firebase 설정 안내](docs/FIREBASE_SETUP_KO.md)를 따르세요. `./dev.ps1 firebase`로 로컬 상태를 확인하고 `./dev.ps1 signatures`로 현재 debug 지문을 볼 수 있습니다. [로컬 준비 검증 결과](docs/FIREBASE_PREPARATION_RESULTS.md)는 실제 서버 연결 검증과 구분합니다.
-
-1. Firebase 콘솔에서 Android 앱 `com.aislebyte.mira`를 등록하고 AI Logic의 Gemini Developer API를 구성합니다.
-2. 내려받은 실제 설정 파일을 `app/google-services.json`에 둡니다. 설정이 있을 때만 Google Services 플러그인을 적용합니다. 파일은 Git에 포함하지 않습니다.
-3. App Check를 등록·적용합니다. debug는 Debug provider, release는 Play Integrity provider를 사용합니다. debug 토큰은 콘솔에 직접 등록하고 문서·Git·공유 로그에 넣지 않습니다.
-4. 공식 지원 단말에서 AICore·OS·모델 준비 상태를 확인합니다. 다운로드 가능한 상태에는 앱의 다운로드 버튼을 사용합니다.
-5. 실제 추론 결과·한국어 품질·대화 길이·지연을 별도로 측정합니다. 에뮬레이터나 스크립트 테스트는 Nano 검증이 아닙니다.
-
-개인 대사는 `ONLY_ON_DEVICE`입니다. 모델 준비 실패·미지원·타임아웃에도 클라우드로 전환하지 않습니다. Nano 4를 겨냥해 `OnDeviceModelOption.PREVIEW_FAST`를 지정하되 실제 모델은 AICore가 지원 단말에 따라 선택합니다. Nano 4 사용을 강제하거나 지원하지 않는 단말에서 보장하지 않습니다.
-
-클라우드는 기본적으로 비활성화되어 있습니다. 사용하려면 `-PenableCloud=true`로 빌드하고 앱에서 추상 상태 전송에 동의해야 합니다. 글리치 모드에서 자동 감독을 켜면 일반 대화도 장면 후보가 되며, 설정 → 데이터 제어에서 장면 한 번 받기를 직접 요청할 수도 있습니다. 앱은 자유 입력·대화·기억·앱 식별자·사진을 받지 않는 타입을 전송하며 요청 간 60초 쿨다운, 설정에서 고르는 클라우드 장면 최소 간격(기본 5분, 1·5·15·30분)과 요청별 타임아웃을 둡니다. 실제 Gemini 호출에는 비용이 들 수 있습니다.
-
-## 버전
-
-| 구성 | 고정 버전 |
+| Component | Pinned version |
 |---|---|
 | Gradle / AGP | 8.14.4 / 8.13.1 |
 | Kotlin / Compose compiler | 2.4.0 |
@@ -90,31 +112,26 @@ UI를 시험하려면 상단 `MIRA` 메뉴에서 `스크립트 데모`를 직접
 | Compose BOM | 2025.10.01 |
 | Activity / Lifecycle | 1.11.0 / 2.9.4 |
 | Room | 2.8.3 |
-| Room 처리기용 kotlin-metadata-jvm | 2.4.0 |
+| kotlin-metadata-jvm for the Room processor | 2.4.0 |
 | Firebase AI / ondevice | 18.2.0 / 16.0.0-beta08 |
 | Firebase App Check | 20.1.0 |
 | Coroutines / JUnit | 1.10.2 / 4.13.2 |
 
-현 Firebase 의존성의 ML Kit `genai-schema`가 Kotlin 2.4 메타데이터를 사용하므로 컴파일러도 2.4로 고정했습니다. [Kotlin 공식 호환성 안내](https://kotlinlang.org/docs/whatsnew24.html), [Android Kotlin/D8/R8 호환표](https://developer.android.com/build/kotlin-support), [R8 공식 배포 안내](https://r8.googlesource.com/r8/+/refs/heads/main/README.md)를 확인해 호환 dex 도구도 지정했습니다.
+## Submission documents
 
-## 글꼴·배경 사용자 설정
+- [Submission description](docs/SUBMISSION_EN.md)
+- [Installation and testing](docs/TESTING_EN.md)
+- [Demo script](docs/DEMO_SCRIPT_EN.md)
+- [Existing work, build period and tools](docs/BUILD_PERIOD_DISCLOSURE_EN.md)
+- [Feature verification record](docs/FEATURE_VERIFICATION_2026-11-28.md) and [verification summary](docs/verification-summary.json)
+- [Evidence checklist](docs/CONTEST_EVIDENCE.md)
 
-추천 스타일 카드에서 `기본 다크`(잉크·고딕), `따뜻한 종이`(크림·명조), `편안한 세이지`(연한 세이지·고딕), `고요한 밤`(네이비·고딕)을 미리 보고 한 번에 적용할 수 있습니다. 글자 크기는 사용자가 정한 값을 유지합니다. 아래 개별 설정을 바꾸면 현재 조합에 맞춰 선택 표시도 갱신합니다.
+Other dated development and verification records in `docs` are mostly written in Korean.
 
-설정 → **화면 및 글꼴**에서 화면 형태, 고딕·명조·고정폭 글꼴, 90–140% 글자 크기, 배경 프리셋 6종 또는 직접 입력한 `#RRGGBB` 색상을 적용할 수 있습니다. 휴대폰의 글자 크기 설정도 함께 반영합니다. 글자·말풍선·입력창·패널과 시스템 표시줄 아이콘은 배경에 맞춰 자동 조정합니다.
+## License and third-party components
 
-선택은 기기에 별도 저장되어 앱 재실행 후에도 유지됩니다. `기본 화면으로 복원`은 화면 설정만 되돌리며 대화·기억·동의를 변경하지 않습니다. 기기 내장 글꼴을 사용하므로 한국어 모양은 기기의 글꼴 지원에 따라 달라집니다. 외부 폰트 파일 가져오기는 포함하지 않습니다.
+Copyright 2026 SUNGHO CHOI. MIRA's own source is licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Third-party SDKs, models, data and images keep their own licenses and terms; see [licensing status](docs/LICENSING_STATUS.md).
 
-## 라이선스
+Android speech recognition and synthesis, Android face detection, ML Kit OCR and image labeling, and the bundled OpenCV face models run outside Firebase AI Logic. Organizer confirmation of their eligibility is pending.
 
-Copyright 2026 SUNGHO CHOI. MIRA의 자체 소스에는 [Apache License 2.0](LICENSE)을 적용합니다([NOTICE](NOTICE)). 외부 SDK·모델·데이터·이미지는 각자의 라이선스와 약관을 따릅니다. 외부 구성요소 검토 상태는 [라이선스 상태](docs/LICENSING_STATUS.md)를 확인하세요.
-
-## 문서
-
-- [영문 제출 설명](docs/SUBMISSION_EN.md) · [영문 설치·검증 안내](docs/TESTING_EN.md) · [시연 대본](docs/DEMO_SCRIPT_EN.md)
-- [기존 작업·대회 기간 변경 고지](docs/BUILD_PERIOD_DISCLOSURE_EN.md) · [제출 URL·영상 길이](docs/submission-manifest.json)
-- [제출 준비 상태](docs/SUBMISSION_READINESS.md) · [증거 체크리스트](docs/CONTEST_EVIDENCE.md) · [검증 요약](docs/verification-summary.json)
-- [구조와 데이터 경계](docs/ARCHITECTURE.md) · [11월 28일 기능 검증](docs/FEATURE_VERIFICATION_2026-11-28.md) · [실기기 검증](docs/LOCAL_MODEL_DEVICE_VERIFICATION.md)
-- 날짜별 개발·검증 기록은 `docs` 폴더에 있습니다.
-
-Firebase API 근거: [Android 하이브리드 시작](https://firebase.google.com/docs/ai-logic/hybrid/android/get-started), [추론 모드·모델 선택](https://firebase.google.com/docs/ai-logic/hybrid/android/configuration-options), [ML Kit 지원 기기](https://developers.google.com/ml-kit/genai#prompt-device), [구조화 출력](https://firebase.google.com/docs/ai-logic/generate-structured-output?platform=android).
+Photo memory quizzes use an offline extract of [Natural Earth Populated Places 1:10m, v5.1.2](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/). The bundled table contains city and town points, country codes, and English and Korean names. A match means proximity within 25 km, not an administrative boundary or street address. The data are [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
