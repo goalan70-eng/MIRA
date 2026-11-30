@@ -385,6 +385,7 @@ internal fun SettingsPanel(
                                                         t("후보 ${count}장이 있어요. 아바타 설정에서 고를 수 있어요.",
                                                             "${if (count == 1) "1 candidate" else "$count candidates"} ready. Choose one in avatar settings.")
                                                     }
+                                                    portraits.notice == com.aislebyte.mira.avatar.AvatarNotice.CANCELLED -> t("후보 만들기를 취소했어요. 껐다 켜면 다시 시작해요.", "Candidate creation canceled. Turn this off and on to start again.")
                                                     portraits.notice != com.aislebyte.mira.avatar.AvatarNotice.NONE -> t("후보를 만들지 못했어요. 껐다 켜면 다시 시도해요.", "Couldn't create candidates. Turn this off and on to retry.")
                                                     else -> null
                                                 }

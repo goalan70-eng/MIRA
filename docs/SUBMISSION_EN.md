@@ -4,7 +4,7 @@
 
 ## Project and audience
 
-**MIRA-Memory-Integrated Relationship Assistant** is an Android interactive psychological horror experience for AI-character and narrative-game players who want conversational continuity without uploading their private chat history.
+**MIRA-Memory-Integrated Relationship Assistant** is an Android interactive psychological horror experience for fans of AI characters and interactive fiction who want conversational continuity without uploading their private chat history.
 
 Players choose the character's ASSISTANT, COMPANION and OBSESSION stages, decide which statements may be remembered, and control fictional effects. The hidden expansion—Monitoring, Isolation, Retention, Attachment—is narrative framing. Consent, stage changes, recovery and exit remain controlled by the app and player.
 
@@ -28,14 +28,14 @@ The demo will show the English interface, explicit stage/consent controls, reduc
 
 ## Implemented but outside the core demo
 
-Encrypted local chat/memory, memory search/correction, appearance presets and the lightweight vector avatar are implemented. An authorized emulator run generated and applied a cloud portrait. Cloud portrait generation requires separate consent. A single generated portrait does not provide automatically rigged eyes or mouth.
+Encrypted local chat/memory, memory search/correction, appearance presets and the lightweight vector avatar are implemented. An authorized emulator run generated and applied a cloud portrait. Cloud portrait generation requires separate consent. An opt-in, session-only setting in Glitch mode can send the current AI-generated portrait to the cloud for up to five eerie candidates; imported photos are never sent. This batch has been tested with test doubles only, not with real cloud calls. A single generated portrait does not provide automatically rigged eyes or mouth.
 
-Optional features include UsageStats, Android speech, photo cleanup and quizzes, isolated document review, a share relay, notification summaries, and cloud-designed games. Android speech and face detection, ML Kit OCR and image labeling, and OpenCV face models run outside Firebase AI Logic. Organizer confirmation is pending for these auxiliary inference paths in the submitted build.
+Optional features include UsageStats, Android speech, photo cleanup and quizzes, isolated document review, a share relay and notification summaries. Android speech and face detection, ML Kit OCR and image labeling, and OpenCV face models run outside Firebase AI Logic. Organizer confirmation is pending for these auxiliary inference paths in the submitted build.
 
 ## Current evidence
 
 - An API 36 emulator run verified Firebase cloud scene generation and recovery, with a test double for the local playback decision. [Scene verification](CLOUD_DIRECTOR_LIVE_CHECK.md)
-- The Firebase cloud game director generated a Korean quiz and an English branching adventure. The app validated and played both locally. Debug App Check token exchange succeeded. Production Play Integrity and server enforcement remain pending. [Game verification](CLOUD_GAME_DIRECTOR_VERIFICATION.md)
+- Debug App Check token exchange succeeded. Production Play Integrity and server enforcement remain pending. [Token exchange record](CLOUD_DIRECTOR_LIVE_CHECK.md)
 - Device-side Gemini Nano 4 inference and the complete physical-device hybrid flow remain pending. [Device verification](LOCAL_MODEL_DEVICE_VERIFICATION.md)
 - The feature report records emulator and unit-test scope, initial failures and follow-up results. [Feature verification](FEATURE_VERIFICATION_2026-11-28.md)
 

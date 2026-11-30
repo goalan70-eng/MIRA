@@ -23,7 +23,6 @@ Reports dated November 13–28 document the work and verification below. The dat
 | Photo cleanup and memory quiz (November 25–28) | Duplicate and reference-person review, Android trash confirmation, local photo quiz with optional location clues | [Feature verification](FEATURE_VERIFICATION_2026-11-28.md), synthetic emulator fixtures |
 | Isolated documents and capture search (November 25–28) | Local PDF/text review, Korean and English OCR, source locations and redacted export | [Feature verification](FEATURE_VERIFICATION_2026-11-28.md), synthetic emulator fixtures |
 | Share relay and notification briefing (November 25–28) | Android share intake and separate review state, selected-app notifications and access revocation | [Feature verification](FEATURE_VERIFICATION_2026-11-28.md). External chatbot delivery and retrieval remain pending. |
-| Cloud game direction (November 28) | Firebase AI Logic produced a Korean quiz and an English branching adventure. The app checked the designs and ran both locally. | [Cloud game verification](CLOUD_GAME_DIRECTOR_VERIFICATION.md). Physical-device Nano remains pending. |
 | Submission preparation | Revised priorities, English drafts, demo/evidence plan and offline metadata checks | SUBMISSION_READINESS.md and the current local change record |
 
 ## External tools, libraries and assets

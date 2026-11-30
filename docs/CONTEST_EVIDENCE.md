@@ -1,6 +1,6 @@
 # MIRA — 실제 증거 체크리스트
 
-Firebase 클라우드 장면·게임 생성과 에뮬레이터 디버그 App Check 토큰 교환 기록을 확보했습니다. 실기기 Nano 4, Play Integrity, 서버 강제 적용, 최종 제출 빌드의 결합 실행은 미검증입니다.
+Firebase 클라우드 장면 생성과 에뮬레이터 디버그 App Check 토큰 교환 기록을 확보했습니다. 실기기 Nano 4, Play Integrity, 서버 강제 적용, 최종 제출 빌드의 결합 실행은 미검증입니다.
 
 ## 기록 원칙
 

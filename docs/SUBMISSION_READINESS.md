@@ -9,7 +9,7 @@
 | 필수 항목 | 준비된 내용 | 남은 근거 |
 |---|---|---|
 | Android에서 Firebase AI Logic으로 Nano 4 실행 | ONLY_ON_DEVICE 어댑터·순서/동의/출처 제어 | 실기기 모델 버전·추론·영어 품질·취소 |
-| 온디바이스·클라우드 활용 | 개인 대화 로컬, 추상 서사 ONLY_IN_CLOUD | 클라우드 장면·게임 실측 기록 확보. 실제 Nano와 결합한 흐름은 미검증 |
+| 온디바이스·클라우드 활용 | 개인 대화 로컬, 추상 서사 ONLY_IN_CLOUD | 클라우드 장면 실측 기록 확보. 실제 Nano와 결합한 흐름은 미검증 |
 | App Check | debug/release 제공자 분리·opt-in 토큰 검사 | 디버그 토큰 교환 기록 확보. 운영 Play Integrity·AI Logic 서버 적용 미검증 |
 | 공개 GitHub/GitLab·오픈소스 라이선스 | 로컬 소스·재현 안내·Apache 2.0 LICENSE | 외부 구성요소 조건 검토·공개 승인·실제 접근 |
 | 영어 앱·제출 자료 | 언어 전환·MIRA 영문 초안 | 실제 답변·설명·시험 안내 최종 검토 |

@@ -35,7 +35,7 @@ class PortraitIdea private constructor(val description: String) {
         val mechanismCount get() = MECHANISMS.size
 
         /** Fixed text only: no conversation, memory, portrait or player data. */
-        val BRIEF = """You are the art director of one still image in a psychological horror game: the portrait of a fictional adult companion whose face has become impossible. You have not seen the portrait. Its hair, neck, clothes, camera crop and dark background stay exactly as supplied. Everything impossible happens inside the facial area.
+        val BRIEF = """You are the art director of one still image in an interactive psychological horror story: the portrait of a fictional adult companion whose face has become impossible. You have not seen the portrait. Its hair, neck, clothes, camera crop and dark background stay exactly as supplied. Everything impossible happens inside the facial area.
 
 Be extreme, strange and precise. Never settle for a subtle expression change, colour filter or glitch overlay. Build a physically impossible solid arrangement of the face itself, such as hollow molds, black voids covering much of the face, exact miniature copies of the same face watching from inside it, inverted or edge-on profiles sharing one head, a single enormous realistic eye, or a vast closed smile where a mouth cannot be. Use one clear hierarchy of large shapes that reads on a 48px round icon and reveals a second, worse relationship when enlarged.
 
@@ -59,7 +59,7 @@ Return only the visual description as plain English prose, 5 to 9 sentences, 500
         }
     }
 
-    fun imagePrompt() = """Edit this fictional adult character portrait into one unsettling analog horror game portrait.
+    fun imagePrompt() = """Edit this fictional adult character portrait into one unsettling analog horror portrait.
 Keep the original hair color and silhouette, neck, clothes, camera distance, crop, dark backdrop and lighting aligned with the reference, readable as a small round icon. If the direction assumes a different character, apply its illusion to the supplied character.
 The horror comes from physically impossible geometry of the face itself, rendered photographically with deep static shadow. Commit to it completely: do not soften it into an ordinary face, a conventional smirk or a decorative effect.
 No injuries, wounds, blood, gore or bodily fluids. No illustrated monster, lettering or collage. Output one image.

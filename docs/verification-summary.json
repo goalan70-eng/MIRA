@@ -1352,7 +1352,7 @@
     "token_exchange_environment": "debug emulator",
     "play_integrity_verified": false,
     "server_enforcement_verified": false,
-    "evidence_report": "docs/CLOUD_GAME_DIRECTOR_VERIFICATION.md"
+    "evidence_report": "docs/CLOUD_DIRECTOR_LIVE_CHECK.md"
   },
   "contest_preparation": {
     "date_kst": "2026-11-15",
@@ -2182,8 +2182,7 @@
       "document_isolation_and_ocr",
       "capture_search",
       "share_relay_input_and_review",
-      "notification_briefing",
-      "cloud_game_director"
+      "notification_briefing"
     ],
     "emulator_instrumentation_initial": {
       "tests": 272,
@@ -2196,10 +2195,6 @@
       "report": "docs/CLOUD_DIRECTOR_LIVE_CHECK.md",
       "real_model_verified": true,
       "local_decision_test_double": true
-    },
-    "cloud_game": {
-      "report": "docs/CLOUD_GAME_DIRECTOR_VERIFICATION.md",
-      "real_model_verified": true
     },
     "physical_nano_4": {
       "report": "docs/LOCAL_MODEL_DEVICE_VERIFICATION.md",
