@@ -11,7 +11,7 @@ The core value is a private conversation that can influence a cloud-directed fic
 ## Why Firebase AI Logic
 
 - Private dialogue uses Firebase AI Logic with ONLY_ON_DEVICE. Relevant source-checked memories and bounded recent context are prepared on the phone. Unsupported or unconfigured inference produces a notice, with no automatic cloud fallback.
-- Story planning uses a separate ONLY_IN_CLOUD adapter. It receives abstract state only: stage, emotion, intensity, sequence and trigger, plus permitted effects, styles and recent plan or interruption metadata when the optional scene director is enabled. It has no access to conversations, memories or personal free text.
+- Story planning uses a separate ONLY_IN_CLOUD adapter. It receives abstract state only: stage, emotion, intensity, sequence and trigger, plus permitted effects, styles and recent plan or interruption metadata for the scene director that Glitch mode turns on. It has no access to conversations, memories or personal free text.
 - Every cloud proposal must pass local type, bounds, sequence, consent, revision and cooldown validation. Scenes are short and always end in recovery.
 - A local reply and bounded, display-only anomalies connect the character to the scene. Stored messages remain unchanged.
 - Debug App Check and release Play Integrity providers are separated.
@@ -35,6 +35,8 @@ Dialogue is generated dynamically; the event contract is deterministic. The demo
 Android speech and face detection, ML Kit OCR and image labeling, and OpenCV face models run outside Firebase AI Logic. Organizer confirmation is pending for these auxiliary inference paths.
 
 ## Evidence and limits
+
+- The demo video was recorded on a Galaxy S25+ with a local recording build that is not part of this repository. It shows horror portraits prepared in advance instead of live image generation, uses shortened scene intervals, drives the input automatically and adds sound effects in editing. Screens that block screen recording are summarized as slides. The on-device replies and cloud scene requests shown are real.
 
 - On November 30, 2026 an instrumented check on a Galaxy S25+ reported the runtime model `nano-v4-fast`, SDK-confirmed on-device inference, Korean replies and correct recent-context recall. Its directed-scene decisions first failed and passed after a prompt and parser fix; on 30 small synthetic Korean and English lines, no line that should not play was chosen to play. English dialogue quality was not checked. [Device record](LOCAL_MODEL_DEVICE_VERIFICATION.md)
 - An API 36 emulator run verified real cloud scene generation and recovery, with a test double for the on-device decision, and a debug App Check token exchange. [Cloud scene record](CLOUD_DIRECTOR_LIVE_CHECK.md)

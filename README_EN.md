@@ -27,7 +27,7 @@ Scripted dialogue is always labeled and never counts as model inference.
 ## Using the app
 
 - **Settings → Chat mode:** choose Normal or Glitch, then Mild or Moderate intensity. Both modes use the same conversational tone. With motion enabled, brief offline glitches appear three to seven turns apart in Glitch mode.
-- **Glitch effects:** Avatar effects, Chat effects, AI scene director, Effect style (Varied, Fracture, Echo, Signal loss), Afterimages & signal loss, Glitch sound effects, a jump scare over other apps and outside-app story notifications. Overlay and notification effects need Android permission. These options apply to the current session.
+- **Glitch effects:** Glitch mode applies the portrait close-up and afterimage, chat effects, the AI scene director and eerie portraits without separate switches. Effect style (Varied, Fracture, Echo, Signal loss), Afterimages & signal loss, Glitch sound effects, a jump scare over other apps and outside-app story notifications remain your choice. Overlay and notification effects need Android permission. These options apply to the current session.
 - **Settings → Data controls:** chat saving, chosen memories, recall in chat and, in cloud builds, consent for cloud scenes.
 - **Settings → Appearance:** layout, fonts, background and Reduce motion.
 - Optional tools: voice chat, photo cleanup and memory quizzes, isolated document review, notification summaries and effects based on time spent in other AI apps.
@@ -46,10 +46,10 @@ All cloud features are off by default. Each needs a build flag, your own Firebas
 
 **Eerie portrait candidates** need both the story and avatar flags.
 
-- **Auto-create eerie portraits (cloud)** is off by default and resets when the app restarts.
-- Turning it on consents to sending the AI portrait generated in this version. Imported photos are never sent, and the scripted demo makes no requests.
-- It runs only in Glitch mode with avatar effects or the jump scare enabled.
-- It makes at most five candidates per portrait, two at a time. The first is applied, and you can pick another in avatar settings. Candidates are stored encrypted in app-private storage.
+- Eerie portraits are made automatically in Glitch mode. Allowing Glitch mode is the consent to send the AI portrait generated in this version, which Settings states, and it may incur charges.
+- Imported photos are never sent, and the scripted demo makes no requests.
+- Leaving Glitch mode or cancelling in avatar settings stops it.
+- It makes at most five candidates per portrait, two at a time. Glitch scenes show them in turn, and you can pick which appears next in avatar settings. Candidates are stored encrypted in app-private storage.
 - Quota, authentication, connection and setup errors stop further requests without automatic retry. Cancelling keeps finished images.
 - It continues with a notification after you leave, within Android's short-service limit of about three minutes.
 - This feature has been tested with test doubles only, not with real cloud calls.

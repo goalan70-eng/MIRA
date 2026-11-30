@@ -15,7 +15,15 @@ data class HorrorNotice(val id: String, val situation: NoticeSituation, val lang
     val plannedAt: Long, val dueAt: Long, val expiresAt: Long, val notification: Boolean = true, val overlay: Boolean = false)
 
 object HorrorEffectsPolicy {
-    /** The explicit cloud option, and only while glitch mode and an image effect are both allowed. */
+    fun glitchActive(loaded: Boolean, mode: ChatMode, horror: Boolean, intensity: Int): Boolean =
+        loaded && mode == ChatMode.GLITCH && horror && intensity > 0
+
+    /** Allowing the glitch mode brings these four with it; leaving it takes them away. */
+    fun glitchEffects(options: HorrorOptions, active: Boolean): HorrorOptions =
+        if (active) options.copy(closeUp = true, unicode = true, autoDirector = true, autoPortraits = true)
+        else options.copy(closeUp = false, autoDirector = false, autoPortraits = false)
+
+    /** Eerie candidates are made only while glitch mode and an image effect are both allowed. */
     fun autoPortraits(options: HorrorOptions, loaded: Boolean, demo: Boolean, mode: ChatMode, horror: Boolean): Boolean =
         options.autoPortraits && loaded && !demo && mode == ChatMode.GLITCH && horror &&
             (options.closeUp || options.outsideFace)

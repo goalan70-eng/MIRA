@@ -31,7 +31,7 @@ internal fun noticeLabel(notice: Notice, t: MiraCopy): String = when (notice) {
     Notice.DOWNLOADABLE -> t("모델을 다운로드한 뒤 다시 이야기해 주세요.", "Download the model, then send a new message.")
     Notice.DOWNLOADING -> t("모델 다운로드가 끝나면 이야기할 수 있어요.", "You can chat when the model finishes downloading.")
     Notice.FAILED -> t("처리하지 못했어요. 다시 시도해 주세요.", "Something went wrong. Please try again.")
-    Notice.CANCELLED -> t("요청을 취소하고 연출을 멈췄어요.", "Request canceled. Effects stopped.")
+    Notice.CANCELLED -> "" // Stopping shows for itself.
     Notice.STALE -> t("변경 전 상태의 응답은 표시하지 않았어요.", "An outdated reply was skipped.")
     Notice.BUSY -> t("앞선 이야기를 마무리하고 있어요.", "The previous request is still processing.")
     Notice.DUPLICATE -> t("이미 처리한 요청이에요.", "This request was already processed.")

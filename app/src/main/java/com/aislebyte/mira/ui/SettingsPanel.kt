@@ -366,36 +366,15 @@ internal fun SettingsPanel(
                                                 FilterChip(selected = state.data.intensity.coerceAtLeast(1) == n, onClick = { vm.setIntensity(n) }, enabled = state.loaded,
                                                     modifier = Modifier.weight(1f).testTag("intensity_$n"), label = { Text(listOf(t("약하게", "Mild"), t("보통", "Moderate"))[n - 1]) })
                                             } }
-                                            ConsentSetting(MiraIcons.Person, t("아바타 이상 연출", "Avatar effects"), t("얼굴 확대 또는 잔상 표시 · 강도 ‘보통’에서 작동", "Brief portrait zoom or afterimage · requires Moderate intensity"), horrorOptions.closeUp, "horror_close_up", state.loaded, vm::setHorrorCloseUp)
-                                            if (vm.avatarController.horrorCandidatesAvailable) {
-                                                val portraits by vm.avatarState.collectAsStateWithLifecycle()
-                                                val imageEffects = state.data.chatMode == ChatMode.GLITCH && (horrorOptions.closeUp || horrorOptions.outsideFace)
-                                                ConsentSetting(MiraIcons.Image, t("기괴한 초상화 자동 생성 (클라우드)", "Auto-create eerie portraits (cloud)"),
-                                                    t("지금 AI 초상화를 클라우드로 보내 후보 ${HORROR_CANDIDATES}장 생성 · 비용 발생 가능", "Sends your AI portrait to the cloud for $HORROR_CANDIDATES candidates · may incur charges"),
-                                                    horrorOptions.autoPortraits, "horror_auto_portraits", state.loaded && (imageEffects || horrorOptions.autoPortraits), vm::setAutoPortraits)
-                                                val finished = portraits.batchFinished
-                                                val hint = when {
-                                                    !imageEffects -> t("글리치 모드에서 아바타 이상 연출이나 점프스케어를 켜면 선택할 수 있어요.", "Available in Glitch mode with avatar effects or the jump scare on.")
-                                                    !horrorOptions.autoPortraits -> null
-                                                    state.demo -> t("데모 모드에서는 클라우드를 호출하지 않아요.", "No cloud calls in demo mode.")
-                                                    portraits.active?.cloudGenerated != true -> t("AI로 만든 아바타에서만 만들어요. 가져온 사진과 기본 아바타는 보내지 않아요.", "Only for AI-generated portraits. Imported photos and built-in avatars are never sent.")
-                                                    portraits.directing && finished != null -> t("후보를 만들고 있어요 ($finished/$HORROR_CANDIDATES).", "Creating candidates ($finished/$HORROR_CANDIDATES).")
-                                                    portraits.horrorCandidates.isNotEmpty() -> {
-                                                        val count = portraits.horrorCandidates.size
-                                                        t("후보 ${count}장이 있어요. 아바타 설정에서 고를 수 있어요.",
-                                                            "${if (count == 1) "1 candidate" else "$count candidates"} ready. Choose one in avatar settings.")
-                                                    }
-                                                    portraits.notice == com.aislebyte.mira.avatar.AvatarNotice.CANCELLED -> t("후보 만들기를 취소했어요. 껐다 켜면 다시 시작해요.", "Candidate creation canceled. Turn this off and on to start again.")
-                                                    portraits.notice != com.aislebyte.mira.avatar.AvatarNotice.NONE -> t("후보를 만들지 못했어요. 껐다 켜면 다시 시도해요.", "Couldn't create candidates. Turn this off and on to retry.")
-                                                    else -> null
-                                                }
-                                                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
-                                                    modifier = Modifier.testTag("horror_auto_portraits_hint"))
-                                            }
-                                            ConsentSetting(MiraIcons.Chat, t("채팅 이상 연출", "Chat effects"), t("글자 왜곡 · 입력 표시 (원문 유지)", "Text distortion & typing dots (originals kept)"), horrorOptions.unicode, "horror_unicode", state.loaded, vm::setHorrorUnicode)
-                                            ConsentSetting(MiraIcons.Spark, t("AI 자동 연출 감독", "AI scene director"),
-                                                t("장면 구성을 자동 계획해요. 대화 원문은 기기에 남아요.", "Plans scenes automatically. Private chat stays on device."),
-                                                horrorOptions.autoDirector, "horror_auto_director", state.loaded, vm::setAutoDirector)
+                                            Text(t("글리치 모드를 켜면 아바타 확대, 채팅 왜곡, AI 연출 감독, 기괴한 초상화 준비가 자동으로 적용돼요. 확대는 강도 ‘보통’에서 보여요.",
+                                                "Glitch mode applies the portrait close-up, chat distortion, the AI scene director and eerie portraits automatically. The close-up needs Moderate intensity."),
+                                                style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
+                                                modifier = Modifier.testTag("horror_automatic_summary"))
+                                            if (vm.avatarController.horrorCandidatesAvailable) Text(
+                                                t("AI로 만든 아바타는 클라우드로 보내 공포 초상화를 ${HORROR_CANDIDATES}장까지 만들며, 비용이 들 수 있어요.",
+                                                    "An AI-generated avatar is sent to the cloud for up to $HORROR_CANDIDATES eerie portraits and may incur charges."),
+                                                style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
+                                                modifier = Modifier.testTag("horror_portrait_cost"))
                                             val interval by vm.cloudSceneInterval.collectAsStateWithLifecycle()
                                             Text(t("클라우드 장면 최소 간격", "Minimum cloud scene interval"), style = MaterialTheme.typography.bodyMedium)
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -409,7 +388,7 @@ internal fun SettingsPanel(
                                                 state.directorPreferences.reducedMotion -> t("모션 감소가 켜져 있어 자동 연출을 쉬고 있어요.", "Paused while reduced motion is on.")
                                                 state.demo -> t("모의 자동 감독 모드예요. 클라우드를 호출하지 않아요.", "Simulated director mode. No cloud calls.")
                                                 !BuildConfig.CLOUD_ENABLED -> t("이 빌드에서는 채팅 클라우드 감독이 꺼져 있어요.", "Cloud scene director isn't enabled right now.")
-                                                else -> t("별도 클라우드 서사 동의 후 이번 실행에만 작동해요.", "Needs cloud scene consent; applies to this session.")
+                                                else -> t("클라우드 장면은 ‘데이터 제어’에서 클라우드 서사를 허용해야 해요.", "Cloud scenes also need to be allowed under Data controls.")
                                             }, modifier = Modifier.testTag("director_mode_hint"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                                             Text(t("오류 연출 스타일", "Effect style"), style = MaterialTheme.typography.bodyMedium)
                                             HorrorTextStyle.entries.chunked(2).forEach { row ->

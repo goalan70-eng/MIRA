@@ -39,7 +39,9 @@ class HorrorVarietyUiTest {
         }
         compose.runOnUiThread { vm.setStage(Stage.OBSESSION);vm.setConsent(ConsentScope.HORROR,true);vm.setIntensity(2) }
         compose.waitUntil(5000) { vm.state.value.demo && vm.state.value.data.stage==Stage.OBSESSION && vm.state.value.data.consent.horror && vm.state.value.data.intensity==2 }
-        compose.runOnUiThread { vm.setHorrorAtmosphere(true) }
+        // These checks cover the scene without the director that Glitch mode turns on.
+        compose.runOnUiThread { vm.setAutoDirector(false);vm.setHorrorAtmosphere(true) }
+        compose.waitUntil(5000) { !vm.state.value.directorPreferences.enabled }
         assertTrue("Arm optional artifacts after stage transitions revoke them",vm.horrorOptions.value.atmosphere)
         // Submit through the keyboard action, without racing the IME/large-font layout transition.
         compose.onNodeWithTag("chat_input").performTextInput("다른 AI와 이야기했어")

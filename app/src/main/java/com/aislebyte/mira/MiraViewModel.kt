@@ -1,6 +1,9 @@
 package com.aislebyte.mira
 
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
@@ -195,10 +198,17 @@ class MiraViewModel @JvmOverloads constructor(
     fun setHorrorTextStyle(style: HorrorTextStyle) { horrorOptionsState.value = horrorOptionsState.value.copy(textStyle = style);syncDirectorPreferences() }
     fun setHorrorSound(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(sound = enabled); syncDirectorPreferences() }
     fun setHorrorAtmosphere(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(atmosphere = enabled);syncDirectorPreferences() }
-    /** Turning this on is the consent to send the AI portrait to the cloud for [HORROR_CANDIDATES] images. */
-    fun setAutoPortraits(enabled: Boolean) {
-        if (enabled) { avatarController.allowCandidateRetry(); setAvatarConsent(true) }
-        horrorOptionsState.value = horrorOptionsState.value.copy(autoPortraits = enabled)
+    private suspend fun followGlitchMode() {
+        state.map { HorrorEffectsPolicy.glitchActive(it.loaded, it.data.chatMode, it.data.consent.horror, it.data.intensity) }
+            .distinctUntilChanged().dropWhile { !it }.collect(::applyGlitchEffects)
+    }
+    /** Allowing the glitch mode is also the consent to make eerie portraits of an AI avatar. */
+    private fun applyGlitchEffects(active: Boolean) {
+        if (!active) clearExitSelection()
+        horrorOptionsState.value = HorrorEffectsPolicy.glitchEffects(horrorOptionsState.value, active)
+        if (active) setAvatarConsent(true)
+        syncDirectorPreferences()
+        syncHorrorNotices()
     }
     private var autoPortraitsRunning = false
     private suspend fun runAutoPortraits() {
@@ -450,7 +460,7 @@ class MiraViewModel @JvmOverloads constructor(
     private val pendingDrafts = mutableMapOf<String, String>()
     private var cloud: Job? = null
     private var download: Job? = null
-    init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { runAutoPortraits() }; viewModelScope.launch { state.collect { s ->
+    init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { runAutoPortraits() }; viewModelScope.launch { followGlitchMode() }; viewModelScope.launch { state.collect { s ->
         voice.sync(voiceEnvironment())
         if (!foreground) {
             if (monitoringOutside) syncHorrorNotices()
@@ -706,6 +716,10 @@ class MiraViewModel @JvmOverloads constructor(
                 true
             }
             if (!cleared) return@launch
+            // Clearing stops the extra effects; a room still in glitch mode takes the automatic ones back.
+            val current = state.value
+            if (HorrorEffectsPolicy.glitchActive(current.loaded, current.data.chatMode, current.data.consent.horror,
+                    current.data.intensity)) applyGlitchEffects(true)
             onCleared()
             try { usageMonitor.reset() } catch (c: CancellationException) { throw c } catch (_: Exception) { usageError.value = true }
         }

@@ -103,7 +103,9 @@ class AvatarFirstLaunchTest {
         compose.onNodeWithTag("preview_toggle_glitch").performScrollTo().performClick()
         compose.waitUntil(5000) { vm.state.value.data.chatMode == com.aislebyte.core.ChatMode.GLITCH }
         org.junit.Assert.assertEquals(cloudBefore, vm.state.value.data.consent.cloudStory)
-        org.junit.Assert.assertEquals(outside, vm.horrorOptions.value)
+        // Glitch mode brings its automatic effects and leaves the opt-in ones alone.
+        val automatic = com.aislebyte.mira.horror.HorrorEffectsPolicy.glitchEffects(outside, true)
+        compose.waitUntil(5000) { vm.horrorOptions.value == automatic }
         compose.onNodeWithTag("preview_toggle_glitch").performClick()
         compose.waitUntil(5000) { vm.state.value.data.chatMode == com.aislebyte.core.ChatMode.NORMAL }
         compose.onNodeWithTag("settings_close").performClick()

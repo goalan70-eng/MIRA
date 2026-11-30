@@ -979,13 +979,14 @@ internal fun MiraScreen(
                     }
                 }
                 val unanswered = retryTarget?.takeIf { it.previousReplyId == null }
-                if (state.notice != Notice.READY || !state.loaded || unanswered != null) {
+                val noticeText = if (state.notice == Notice.READY) "" else noticeLabel(state.notice, t)
+                if (noticeText.isNotEmpty() || !state.loaded || unanswered != null) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                         if (!state.loaded && state.notice == Notice.READY) {
                             Text(t("대화를 준비하고 있어요…", "Preparing your chat…"),
                                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-                        } else if (state.notice != Notice.READY) {
-                            Text(noticeLabel(state.notice, t), style = MaterialTheme.typography.bodySmall,
+                        } else if (noticeText.isNotEmpty()) {
+                            Text(noticeText, style = MaterialTheme.typography.bodySmall,
                                 color = if (state.notice == Notice.FAILED) MiraPalette.Rose else MiraPalette.Muted)
                         }
                         if (!state.loaded && state.notice != Notice.READY) {

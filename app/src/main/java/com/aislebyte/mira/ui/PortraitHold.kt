@@ -14,7 +14,10 @@ internal class PortraitHold(private val ended: () -> Unit) {
     private var last: String? = null
     val active get() = scene != null
     fun show(id: String?) {
-        if (id != null && id != last) { last = id; scene = id }
+        if (id == null || id == last) return
+        // A scene that follows closely still gets the next picture.
+        if (scene != null) ended()
+        last = id; scene = id
     }
     fun release() {
         if (scene != null) { scene = null; ended() }

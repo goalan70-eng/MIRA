@@ -19,6 +19,9 @@ class PortraitHoldTest {
         assertFalse(hold.active)
         hold.show("second")
         assertTrue(hold.active)
+        hold.show("third") // The held picture is done with as soon as another scene takes over.
+        assertTrue(hold.active)
+        assertEquals(2, endings)
     }
 
     @Test fun theUsualPortraitReturnsAfterFiveSeconds() = assertEquals(5_000L, PORTRAIT_HOLD_MS)
