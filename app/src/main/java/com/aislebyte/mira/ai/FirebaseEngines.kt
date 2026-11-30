@@ -256,9 +256,20 @@ class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, privat
                 if (corrected.candidates.firstOrNull()?.finishReason == FinishReason.STOP) corrected.text else null
             }
             android.util.Log.i("MiraDirector", result.status.name)
-            val draft = result.proposal ?: return null
+            var scope = director
+            var draft = result.proposal
+            if (draft == null) {
+                // One last request that can only choose offered cues, within the same deadline.
+                scope = CloudStoryboard.cueSlotContext(director) ?: return null
+                if (!configured() || !stillCurrent()) return null
+                val fallback = sceneModel(scope).generateContent(SceneDirectorPrompt.build(context.copy(director = scope)))
+                if (fallback.candidates.firstOrNull()?.finishReason != FinishReason.STOP) return null
+                val compiled = CloudStoryboard.compile(fallback.text, scope)
+                android.util.Log.i("MiraDirector", "CUE_SLOTS ${compiled.status.name}")
+                draft = compiled.proposal ?: return null
+            }
             if (!configured() || !stillCurrent()) return null
-            val options = GlitchReview.options(draft, director)
+            val options = GlitchReview.options(draft, scope)
             val reviewer = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
                 modelName = modelName,
                 onDeviceConfig = OnDeviceConfig(mode = InferenceMode.ONLY_IN_CLOUD),
@@ -269,7 +280,7 @@ class FirebaseAbstractStoryPlanner(private val configured: () -> Boolean, privat
                 },
             )
             if (!stillCurrent()) return null
-            val verdict = reviewer.generateContent(GlitchReview.prompt(draft, director, options.keys))
+            val verdict = reviewer.generateContent(GlitchReview.prompt(draft, scope, options.keys))
             if (verdict.candidates.firstOrNull()?.finishReason != FinishReason.STOP) return null
             val choice = GlitchReview.readChoice(verdict.text, options.keys) ?: return null
             trial?.reviewChoice = choice

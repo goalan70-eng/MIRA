@@ -184,18 +184,65 @@ class DirectedPortraitTest {
         }
     }
 
+    @Test fun singlePortraitIsKeptForTheHomeIconWithoutBlockingALaterBatch() = runTest {
+        val library = Library()
+        val c = batchController(Store(source), library, { error("single request") }, single = { description }) { altered }
+        c.initialize(); c.setConsent(true)
+        c.prepareDirectedPortrait(source)
+        assertSame(altered, library.directed)
+        assertTrue(library.images.isEmpty())
+        assertTrue(c.canPrepareHorrorCandidates(source))
+    }
+
+    @Test fun scenesTakeTurnsThroughEveryStoredPortraitAndStartAgain() = runTest {
+        val store = Store(source)
+        val candidates = List(HORROR_CANDIDATES) { AvatarImage(byteArrayOf((20 + it).toByte())) }
+        val library = Library(candidates)
+        library.directed = altered
+        val c = batchController(store, library, { error("no request") }) { error("no render") }
+        c.initialize()
+        val shown = List(HORROR_CANDIDATES + 2) {
+            c.advanceHorror()
+            c.state.value.expressions.getValue(AvatarExpression.HORROR_NEUTRAL)
+        }
+        assertEquals(candidates + altered + candidates.first(), shown)
+        c.selectHorrorCandidate(3)
+        c.advanceHorror()
+        assertSame(candidates[4], store.pack[AvatarExpression.HORROR_NEUTRAL])
+    }
+
+    @Test fun aSingleStoredPortraitStaysAndNoneLeavesTheSlotAlone() = runTest {
+        val store = Store(source)
+        val untouched = store.pack
+        val library = Library()
+        val c = batchController(store, library, { error("no request") }) { error("no render") }
+        c.initialize()
+        c.advanceHorror()
+        assertSame(untouched, store.pack)
+        library.directed = altered
+        c.advanceHorror()
+        val once = store.pack
+        c.advanceHorror()
+        assertSame(once, store.pack)
+        assertSame(altered, once[AvatarExpression.HORROR_NEUTRAL])
+    }
+
     private class Library(var images: List<AvatarImage> = emptyList()) : HorrorCandidateStore {
+        var directed: AvatarImage? = null
+        override suspend fun loadDirected(reference: AvatarImage) = directed
+        override suspend fun saveDirected(reference: AvatarImage, image: AvatarImage) { directed = image }
         override suspend fun loadCandidates(reference: AvatarImage) = images
         override suspend fun saveCandidates(reference: AvatarImage, images: List<AvatarImage>) { this.images = images }
     }
 
     private fun batchController(store: Store, library: Library, invent: suspend (Int) -> String,
+                                single: suspend () -> String = { error("a batch names its composition") },
                                 render: suspend () -> AvatarImage) =
         AvatarController(object : AvatarGenerator {
             override suspend fun generate(request: AvatarRequest): AvatarImage = error("unrelated generator")
         }, store, { true }, expressionStore = store, candidateStore = library,
             portraitDirector = object : HorrorPortraitDirector {
-                override suspend fun invent(): String = error("a batch names its composition")
+                override suspend fun invent(): String = single()
                 override suspend fun invent(mechanism: Int) = invent(mechanism)
                 override suspend fun render(reference: AvatarImage, idea: PortraitIdea) = render()
             })

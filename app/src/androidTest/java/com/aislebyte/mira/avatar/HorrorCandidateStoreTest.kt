@@ -31,11 +31,17 @@ class HorrorCandidateStoreTest {
             val stored = File(directory, "selected-avatar-horror-candidates.bin").readBytes()
             assertNotEquals("Candidates must not be stored as a plain pack", 0.toByte(), stored.first())
             assertTrue(store.loadCandidates(image(0xFF990000.toInt())).isEmpty())
+            store.saveDirected(face, candidates.last())
+            assertArrayEquals(candidates.last().png, FileAvatarAssetStore(directory).loadDirected(face)?.png)
+            assertNull(store.loadDirected(image(0xFF990000.toInt())))
             store.save(image(0xFF009900.toInt()))
             assertTrue(store.loadCandidates(face).isEmpty())
+            assertNull(store.loadDirected(face))
             store.saveCandidates(face, candidates.take(1))
+            store.saveDirected(face, candidates.first())
             store.clear()
             assertFalse(File(directory, "selected-avatar-horror-candidates.bin").exists())
+            assertFalse(File(directory, "selected-avatar-horror-directed.bin").exists())
         } finally { directory.deleteRecursively() }
     }
 }

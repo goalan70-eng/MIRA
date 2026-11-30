@@ -51,6 +51,20 @@ object CloudStoryboard {
         context.outlets.isEmpty() && context.effects.none { it.illusion == IllusionChannel.SOUND } &&
         context.effects.none { it in setOf(SceneEffect.STRAY_TYPING, SceneEffect.PORTRAIT_ABSENCE, SceneEffect.REPLY_VOID) }
 
+    /**
+     * A narrower request whose answer can only pick offered cues, used after a free-form draft is
+     * rejected. It drops capabilities, never adds them, so its scenes stay valid for [context].
+     */
+    fun cueSlotContext(context: DirectorContext): DirectorContext? {
+        if (usesCueSlots(context)) return null
+        val freeForm = setOf(SceneEffect.TEXT_GLITCH, SceneEffect.ATMOSPHERE, SceneEffect.STRAY_TYPING,
+            SceneEffect.PORTRAIT_ABSENCE, SceneEffect.REPLY_VOID)
+        val limited = context.copy(effects = context.effects.filterNot {
+            it in freeForm || it.illusion == IllusionChannel.SOUND
+        }.toSet(), outlets = emptySet())
+        return limited.takeIf { it.effects.count { effect -> effect.enabled } >= 2 && usesCueSlots(it) }
+    }
+
     fun slotChoices(context: DirectorContext) = context.effects.filter { it.enabled }.flatMap { effect ->
         SceneFace.entries.map { face -> cue(effect, face) }
     }

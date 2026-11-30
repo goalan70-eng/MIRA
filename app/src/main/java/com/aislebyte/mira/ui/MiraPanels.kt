@@ -72,8 +72,8 @@ internal fun MemorySettingsContent(state: ChatState, vm: MiraViewModel, focusedM
                     Icon(MiraIcons.Bookmark, null, Modifier.size(38.dp), tint = MiraPalette.Sage)
                     Spacer(Modifier.height(18.dp)); Text(t("아직 남겨 둔 기억이 없어요", "A fresh page, for now"), style = MaterialTheme.typography.titleMedium)
                     Text(when {
-                        !state.data.consent.history -> t("개인정보 설정에서 대화 저장을 먼저 켜 주세요.", "Enable chat saving in Settings > Data controls first.")
-                        !state.data.consent.memory -> t("개인정보 설정에서 기억 저장을 켜고 내 발언을 직접 선택해 주세요.", "Enable memory saving in Settings > Data controls, then pick a message to save.")
+                        !state.data.consent.history -> t("설정 > 데이터 제어에서 대화 저장을 먼저 켜 주세요.", "Enable chat saving in Settings > Data controls first.")
+                        !state.data.consent.memory -> t("설정 > 데이터 제어에서 기억 저장을 켜고 내 발언을 직접 선택해 주세요.", "Enable memory saving in Settings > Data controls, then pick a message to save.")
                         else -> t("대화에서 기억하고 싶은 내 발언을 선택해 주세요.", "Choose a message you want to remember in chat.")
                     }, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.padding(top = 8.dp))
                 }

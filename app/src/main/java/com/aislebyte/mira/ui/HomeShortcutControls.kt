@@ -17,8 +17,8 @@ internal fun HomeShortcutControls(state:HomeShortcutState,hasAvatar:Boolean,ko:B
     fun t(korean:String,english:String)=if(ko) korean else english
     HorizontalDivider(color=MiraPalette.Line)
     Text(t("홈 화면의 MIRA","MIRA on your home screen"),style=MaterialTheme.typography.titleSmall)
-    Text(t("선택한 얼굴로 홈 화면 바로가기를 만들어요. 앱 목록의 기본 아이콘은 유지돼요. 선택한 이미지는 홈 화면 앱에 표시됩니다.",
-        "Create a home screen shortcut with your selected portrait. Your app drawer icon stays unchanged."),
+    Text(t("선택한 얼굴로 홈 화면 바로가기를 만들어요. 앱 목록의 기본 아이콘은 유지돼요. 아이콘에 쓰는 이미지는 홈 화면 앱에 표시됩니다.",
+        "Create a home screen shortcut with your selected portrait. Your app drawer icon stays unchanged. Images used for the icon are shared with your home screen app."),
         style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
     Button(onClick=pin,enabled=state.checked && (state.supported || state.pinned) && hasAvatar && !state.busy,
         modifier=Modifier.fillMaxWidth().testTag("home_shortcut_pin")) {
@@ -42,11 +42,11 @@ internal fun HomeShortcutControls(state:HomeShortcutState,hasAvatar:Boolean,ko:B
         Text(t("홈 화면 아이콘 공포 연출","Home icon glitch effects"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
         Switch(state.allowed,null,enabled=canToggle)
     }
-    Text(t("이번 실행 동안만 글리치 장면에서 아이콘이 바뀌어요. 모션 감소 중에는 바뀌지 않아요.",
-        "For this session only, glitch scenes may change the icon. Not while reduced motion is on."),
+    Text(t("이번 실행 동안만 글리치 장면에서 아이콘이 바뀌어요. 클라우드로 만든 공포 초상화가 있으면 그중 하나를 보여 주고, 없으면 선택한 얼굴에 효과를 입혀요. 모션 감소 중에는 바뀌지 않아요.",
+        "For this session only, glitch scenes may show one of your cloud-made horror portraits, or add an effect to your portrait if there are none. Not while reduced motion is on."),
         style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
-    Text(t("약 30초 후 복구를 요청해요. 앱을 다시 열거나 연출을 끄면 복구해요. 홈 화면 반영 시점은 기기에 따라 달라요.",
-        "The original icon returns after about 30 seconds, when you reopen MIRA, or when effects are off. Timing depends on your phone."),
+    Text(t("바뀐 아이콘은 약 1시간 유지해요. 아래 복구를 누르거나 연출 또는 글리치 모드를 끄면 바로 되돌려요. 홈 화면 반영 시점은 기기에 따라 달라요.",
+        "A changed icon stays for about an hour. Restore below, or turn off the effect or Glitch mode, to undo it now. Timing depends on your phone."),
         style=MaterialTheme.typography.bodySmall,color=MiraPalette.Muted)
     OutlinedButton(onClick=preview,enabled=state.ready && state.pinned && hasAvatar && !state.busy && !state.stopping && !state.restorePending && state.cooldownSeconds==0,
         modifier=Modifier.fillMaxWidth().testTag("home_shortcut_preview")) {Text(if(state.cooldownSeconds>0) t("${state.cooldownSeconds}초 후 다시 시험","Try again in ${state.cooldownSeconds}s")

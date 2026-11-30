@@ -138,7 +138,6 @@ internal fun MiraScreen(
             attachmentFeedback = null
         }
     }
-    var relayEditor by vm.relayEditor
     var settingsPages by rememberSaveable { mutableStateOf(emptyList<SettingsPage>()) }
     var pendingCloudStory by remember { mutableStateOf(false) }
     val storyWindowInfo = LocalWindowInfo.current
@@ -191,6 +190,8 @@ internal fun MiraScreen(
     val avatar = AvatarMotionPolicy.present(state.interactionPhase, if (voice.phase == VoicePhase.LISTENING) Emotion.LISTENING else if (voice.phase == VoicePhase.RECOGNIZING) Emotion.THINKING else state.emotion, input.isNotBlank(),
         if (pauseFace != null) EffectPhase.FREEZE else avatarPhase, reducedMotion, horrorFrame.face ?: pauseFace,
         holdListening = horrorFrame.intrusion == SceneEffect.PORTRAIT_LAG)
+    val portraitHold = rememberPortraitHold(room.id, state.data.consent.horror && state.data.stage == Stage.OBSESSION &&
+        state.data.intensity > 0, vm::advanceHorrorPortrait)
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val hostActivity = androidx.activity.compose.LocalActivity.current
@@ -551,11 +552,6 @@ internal fun MiraScreen(
             }
             is TerminalCommand.Captures -> openCaptures(command.query)
             is TerminalCommand.PhotoQuiz -> openPhotoQuiz(command.count)
-            TerminalCommand.Relay -> {
-                hideComposerKeyboard()
-                vm.stopVoice()
-                relayEditor = com.aislebyte.mira.sharing.RelayEditor()
-            }
             TerminalCommand.Voice -> {
                 hideComposerKeyboard()
                 voiceSheetOpen = true
@@ -655,6 +651,7 @@ internal fun MiraScreen(
             }
             TerminalCommand.Recover -> {
                 vm.stopEffect()
+                portraitHold.release()
                 appendTerminalOutput(displayCmd, listOf(t("화면을 기본 상태로 즉시 복구했어요.", "Restored to normal immediately.")))
             }
             TerminalCommand.Exit -> exit()
@@ -869,7 +866,7 @@ internal fun MiraScreen(
         val drawerGesturesEnabled = settingsPages.isEmpty() && !searchOpen &&
             !voiceSheetOpen && !secureDocumentOpen && redaction == null && duplicatePhotos == null &&
             personPhotos == null && captureQuestion == null && !photoQuizOpen &&
-            relayEditor == null && settingSuggestions == null && selectedSources.isEmpty() && !confirmDelete
+            settingSuggestions == null && selectedSources.isEmpty() && !confirmDelete
         ModalNavigationDrawer(
             drawerState = drawerState,
             gesturesEnabled = drawerGesturesEnabled,
@@ -950,7 +947,7 @@ internal fun MiraScreen(
                     }, exit, glitch, menuState, fraction,
                     onNewChat = if (!appearance.terminalChat && roomIndex.rooms.size < MAX_ROOMS && !navigation.working) {
                         { hideComposerKeyboard(); rooms.create(vm) }
-                    } else null)
+                    } else null, portraitHold = portraitHold)
                 // The terminal portrait flows straight into the conversation.
                 if (!appearance.terminalChat) HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .35f))
                 if(!portrait.loaded && portrait.notice==com.aislebyte.mira.avatar.AvatarNotice.STORAGE_FAILED) {
@@ -970,7 +967,15 @@ internal fun MiraScreen(
                         } else {
                             if (directedScene) t("클라우드 설계 · Nano 재생 · 허구의 연출", "Cloud-planned, on-device playback · fictional effect") else t("클라우드 제안 이야기 · 허구의 연출", "Cloud scene · fictional effect")
                         }, Modifier.weight(1f).padding(start = 8.dp).testTag("story_source_${state.effect?.envelope?.source?.name}"), style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { vm.stopEffect() }, modifier = Modifier.testTag("stop_effect")) { Text(t("즉시 복구", "Recover now")) }
+                        TextButton(onClick = { vm.stopEffect(); portraitHold.release() }, modifier = Modifier.testTag("stop_effect")) { Text(t("즉시 복구", "Recover now")) }
+                    }
+                } else if (portraitHold.active) {
+                    // The picture outlasts its scene, so the way out stays on screen with it.
+                    Row(Modifier.fillMaxWidth().background(MiraPalette.Panel).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(MiraIcons.Spark, null, Modifier.size(15.dp), tint = MiraPalette.Rose)
+                        Text(t("허구의 연출 · 바뀐 모습 유지 중", "Fictional effect · changed portrait"),
+                            Modifier.weight(1f).padding(start = 8.dp).testTag("portrait_hold"), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = portraitHold::release, modifier = Modifier.testTag("release_portrait")) { Text(t("즉시 복구", "Recover now")) }
                     }
                 }
                 val unanswered = retryTarget?.takeIf { it.previousReplyId == null }
@@ -1186,7 +1191,7 @@ internal fun MiraScreen(
                             attachmentFeedback = null
                         }
                     },
-                    state = state, t = t, send = ::send, cancel = vm::cancel, echo = glitch == SceneEffect.COMPOSER_ECHO,
+                    state = state, t = t, send = ::send, cancel = { vm.cancel(); portraitHold.release() }, echo = glitch == SceneEffect.COMPOSER_ECHO,
                     draftProjection = if (illusion == SceneEffect.DRAFT_TAKEOVER) ghostDraft(input, t("나가지 마", "Stay here"), fraction) else null,
                     voice = { voiceSheetOpen = true },
                     attachment = attachment,
@@ -1197,7 +1202,6 @@ internal fun MiraScreen(
                     onAttachDocument = { pickAttachment { attachDocument.launch(Unit) } },
                     onReviewDocument = { openSecureDocument() },
                     onPhotoQuiz = { openPhotoQuiz() },
-                    onRelay = { hideComposerKeyboard(); vm.stopVoice(); relayEditor = com.aislebyte.mira.sharing.RelayEditor() },
                     onCaptureLibrary = { openCaptures("") },
                     onDuplicatePhotos = { hideComposerKeyboard(); vm.stopVoice(); duplicatePhotos = DuplicatePhotoState() },
                     onPersonPhotos = { hideComposerKeyboard(); vm.stopVoice(); personPhotos = PersonPhotoCleanupState() },
@@ -1368,19 +1372,11 @@ internal fun MiraScreen(
         redaction?.let { editor ->
             ScreenshotRedactionPanel(t.ko, vm::suggestScreenshotRedactions, editor) { redaction = null }
         }
-        relayEditor?.takeIf { sharedMedia.offer == null }?.let { editor ->
-            key(editor) { com.aislebyte.mira.sharing.RelayDialog(t, editor) { relayEditor = null } }
-        }
         sharedMedia.offer?.let { offer ->
             if (offer.text != null) key(offer) {
                 com.aislebyte.mira.sharing.PrivateRewriteDialog(t, offer.text, vm::suggestPrivateTerms, onStart = {
                     hideComposerKeyboard()
                     vm.stopVoice()
-                }, onRelay = {
-                    hideComposerKeyboard()
-                    vm.stopVoice()
-                    relayEditor = com.aislebyte.mira.sharing.RelayEditor(offer.text)
-                    sharedMedia.dismiss(offer)
                 }) { sharedMedia.dismiss(offer) }
             } else SharedMediaOfferDialog(t, offer, onOpen = { file ->
                 if (sharedMedia.offer === offer) {

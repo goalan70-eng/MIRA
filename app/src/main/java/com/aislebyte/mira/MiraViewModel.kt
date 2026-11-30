@@ -132,7 +132,6 @@ class MiraViewModel @JvmOverloads constructor(
         photoQuizProgress.preparation?.cancel()
         photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress()
     }
-    internal val relayEditor = mutableStateOf<com.aislebyte.mira.sharing.RelayEditor?>(null)
     internal val captureQuestion = mutableStateOf<String?>(null)
     internal val duplicatePhotos = mutableStateOf<DuplicatePhotoState?>(null)
     internal val personPhotoCleanup = mutableStateOf<PersonPhotoCleanupState?>(null)
@@ -176,6 +175,7 @@ class MiraViewModel @JvmOverloads constructor(
             directed = horrorOptionsState.value.autoDirector && s.data.consent.cloudStory && !directorReducedMotion))
     }
     private var directorReducedMotion = true // Fail closed until the screen reports user and OS settings.
+    private var directorMotionReported = false
     private fun syncDirectorPreferences() { viewModelScope.launch {
         val o = horrorOptionsState.value
         session.configureDirector(DirectorPreferences(o.autoDirector,o.unicode,o.atmosphere,o.closeUp,directorReducedMotion,
@@ -188,7 +188,7 @@ class MiraViewModel @JvmOverloads constructor(
     } }
     private fun clearExitSelection() { directedExit = null }
     private fun suppressExitSelection() { directedExit = directedExit?.copy(outlets = emptySet()) }
-    fun updateDirectorMotion(reduced: Boolean) { if (reduced) clearExitSelection(); directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
+    fun updateDirectorMotion(reduced: Boolean) { if (reduced) clearExitSelection(); directorReducedMotion=reduced;directorMotionReported=true;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
     fun setAutoDirector(enabled: Boolean) { if (!enabled) clearExitSelection(); horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences();syncHorrorNotices() }
     fun setHorrorCloseUp(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = enabled);syncDirectorPreferences() }
     fun setHorrorUnicode(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(unicode = enabled);syncDirectorPreferences() }
@@ -319,7 +319,7 @@ class MiraViewModel @JvmOverloads constructor(
         clearPhotoCleanup()
         if (state.value.busy || state.value.effect != null) session.cancel()
         app.horrorNotices.enter()
-        app.homeShortcut.setAllowed(false)
+        app.homeShortcut.release()
     }
     fun onBackground() { if (foreground) {
         state.value.effect?.envelope?.takeIf { it.proposal.scene?.outlets != null }?.let {
@@ -354,6 +354,8 @@ class MiraViewModel @JvmOverloads constructor(
         if (!foreground || !state.value.loaded) return
         usageRefresh.request()
     }
+    /** Called once a scene's horror portrait has gone, so the next scene shows another stored picture. */
+    fun advanceHorrorPortrait() { viewModelScope.launch { avatarController.advanceHorror() } }
     private suspend fun performUsageCheck() {
         if (!foreground || !state.value.loaded) return
         try {
@@ -386,7 +388,8 @@ class MiraViewModel @JvmOverloads constructor(
     fun setHomeShortcutHorror(allowed:Boolean) { app.shortcutScope.launch { app.homeShortcut.setAllowed(allowed); syncDirectorPreferences() } }
     fun previewHomeShortcutHorror() { app.shortcutScope.launch { syncHomeShortcutGate();app.homeShortcut.preview() } }
     private suspend fun syncHomeShortcutGate() {
-        if (!foreground) return
+        // The placeholder motion setting must not restore an icon that is still within its hour.
+        if (!foreground || !directorMotionReported) return
         val current=state.value
         app.homeShortcut.setGate(HomeShortcutGate(current.loaded,current.data.stage,current.data.consent.horror,
             current.data.intensity,directorReducedMotion,current.data.revision.copy(generation=0)))
@@ -615,7 +618,6 @@ class MiraViewModel @JvmOverloads constructor(
         duplicatePhotos.value = null
         captureQuestion.value = null
         closePhotoQuiz()
-        relayEditor.value = null
         personPhotoCleanup.value?.work?.cancel()
         personPhotoCleanup.value = null
     }
@@ -885,7 +887,7 @@ class MiraViewModel @JvmOverloads constructor(
     }
     override fun onCleared() {
         if (!parked) {
-            app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
+            app.shortcutScope.launch { app.homeShortcut.release() }
             app.horrorNotices.enter()
         }
         voice.close()

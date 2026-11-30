@@ -103,7 +103,11 @@ class HomeShortcutPlatformTest {
         val canvas=Canvas(bitmap);canvas.drawColor(Color.rgb(110,170,195))
         val paint=Paint().apply{color=Color.rgb(255,210,175)};canvas.drawCircle(48f,42f,29f,paint)
         val image=FileAvatarAssetStore.fromBitmap(bitmap);bitmap.recycle()
-        val port=AndroidHomeShortcutPort(context,{image},id,fixtureLabel)
+        val dark=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+        Canvas(dark).apply {drawColor(Color.rgb(20,8,12));drawCircle(48f,48f,20f,Paint().apply{color=Color.WHITE})}
+        val eerie=FileAvatarAssetStore.fromBitmap(dark);dark.recycle()
+        // A stored horror portrait replaces the filtered copy of the face while the glitch lasts.
+        val port=AndroidHomeShortcutPort(context,{image},id,fixtureLabel,horror={listOf(eerie)})
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertTrue(port.requestPin())

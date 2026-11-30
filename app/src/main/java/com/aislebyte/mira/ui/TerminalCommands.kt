@@ -55,7 +55,6 @@ internal sealed interface TerminalCommand {
     data object PersonPhotos : TerminalCommand
     data class Captures(val query: String = "") : TerminalCommand
     data class PhotoQuiz(val count: String = "5") : TerminalCommand
-    data object Relay : TerminalCommand
     data object Voice : TerminalCommand
     data object SwitchToChatbot : TerminalCommand
     data class Mode(val arg: String? = null) : TerminalCommand
@@ -217,13 +216,6 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         category = TerminalCommandCategory.TOOLS,
     ),
     TerminalCommandSpec(
-        name = "relay",
-        aliases = listOf("crosscheck"),
-        summaryKo = "AI 답변 교차 검토 열기",
-        summaryEn = "Cross-check AI answers",
-        category = TerminalCommandCategory.TOOLS,
-    ),
-    TerminalCommandSpec(
         name = "voice",
         aliases = listOf("mic", "tts"),
         summaryKo = "음성 대화 열기",
@@ -286,7 +278,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
     ),
     TerminalCommandSpec(
         name = "privacy",
-        summaryKo = "대화 저장·개인정보 설정 열기",
+        summaryKo = "대화 저장·데이터 제어 열기",
         summaryEn = "Open privacy and data controls",
         category = TerminalCommandCategory.DISPLAY,
     ),
@@ -383,7 +375,6 @@ internal fun parseTerminalCommand(raw: String): TerminalCommand? {
         "people", "cleanup" -> TerminalCommand.PersonPhotos
         "captures", "gallery", "shots" -> TerminalCommand.Captures(arg)
         "quiz" -> TerminalCommand.PhotoQuiz(arg.filter(Char::isDigit).ifBlank { "5" })
-        "relay", "crosscheck" -> TerminalCommand.Relay
         "voice", "mic", "tts" -> TerminalCommand.Voice
         "chat", "ui", "gui" -> TerminalCommand.SwitchToChatbot
         "mode" -> TerminalCommand.Mode(arg.ifBlank { null })

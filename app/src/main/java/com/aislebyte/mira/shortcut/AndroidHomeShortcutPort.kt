@@ -16,7 +16,10 @@ import kotlinx.coroutines.*
 /** All binder, image and preference work is performed off the UI thread. */
 class AndroidHomeShortcutPort(private val context:Context,private val avatar:suspend ()->AvatarImage?,
     private val shortcutId:String=ID,private val label:String=context.getString(R.string.app_name),
-    private val sourceRevision:()->Long={0L}):HomeShortcutPort {
+    private val sourceRevision:()->Long={0L},
+    private val horror:suspend (AvatarImage)->List<AvatarImage> = {emptyList()}):HomeShortcutPort {
+    private val picker=HomeIconPicker()
+    private val dueKey="$shortcutId:due"
     private val manager=context.getSystemService(ShortcutManager::class.java)
     private val alarms=context.getSystemService(AlarmManager::class.java)
     private val prefs=context.getSharedPreferences("home-shortcut-recovery",Context.MODE_PRIVATE)
@@ -27,7 +30,11 @@ class AndroidHomeShortcutPort(private val context:Context,private val avatar:sus
     private suspend fun write(look:HomeIconLook,pin:Boolean):Boolean=withContext(Dispatchers.IO) {
         val image=avatar()
         if(pin && image==null) return@withContext false
-        val bitmap=image?.let{HomeIconRenderer.render(it,look)}
+        val portraits=if(look==HomeIconLook.NORMAL || image==null) emptyList() else horror(image)
+        val bitmap=image?.let{
+            val choice=picker.pick(look,it,portraits)
+            HomeIconRenderer.render(choice.image,choice.look)
+        }
         try {
             val icon=bitmap?.let{Icon.createWithAdaptiveBitmap(it)} ?: Icon.createWithResource(context,R.mipmap.ic_mila)
             val info=ShortcutInfo.Builder(context,shortcutId).setShortLabel(label)
@@ -46,13 +53,14 @@ class AndroidHomeShortcutPort(private val context:Context,private val avatar:sus
     override suspend fun update(look:HomeIconLook)=write(look,false)
     @SuppressLint("UseKtx") // The commit result is required to detect failed recovery persistence.
     override suspend fun armRecovery(id:String,dueAt:Long)=withContext(Dispatchers.IO) {
-        check(prefs.edit().putString(shortcutId,id).commit())
+        check(prefs.edit().putString(shortcutId,id).putLong(dueKey,dueAt).commit())
         alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP,dueAt,recoveryIntent(id))
     }
     override suspend fun recoveryTicket()=withContext(Dispatchers.IO){prefs.getString(shortcutId,null)}
+    override suspend fun recoveryDueAt()=withContext(Dispatchers.IO){prefs.getLong(dueKey,-1L).takeIf{it>=0}}
     @SuppressLint("UseKtx") // Do not claim recovery is cleared when commit fails.
     override suspend fun clearRecovery()=withContext(Dispatchers.IO) {
-        alarms.cancel(recoveryIntent(""));check(prefs.edit().remove(shortcutId).commit())
+        alarms.cancel(recoveryIntent(""));check(prefs.edit().remove(shortcutId).remove(dueKey).commit())
     }
     private fun recoveryIntent(ticket:String)=PendingIntent.getBroadcast(context,shortcutId.hashCode(),
         Intent(context,HomeShortcutReceiver::class.java).setAction(ACTION_RECOVER)

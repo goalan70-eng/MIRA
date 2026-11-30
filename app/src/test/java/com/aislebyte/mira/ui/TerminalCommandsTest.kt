@@ -37,7 +37,7 @@ class TerminalCommandsTest {
         assertEquals(TerminalCommand.PersonPhotos, parseTerminalCommand("/people"))
         assertEquals(TerminalCommand.Captures("영수증"), parseTerminalCommand("/captures 영수증"))
         assertEquals(TerminalCommand.PhotoQuiz("10"), parseTerminalCommand("/quiz 10"))
-        assertEquals(TerminalCommand.Relay, parseTerminalCommand("/relay"))
+        assertEquals(TerminalCommand.Unknown("/relay"), parseTerminalCommand("/relay"))
         assertEquals(TerminalCommand.Voice, parseTerminalCommand("/voice"))
         assertEquals(TerminalCommand.SwitchToChatbot, parseTerminalCommand("/chat"))
         assertEquals(TerminalCommand.Mode("glitch"), parseTerminalCommand("/mode glitch"))

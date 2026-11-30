@@ -106,7 +106,8 @@ internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, pr
             }
         }
         if (state.horrorCandidates.isNotEmpty()) {
-            Text(if (ko) "후보 중에서 글리치 장면에 쓸 이미지를 고르세요." else "Choose the candidate to use in glitch scenes.",
+            Text(if (ko) "글리치 장면마다 이미지를 차례로 보여 줘요. 고른 이미지가 다음 장면에 먼저 나와요."
+                else "Glitch scenes show these in turn. The one you choose appears next.",
                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("avatar_horror_candidates"),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {

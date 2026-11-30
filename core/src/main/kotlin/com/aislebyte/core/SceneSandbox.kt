@@ -195,6 +195,14 @@ internal object SceneSandbox {
         }
         val beats = mutableListOf<SceneStep>()
         val outlets = mutableSetOf<SceneOutlet>()
+        // The director also writes the visual-track beat name instead of PLAY. That is accepted only
+        // when the name is the one this position has, so the order is never ambiguous.
+        val slots = when (instructions.count { !it.startsWith("HOST:") && !it.startsWith("WITH:") }) {
+            2 -> listOf("OPENING", "ENDING")
+            3 -> listOf("OPENING", "MIDDLE", "ENDING")
+            4 -> listOf("OPENING", "MIDDLE", "ACCENT", "ENDING")
+            else -> emptyList()
+        }
         for ((index, instruction) in instructions.withIndex()) {
             fun reject(reason: String): SandboxScore? {
                 issue("program instruction ${index + 1}: $reason")
@@ -222,7 +230,9 @@ internal object SceneSandbox {
             }
             if (beats.size == 4) return reject("use at most 4 PLAY instructions.")
             if (outlets.isNotEmpty()) return reject("place HOST instructions after all PLAY instructions.")
-            val fields = play.matchEntire(instruction)?.groupValues ?: return reject("expected PLAY:EFFECT:FACE:MILLISECONDS, with an integer duration and no unit.")
+            val slot = slots.getOrNull(beats.size)
+            val written = if (slot != null && instruction.startsWith("$slot:")) "PLAY:" + instruction.substringAfter(':') else instruction
+            val fields = play.matchEntire(written)?.groupValues ?: return reject("expected PLAY:EFFECT:FACE:MILLISECONDS, with an integer duration and no unit.")
             val effect = SceneEffect.enabledEffects.find { it.name == fields[1] && it.capability in context.effects }
                 ?: return reject("select an effect from allowedEffects or a permitted paired cue.")
             val duration = fields[3].toLong()

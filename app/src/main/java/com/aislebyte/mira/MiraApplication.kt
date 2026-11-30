@@ -95,7 +95,9 @@ class MiraApplication : Application() {
     private val avatarStore by lazy { FileAvatarAssetStore(File(noBackupFilesDir, "avatar")) }
     val shortcutScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val homeShortcut by lazy { HomeShortcutController(
-        AndroidHomeShortcutPort(this, avatar = { avatarStore.load() }, sourceRevision = { avatarStore.revision }), shortcutScope, SystemClock::elapsedRealtime) }
+        AndroidHomeShortcutPort(this, avatar = { avatarStore.load() }, sourceRevision = { avatarStore.revision },
+            horror = { face -> avatarStore.loadCandidates(face) + listOfNotNull(avatarStore.loadDirected(face)) }),
+        shortcutScope, SystemClock::elapsedRealtime) }
     val usageReader by lazy { AndroidAiUsageReader(this) }
     internal val cloudSpacing by lazy { com.aislebyte.mira.horror.cloudSceneSpacing(this) }
     val horrorNotices by lazy { AndroidHorrorNotices(this) }

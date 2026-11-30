@@ -1,6 +1,6 @@
 # MIRA — 실제 증거 체크리스트
 
-Firebase 클라우드 장면 생성과 에뮬레이터 디버그 App Check 토큰 교환 기록을 확보했습니다. 실기기 Nano 4, Play Integrity, 서버 강제 적용, 최종 제출 빌드의 결합 실행은 미검증입니다.
+Firebase 클라우드 장면 생성과 에뮬레이터 디버그 App Check 토큰 교환 기록을 확보했습니다. 2026-11-30 Galaxy S25+ 계측에서 런타임 모델 `nano-v4-fast`의 기기 내 추론을 확인했고, 장면 재생 판단은 수정 후 통과했습니다. 같은 휴대폰에서 Nano와 클라우드 결합 흐름을 임시 계측으로 확인했으나 App Check 토큰 교환은 거절됐습니다. Play Integrity, 서버 강제 적용, 커밋한 최종 제출 빌드의 손 조작 시연은 미검증입니다.
 
 ## 기록 원칙
 
@@ -17,11 +17,11 @@ Firebase 클라우드 장면 생성과 에뮬레이터 디버그 App Check 토�
 | F01 | 실제 Android 설정과 프로젝트 일치 | 키를 제외한 로컬 검사 결과, 앱 초기화 | 대기 |
 | A01 | 설치별 App Check 토큰 교환 | opt-in 검사 성공 boolean·소요 시간, 토큰 원문 제외 | 디버그 교환 기록 확보. 운영 Play Integrity 대기 |
 | A02 | AI Logic의 서버 App Check 적용 | 콘솔 제품/정책 상태와 확인 일시; secret 없는 화면 | 대기 |
-| N01 | 실제 Nano 4·Firebase AI Logic | 모델 버전 확인 방법·결과, 빌드/SDK·실제 ON_DEVICE 성공 | 대기 |
+| N01 | 실제 Nano 4·Firebase AI Logic | 모델 버전 확인 방법·결과, 빌드/SDK·실제 ON_DEVICE 성공 | [S25+ 기록](LOCAL_MODEL_DEVICE_VERIFICATION.md): `nano-v4-fast`, ON_DEVICE, 장면 판단(수정 후) 확인 |
 | N02 | 영어 응답과 출처 있는 기억 회상 | 공개 합성 진술에 대한 판정·지연; 공개 영상용 장면 별도 검토 | 대기 |
 | N03 | 중간 동의/단계 변경과 취소 | 오래된 응답 거부·중복 없음·민감 대화 cloud fallback 없음 | 대기 |
 | C01 | 승인된 실제 클라우드 서사 | stage/emotion/intensity/sequence 계약, structured proposal 판정·소요 시간 | [에뮬레이터 실측](CLOUD_DIRECTOR_LIVE_CHECK.md) |
-| I01 | 질투 장면 전체 | 정상 답변·로컬 검증·로컬 반응·표정/Unicode/정지·정상 복구·계속 대화 | 대기 |
+| I01 | 질투 장면 전체 | 정상 답변·로컬 검증·로컬 반응·표정/Unicode/정지·정상 복구·계속 대화 | [S25+ 임시 계측](LOCAL_MODEL_DEVICE_VERIFICATION.md)에서 결합 흐름·복구 확인. 손 조작 촬영 대기 |
 | I02 | 접근성·중간 철회 | 즉시 복구·퇴장·감소된 모션·기억 삭제 가능 | 플랫폼 시험 이력만 있음 |
 | S01 | 게시한 소스·라이선스 | 실제 공개 URL, 소스/자산/실행 안내, 라이선스 검토 | 대기 |
 | V01 | 실제 시연 영상 | 공개 YouTube·실측 전체 길이 180초 이하·영어/자막·권리 검토 | 대기 |

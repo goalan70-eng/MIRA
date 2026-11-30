@@ -110,7 +110,7 @@ private fun Modifier.directedMove(frame: HorrorVisualFrame, surface: SceneSurfac
 }
 
 @Composable
-internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: HorrorVisualFrame, availability: Availability, t: MiraCopy, accent: Color, setDemo: (Boolean) -> Unit, title: String, rooms: () -> Unit, settings: () -> Unit, exit: () -> Unit, glitch: SceneEffect? = frame.intrusion, menuState: MutableState<Boolean> = remember { mutableStateOf(false) }, sceneProgress: Float = 0f, onNewChat: (() -> Unit)? = null) {
+internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: HorrorVisualFrame, availability: Availability, t: MiraCopy, accent: Color, setDemo: (Boolean) -> Unit, title: String, rooms: () -> Unit, settings: () -> Unit, exit: () -> Unit, glitch: SceneEffect? = frame.intrusion, menuState: MutableState<Boolean> = remember { mutableStateOf(false) }, sceneProgress: Float = 0f, onNewChat: (() -> Unit)? = null, portraitHold: PortraitHold? = null) {
     var modeMenu by menuState
     val headerShift = if (glitch != SceneEffect.HEADER_SHIFT) Modifier else Modifier.testTag("glitch_header_shift").drawWithContent {
         drawContent()
@@ -156,6 +156,11 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
             overflow = TextOverflow.Ellipsis,
         )
     }
+    val horrorShowing = state.data.consent.horror && (avatar.horrorActive ||
+        glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f)
+    LaunchedEffect(state.effect?.envelope?.id, horrorShowing) {
+        if (horrorShowing) portraitHold?.show(state.effect?.envelope?.id)
+    }
     val portraitNode: @Composable () -> Unit = {
         Box(if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.testTag("portrait_creep") else Modifier) {
             MiraAvatar(state.data.stage, avatar.emotion, avatar.frozen, "MIRA", Modifier.size(portraitSize).sceneAnchor(LayerTarget.AVATAR).sceneLayers(LayerTarget.AVATAR, frame.layers, sceneProgress).directedMove(frame, SceneSurface.AVATAR, sceneProgress).then(
@@ -166,8 +171,7 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                 } else Modifier).then(if (terminal) Modifier.terminalBlend() else Modifier).testTag("mira_avatar"),
                 reducedMotion = !avatar.animate, stateLabel = avatar.state.label(t.ko), terminal = terminal,
                 revealEyes = state.data.consent.horror && glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f,
-                horrorActive = state.data.consent.horror && (avatar.horrorActive ||
-                    glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f))
+                horrorActive = horrorShowing || state.data.consent.horror && portraitHold?.active == true)
             if (frame.intrusion == SceneEffect.PORTRAIT_ABSENCE) {
                 Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).size(18.dp)
                     .border(1.dp, MiraPalette.Muted, CircleShape).testTag("director_empty_portrait"))
@@ -756,7 +760,6 @@ internal fun ChatComposer(
     onAttachDocument: (() -> Unit)? = null,
     onCaptureLibrary: (() -> Unit)? = null,
     onPhotoQuiz: (() -> Unit)? = null,
-    onRelay: (() -> Unit)? = null,
     onRunCommand: ((String) -> Unit)? = null,
     hasCommandHistory: Boolean = false,
     onRecallHistory: (() -> Unit)? = null,
@@ -797,7 +800,7 @@ internal fun ChatComposer(
         )
     }
     val tools: @Composable () -> Unit = {
-        if (onAttachImage != null || onAttachDocument != null || onReviewDocument != null || onDuplicatePhotos != null || onPersonPhotos != null || onCaptureLibrary != null || onPhotoQuiz != null || onRelay != null) {
+        if (onAttachImage != null || onAttachDocument != null || onReviewDocument != null || onDuplicatePhotos != null || onPersonPhotos != null || onCaptureLibrary != null || onPhotoQuiz != null) {
             var expanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { expanded = true }, enabled = state.loaded,
@@ -826,13 +829,8 @@ internal fun ChatComposer(
                         modifier = Modifier.testTag("chat_open_secure_document"),
                     )
                     val hasAttach = onAttachImage != null || onAttachDocument != null || onReviewDocument != null
-                    val hasTools = onRelay != null || onPhotoQuiz != null || onCaptureLibrary != null || onDuplicatePhotos != null || onPersonPhotos != null
+                    val hasTools = onPhotoQuiz != null || onCaptureLibrary != null || onDuplicatePhotos != null || onPersonPhotos != null
                     if (hasAttach && hasTools) HorizontalDivider(color = MiraPalette.Line.copy(alpha = .6f))
-                    if (onRelay != null) DropdownMenuItem(
-                        text = { Text(t("AI 답변 교차 검토", "Cross-check AI answers")) },
-                        leadingIcon = { Icon(MiraIcons.Rooms, null, Modifier.size(18.dp)) },
-                        onClick = { expanded = false; onRelay() }, modifier = Modifier.testTag("chat_open_relay"),
-                    )
                     if (onPhotoQuiz != null) DropdownMenuItem(
                         text = { Text(t("사진 추억 퀴즈", "Photo memory quiz")) },
                         leadingIcon = { Icon(MiraIcons.Quiz, null, Modifier.size(18.dp)) },

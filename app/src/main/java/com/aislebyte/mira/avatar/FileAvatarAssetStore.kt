@@ -23,6 +23,7 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
     private val file = AtomicFile(base)
     private val expressionsFile = AtomicFile(File(directory, "selected-avatar-expressions.bin"))
     private val candidatesFile = AtomicFile(File(directory, "selected-avatar-horror-candidates.bin"))
+    private val directedFile = AtomicFile(File(directory, "selected-avatar-horror-directed.bin"))
     private val mutex = Mutex()
     private val cipher = KeystoreCipher("mira_avatar_assets_v1")
     private val committedRevision=AtomicLong()
@@ -44,15 +45,17 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
         writeProtected(file, if (image.cloudGenerated) byteArrayOf(CLOUD_PORTRAIT) + image.png else image.png)
         expressionsFile.delete()
         candidatesFile.delete()
+        directedFile.delete()
         committedRevision.incrementAndGet()
     } }
     override suspend fun clear(): Unit = mutex.withLock { withContext(Dispatchers.IO) {
         file.delete()
         expressionsFile.delete()
         candidatesFile.delete()
+        directedFile.delete()
         committedRevision.incrementAndGet()
         check(!base.exists() && !backup.exists() && !File(base.path + ".new").exists())
-        for (stored in listOf(expressionsFile.baseFile, candidatesFile.baseFile)) {
+        for (stored in listOf(expressionsFile.baseFile, candidatesFile.baseFile, directedFile.baseFile)) {
             check(listOf("", ".new", ".bak").none { File(stored.path + it).exists() })
         }
     } }
@@ -121,41 +124,49 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
     }
 
     override suspend fun loadCandidates(reference: AvatarImage): List<AvatarImage> =
-        mutex.withLock { withContext(Dispatchers.IO) {
-            // Missing or damaged candidates never hide the selected portrait.
-            runCatching {
-                val stored = readBounded(candidatesFile, MAX_PACK_BYTES + KeystoreCipher.OVERHEAD)
-                DataInputStream(cipher.decrypt(stored, candidatesFile.baseFile.name).inputStream()).use { input ->
-                    require(input.readInt() == 1)
-                    val digest = ByteArray(32).also(input::readFully)
-                    if (!digest.contentEquals(digestOf(reference))) return@use emptyList()
-                    val count = input.readInt()
-                    require(count in 1..HORROR_CANDIDATES)
-                    List(count) {
-                        val size = input.readInt()
-                        require(size in 1..AvatarImage.MAX_BYTES && size <= input.available())
-                        AvatarImage(ByteArray(size).also(input::readFully)).also { validate(it) }
-                    }.also { require(input.available() == 0) }
-                }
-            }.getOrDefault(emptyList())
-        } }
+        mutex.withLock { withContext(Dispatchers.IO) { readPortraits(candidatesFile, reference) } }
 
     override suspend fun saveCandidates(reference: AvatarImage, images: List<AvatarImage>) =
-        mutex.withLock { withContext(Dispatchers.IO) {
-            require(images.size in 1..HORROR_CANDIDATES)
-            images.forEach { validate(it) }
-            val bytes = ByteArrayOutputStream()
-            DataOutputStream(bytes).use { data ->
-                data.writeInt(1)
-                data.write(digestOf(reference))
-                data.writeInt(images.size)
-                for (image in images) {
-                    data.writeInt(image.png.size)
-                    data.write(image.png)
-                }
+        mutex.withLock { withContext(Dispatchers.IO) { writePortraits(candidatesFile, reference, images) } }
+
+    override suspend fun loadDirected(reference: AvatarImage): AvatarImage? =
+        mutex.withLock { withContext(Dispatchers.IO) { readPortraits(directedFile, reference).singleOrNull() } }
+
+    override suspend fun saveDirected(reference: AvatarImage, image: AvatarImage) =
+        mutex.withLock { withContext(Dispatchers.IO) { writePortraits(directedFile, reference, listOf(image)) } }
+
+    // Missing or damaged horror portraits never hide the selected portrait.
+    private fun readPortraits(source: AtomicFile, reference: AvatarImage): List<AvatarImage> = runCatching {
+        val stored = readBounded(source, MAX_PACK_BYTES + KeystoreCipher.OVERHEAD)
+        DataInputStream(cipher.decrypt(stored, source.baseFile.name).inputStream()).use { input ->
+            require(input.readInt() == 1)
+            val digest = ByteArray(32).also(input::readFully)
+            if (!digest.contentEquals(digestOf(reference))) return@use emptyList()
+            val count = input.readInt()
+            require(count in 1..HORROR_CANDIDATES)
+            List(count) {
+                val size = input.readInt()
+                require(size in 1..AvatarImage.MAX_BYTES && size <= input.available())
+                AvatarImage(ByteArray(size).also(input::readFully)).also { validate(it) }
+            }.also { require(input.available() == 0) }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun writePortraits(destination: AtomicFile, reference: AvatarImage, images: List<AvatarImage>) {
+        require(images.size in 1..HORROR_CANDIDATES)
+        images.forEach { validate(it) }
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { data ->
+            data.writeInt(1)
+            data.write(digestOf(reference))
+            data.writeInt(images.size)
+            for (image in images) {
+                data.writeInt(image.png.size)
+                data.write(image.png)
             }
-            writeProtected(candidatesFile, bytes.toByteArray())
-        } }
+        }
+        writeProtected(destination, bytes.toByteArray())
+    }
 
     private fun readBounded(source: AtomicFile, maxBytes: Int): ByteArray =
         source.openRead().use { input ->

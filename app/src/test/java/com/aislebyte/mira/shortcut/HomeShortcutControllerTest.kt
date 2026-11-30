@@ -12,6 +12,7 @@ class HomeShortcutControllerTest {
         var available=true; var isPinned=false; var avatar=true; var accepted=true; var updateOk=true
         var holdNormal:CompletableDeferred<Unit>?=null; var throwArm=false; var holdArm:CompletableDeferred<Unit>?=null
         var sourceRevision=0L
+        var due:Long?=null
         var pinCalls=0; val looks=mutableListOf<HomeIconLook>(); var ticket:String?=null
         var holdGlitch:CompletableDeferred<Unit>?=null; var throwUpdate=false
         var throwAfterEffectWrite = false
@@ -27,9 +28,10 @@ class HomeShortcutControllerTest {
             if (look != HomeIconLook.NORMAL && throwAfterEffectWrite) error("Synthetic failure after OS write")
             return updateOk
         }
-        override suspend fun armRecovery(id:String,dueAt:Long) {holdArm?.await();if(throwArm) throw IllegalStateException("Synthetic persistence failure");ticket=id}
+        override suspend fun armRecovery(id:String,dueAt:Long) {holdArm?.await();if(throwArm) throw IllegalStateException("Synthetic persistence failure");ticket=id;due=dueAt}
         override suspend fun recoveryTicket()=ticket
-        override suspend fun clearRecovery() {ticket=null}
+        override suspend fun recoveryDueAt()=due
+        override suspend fun clearRecovery() {ticket=null;due=null}
     }
     private val ready=HomeShortcutGate(true,Stage.OBSESSION,true,2,false,Revision())
     private fun scene(id:String="one",style:SceneStyle=SceneStyle.FRACTURE)=EventEnvelope(id,
@@ -87,7 +89,9 @@ class HomeShortcutControllerTest {
         c.setGate(ready);c.setAllowed(true);c.scene(scene(style=SceneStyle.ECHO));runCurrent()
         assertEquals(HomeIconLook.ECHO,c.state.value.look);assertNotNull(p.ticket)
         c.scene(scene(style=SceneStyle.ECHO));assertEquals(1,p.looks.size)
-        advanceTimeBy(30_001);runCurrent()
+        advanceTimeBy(3_599_000);runCurrent()
+        assertEquals(HomeIconLook.ECHO,c.state.value.look)
+        advanceTimeBy(1_001);runCurrent()
         assertEquals(HomeIconLook.NORMAL,c.state.value.look);assertNull(p.ticket)
         assertEquals(listOf(HomeIconLook.ECHO,HomeIconLook.NORMAL),p.looks)
     }
@@ -137,12 +141,15 @@ class HomeShortcutControllerTest {
         c.setGate(ready);c.setAllowed(true);c.scene(scene());p.avatar=false;c.refresh()
         assertTrue(c.state.value.pinned);assertEquals(HomeIconLook.NORMAL,c.state.value.look);assertNull(p.ticket)
     }
-    @Test fun backgroundGenerationCancellationKeepsLeaseButConversationDeletionRestores()=runTest {
+    @Test fun newMessagesKeepTheIconButLeavingTheGlitchModeRestoresIt()=runTest {
         val p=Port().apply{isPinned=true};val c=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
         c.setGate(ready);c.setAllowed(true);c.scene(scene())
         c.setGate(ready.copy(revision=Revision(generation=3)))
         assertEquals(HomeIconLook.FRACTURE,c.state.value.look)
         c.setGate(ready.copy(revision=Revision(conversation=1,generation=4)))
+        c.setGate(HomeShortcutGate()) // A reloading screen is not a withdrawal.
+        assertEquals(HomeIconLook.FRACTURE,c.state.value.look)
+        c.setGate(ready.copy(horror=false))
         assertEquals(HomeIconLook.NORMAL,c.state.value.look)
     }
     @Test fun cooldownAndStaleRevisionPreventFurtherChanges()=runTest {
@@ -166,11 +173,39 @@ class HomeShortcutControllerTest {
         repeat(4){c.refresh()}
         assertEquals("Only initial synchronization should write the normal icon",1,p.looks.size)
     }
-    @Test fun refreshStillRetriesFailedNormalWritesAndRestoresAnActiveLease()=runTest {
+    @Test fun refreshRetriesFailedNormalWritesAndKeepsAnActiveIconForItsHour()=runTest {
         val p=Port().apply{isPinned=true;updateOk=false};val c=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
         c.refresh();p.updateOk=true;c.refresh();val baseline=p.looks.size
         c.setGate(ready);c.setAllowed(true);c.scene(scene());c.refresh()
-        assertEquals(baseline+2,p.looks.size);assertFalse(c.state.value.restorePending);assertNull(p.ticket)
+        assertEquals(baseline+1,p.looks.size);assertFalse(c.state.value.restorePending);assertNotNull(p.ticket)
+        advanceTimeBy(3_600_001);runCurrent()
+        assertEquals(baseline+2,p.looks.size);assertNull(p.ticket)
+    }
+
+    @Test fun reopeningOrClosingTheAppKeepsTheIconUntilItsTimeEnds()=runTest {
+        val p=Port().apply{isPinned=true};val first=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
+        first.setGate(ready);first.setAllowed(true);first.scene(scene());first.release()
+        assertFalse(first.state.value.allowed);assertEquals(listOf(HomeIconLook.FRACTURE),p.looks)
+        // A new process knows only the persisted recovery.
+        advanceTimeBy(1_000_000)
+        val reopened=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
+        reopened.refresh();reopened.setGate(ready)
+        assertEquals(listOf(HomeIconLook.FRACTURE),p.looks);assertNotEquals(HomeIconLook.NORMAL,reopened.state.value.look)
+        advanceTimeBy(2_600_001);runCurrent()
+        assertEquals(HomeIconLook.NORMAL,p.looks.last());assertNull(p.ticket)
+    }
+
+    @Test fun leftoverRecoveryFromBeforeARebootRestoresAtOnce()=runTest {
+        val p=Port().apply{isPinned=true;ticket="before-reboot";due=9_000_000}
+        val c=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
+        c.refresh()
+        assertEquals(listOf(HomeIconLook.NORMAL),p.looks);assertNull(p.ticket)
+    }
+
+    @Test fun aChangedPortraitEndsTheIconsHour()=runTest {
+        val p=Port().apply{isPinned=true};val c=HomeShortcutController(p,backgroundScope,{testScheduler.currentTime})
+        c.setGate(ready);c.setAllowed(true);c.scene(scene());p.sourceRevision++;c.refresh()
+        assertEquals(HomeIconLook.NORMAL,p.looks.last());assertNull(p.ticket)
     }
 
     @Test fun changedPortraitInvalidatesTheNormalIconCache()=runTest {

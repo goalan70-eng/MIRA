@@ -230,6 +230,9 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
                 withContext(NonCancellable) {
                     saved.saveExpressions(reference, updated)
                     mutable.value = mutable.value.copy(expressions = updated)
+                    // The shared expression slot loses its origin, so the home icon reads this copy.
+                    // The portrait is already applied if only this extra copy cannot be written.
+                    runCatching { candidateStore?.saveDirected(reference, image) }
                 }
                 notice = AvatarNotice.NONE
             }
@@ -355,6 +358,29 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
                 }
             }
         }
+    }
+
+    /**
+     * Moves the horror slot to the picture after the one it holds, so glitch scenes take turns through
+     * every horror portrait stored for the active face.
+     */
+    suspend fun advanceHorror() = mutex.withLock {
+        val saved = expressionStore ?: return@withLock
+        val current = mutable.value
+        val reference = current.active ?: return@withLock
+        try {
+            val pool = (current.horrorCandidates + listOfNotNull(candidateStore?.loadDirected(reference)))
+                .distinctBy { it.png.contentHashCode() }
+            if (pool.isEmpty()) return@withLock
+            val shown = current.expressions[AvatarExpression.HORROR_NEUTRAL]
+            val index = pool.indexOfFirst { shown != null && it.png.contentEquals(shown.png) }
+            val next = pool[(index + 1) % pool.size]
+            if (shown != null && next.png.contentEquals(shown.png)) return@withLock
+            val expressions = current.expressions + (AvatarExpression.HORROR_NEUTRAL to next)
+            saved.saveExpressions(reference, expressions)
+            mutable.value = current.copy(expressions = expressions)
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { mutable.value = current.copy(expressionNotice = AvatarNotice.STORAGE_FAILED) }
     }
 
     /** Uses one stored candidate as the horror expression. */

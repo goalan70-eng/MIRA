@@ -31,16 +31,14 @@ internal fun PrivateRewriteDialog(
     suggest: suspend (String) -> com.aislebyte.core.ModelSuggestions<List<Term>>?,
     onStart: () -> Unit,
     initiallyOpened: Boolean = false,
-    onRelay: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     var opened by remember(source) { mutableStateOf(initiallyOpened) }
     val secure = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
     if (!opened) {
         AlertDialog(onDismissRequest = onClose, properties = secure,
-            title = { Text(if (onRelay != null) t("공유한 텍스트", "Shared text") else t("공유할 텍스트·로그 가리기", "Redact text or logs for sharing")) },
+            title = { Text(t("공유할 텍스트·로그 가리기", "Redact text or logs for sharing")) },
             text = { Column {
-                if (onRelay != null) TextButton(onRelay, Modifier.testTag("shared_open_relay")) { Text(t("AI 답변 교차 검토", "Cross-check AI answers")) }
                 Text(t("텍스트에서 전화번호, 주소, 인증 정보와 개인 경로를 기기 안에서 찾습니다. 대화와 기억에 저장하지 않아요.",
                 "Find phone numbers, addresses, credentials, and file paths on this device. Your text stays out of chat and memory.")) } },
             confirmButton = { TextButton({ onStart(); opened = true }, Modifier.testTag("rewrite_open")) {

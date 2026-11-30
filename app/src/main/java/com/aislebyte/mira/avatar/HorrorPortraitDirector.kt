@@ -7,6 +7,9 @@ const val HORROR_CANDIDATES = 5
 interface HorrorCandidateStore {
     suspend fun loadCandidates(reference: AvatarImage): List<AvatarImage>
     suspend fun saveCandidates(reference: AvatarImage, images: List<AvatarImage>)
+    /** The latest single requested portrait, kept apart from the batch so it never blocks one. */
+    suspend fun loadDirected(reference: AvatarImage): AvatarImage? = null
+    suspend fun saveDirected(reference: AvatarImage, image: AvatarImage) {}
 }
 
 interface HorrorPortraitDirector {
