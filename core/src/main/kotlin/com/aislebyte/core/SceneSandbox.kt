@@ -188,28 +188,40 @@ internal object SceneSandbox {
 
     fun score(source: String, context: DirectorContext, issue: (String) -> Unit = {}): SandboxScore? {
         if (source.length !in 1..320 || context.trigger != EventTrigger.CHAT) return null
+        val instructions = source.split(';').map(String::trim).filter(String::isNotEmpty)
+        if (instructions.isEmpty()) {
+            issue("program: use 2 to 4 distinct allowed PLAY instructions.")
+            return null
+        }
         val beats = mutableListOf<SceneStep>()
         val outlets = mutableSetOf<SceneOutlet>()
-        for ((index, raw) in source.split(';').withIndex()) {
-            val instruction = raw.trim()
+        for ((index, instruction) in instructions.withIndex()) {
             fun reject(reason: String): SandboxScore? {
                 issue("program instruction ${index + 1}: $reason")
                 return null
             }
             if (instruction.startsWith("HOST:")) {
-                val outlet = SceneOutlet.entries.find { it.name == instruction.removePrefix("HOST:") } ?: return null
-                if (beats.size < 2 || outlet !in context.outlets || !outlets.add(outlet)) return null
+                val outlet = SceneOutlet.entries.find { it.name == instruction.removePrefix("HOST:") }
+                    ?: return reject("use only offered allowedHosts after at least 2 PLAY instructions.")
+                if (beats.size < 2 || outlet !in context.outlets || !outlets.add(outlet)) {
+                    return reject("append each allowed HOST at most once after 2 to 4 PLAY instructions.")
+                }
                 continue
             }
             if (instruction.startsWith("WITH:")) {
-                val beat = beats.lastOrNull() ?: return null
+                val beat = beats.lastOrNull()
+                    ?: return reject("place WITH immediately after a visual PLAY instruction.")
                 val sound = SceneEffect.enabledEffects.find { it.name == instruction.removePrefix("WITH:") &&
-                    it.illusion == IllusionChannel.SOUND && it in context.effects } ?: return null
-                if (outlets.isNotEmpty() || beat.sound != null || beat.effect.illusion == IllusionChannel.SOUND) return null
+                    it.illusion == IllusionChannel.SOUND && it in context.effects }
+                    ?: return reject("use an offered sound effect with WITH, or omit WITH.")
+                if (outlets.isNotEmpty() || beat.sound != null || beat.effect.illusion == IllusionChannel.SOUND) {
+                    return reject("attach at most one WITH sound directly after a visual PLAY instruction.")
+                }
                 beats[beats.lastIndex] = beat.copy(sound = sound)
                 continue
             }
-            if (beats.size == 4 || outlets.isNotEmpty()) return null
+            if (beats.size == 4) return reject("use at most 4 PLAY instructions.")
+            if (outlets.isNotEmpty()) return reject("place HOST instructions after all PLAY instructions.")
             val fields = play.matchEntire(instruction)?.groupValues ?: return reject("expected PLAY:EFFECT:FACE:MILLISECONDS, with an integer duration and no unit.")
             val effect = SceneEffect.enabledEffects.find { it.name == fields[1] && it.capability in context.effects }
                 ?: return reject("select an effect from allowedEffects or a permitted paired cue.")
@@ -217,21 +229,34 @@ internal object SceneSandbox {
             if (duration !in 100..SceneRules.maxStepDuration(effect)) return reject("use 100..${SceneRules.maxStepDuration(effect)} milliseconds for ${effect.name}.")
             beats += SceneStep(effect, duration, SceneFace.valueOf(fields[2]))
         }
-        return if (beats.size in 2..4) SandboxScore(beats, outlets) else null
+        if (beats.size !in 2..4) {
+            issue("program: use 2 to 4 distinct allowed PLAY instructions.")
+            return null
+        }
+        return SandboxScore(beats, outlets)
     }
 
     fun parse(source: String, beats: Map<String, SceneEffect>, reusable: LayerCue?, issue: (String) -> Unit): Map<String, List<LayerCue>>? {
         if (source.length !in 1..320) return null
         val slots = beats.keys.toList()
         val instructions = source.split(';').map(String::trim).filter(String::isNotEmpty)
-        if (instructions.isEmpty() || instructions.size > 6) return null
+        if (instructions.isEmpty() || instructions.size > 6) {
+            issue("layers: use 1 to 6 instructions, at most 2 per populated beat.")
+            return null
+        }
         val tracks = mutableMapOf<String, MutableList<LayerCue>>()
         for ((index, instruction) in instructions.withIndex()) {
             val fields = instruction.split(':')
             val slot = fields[0].lowercase()
-            if (slot !in slots) return null
+            if (slot !in slots) {
+                issue("layers instruction ${index + 1}: use only populated slots (${slots.joinToString { it.uppercase() }}).")
+                return null
+            }
             val track = tracks.getOrPut(slot) { mutableListOf() }
-            if (track.size >= 2) return null
+            if (track.size >= 2) {
+                issue("layers instruction ${index + 1}: at most 2 layers per beat.")
+                return null
+            }
             if (fields.getOrNull(1) == "MORPH") {
                 // Resolve only a previously declared stroke from a strictly earlier beat.
                 val sourceSlot = fields.getOrNull(2)?.lowercase()
@@ -242,8 +267,14 @@ internal object SceneSandbox {
                     issue("MORPH needs an earlier slot containing exactly one declared stroke: SLOT:MORPH:SOURCE:TARGET:RECT:PATH.")
                     return null
                 }
-                val target = LayerTarget.entries.find { it.name == fields[3] && it != LayerTarget.INPUT } ?: return null
-                val region = LayerRegion.parse(fields[4]) ?: return null
+                val target = LayerTarget.entries.find { it.name == fields[3] && it != LayerTarget.INPUT } ?: run {
+                    issue("layers instruction ${index + 1}: MORPH target must be TITLE, REPLY, AVATAR or FIELD.")
+                    return null
+                }
+                val region = LayerRegion.parse(fields[4]) ?: run {
+                    issue("layers instruction ${index + 1}, rectangle: 0..100 edges L X T X R X B, spans >=5, area <=35%.")
+                    return null
+                }
                 val path = LayerTrace.parse(sourceTrace.ink.name, fields[5])
                 val morph = path?.copy(origin = StrokeOrigin(beats.getValue(sourceSlot), sourceTrace.points))
                 if (morph == null || !morph.valid()) {
@@ -254,14 +285,26 @@ internal object SceneSandbox {
                 continue
             }
             if (fields.getOrNull(1) == "RECALL") {
-                if (fields.size != 4 || reusable == null) return null
-                val target = LayerTarget.entries.find { it.name == fields[2] } ?: return null
-                val condition = LayerWhen.entries.find { it.name == fields[3] } ?: return null
+                if (fields.size != 4 || reusable == null) {
+                    issue("layers instruction ${index + 1}: RECALL is only available when traceFrom is present and uses SLOT:RECALL:TARGET:WHEN.")
+                    return null
+                }
+                val target = LayerTarget.entries.find { it.name == fields[2] } ?: run {
+                    issue("layers instruction ${index + 1}: RECALL target must be TITLE, REPLY, FIELD or permitted AVATAR.")
+                    return null
+                }
+                val condition = LayerWhen.entries.find { it.name == fields[3] } ?: run {
+                    issue("layers instruction ${index + 1}: WHEN must be ALWAYS, READING or DRAFTING.")
+                    return null
+                }
                 track += reusable.copy(from = target, to = target, condition = condition, start = 0, end = 100, cycles = 1,
                     trace = reusable.trace?.copy(origin = null))
                 continue
             }
-            if (fields.size !in 8..13) return null
+            if (fields.size !in 8..13 || fields.size == 11) {
+                issue("layers instruction ${index + 1}: use SLOT:OP:FROM:TO:WHEN:START:END:CYCLES with optional rectangle, pose and trace fields.")
+                return null
+            }
             val region = fields.getOrNull(8)?.let { raw -> LayerRegion.parse(raw) ?: run {
                 issue("layers instruction ${index + 1}, rectangle: 0..100 edges L X T X R X B, spans >=5, area <=35%.")
                 return null
@@ -270,20 +313,40 @@ internal object SceneSandbox {
                 issue("layers instruction ${index + 1}, pose: dx/dy -25..25, degrees -20..20, zoom 75..135, opacity 8..55, peak 25..75.")
                 return null
             } }
-            if (fields.size == 11) return null
             val playback = fields.getOrNull(12)?.let { code ->
-                StrokePlayback.entries.find { it.name == code } ?: return null
+                StrokePlayback.entries.find { it.name == code } ?: run {
+                    issue("layers instruction ${index + 1}: optional stroke playback must be WRITE or ERASE.")
+                    return null
+                }
             } ?: StrokePlayback.STILL
             val trace = if (fields.size >= 12) LayerTrace.parse(fields[10], fields[11])?.copy(playback = playback) ?: run {
                 issue("layers instruction ${index + 1}, stroke: ASH, ICE or RUST; 2..8 points on a 0..10 grid; adjacent points must differ.")
                 return null
             } else null
-            val op = LayerOp.entries.find { it.name == fields[1] } ?: return null
-            val from = LayerTarget.entries.find { it.name == fields[2] } ?: return null
-            val to = LayerTarget.entries.find { it.name == fields[3] } ?: return null
-            val condition = LayerWhen.entries.find { it.name == fields[4] } ?: return null
-            track += LayerCue(op, from, to, condition, fields[5].toIntOrNull() ?: return null,
-                fields[6].toIntOrNull() ?: return null, fields[7].toIntOrNull() ?: return null, region, pose, trace)
+            val op = LayerOp.entries.find { it.name == fields[1] } ?: run {
+                issue("layers instruction ${index + 1}: op must be GHOST, SLICE, DIM, CURSOR, MIRROR, WEAVE, WARP or TRACE.")
+                return null
+            }
+            val from = LayerTarget.entries.find { it.name == fields[2] } ?: run {
+                issue("layers instruction ${index + 1}: target must be TITLE, REPLY, AVATAR, INPUT or FIELD.")
+                return null
+            }
+            val to = LayerTarget.entries.find { it.name == fields[3] } ?: run {
+                issue("layers instruction ${index + 1}: target must be TITLE, REPLY, AVATAR, INPUT or FIELD.")
+                return null
+            }
+            val condition = LayerWhen.entries.find { it.name == fields[4] } ?: run {
+                issue("layers instruction ${index + 1}: WHEN must be ALWAYS, READING or DRAFTING.")
+                return null
+            }
+            val start = fields[5].toIntOrNull()
+            val end = fields[6].toIntOrNull()
+            val cycles = fields[7].toIntOrNull()
+            if (start == null || end == null || cycles == null) {
+                issue("layers instruction ${index + 1}: START, END and CYCLES must be integers.")
+                return null
+            }
+            track += LayerCue(op, from, to, condition, start, end, cycles, region, pose, trace)
         }
         return tracks
     }

@@ -28,7 +28,7 @@ object SceneDirectorPrompt {
         NOTICE and FACE require an actual later app exit. The device owns permissions, scheduling and restoration.
         Immediately after a visual PLAY you may add WITH:STATIC_CUT or WITH:SCRATCH_KEYS to play permitted sound
         during that beat. Never repeat a sound or attach sound to another sound.
-        Refer to beats as OPENING, optional MIDDLE, optional ACCENT, then ENDING in the visual tracks.
+        Refer to beats in visual tracks as OPENING and ENDING for 2 beats; OPENING, MIDDLE and ENDING for 3 beats; OPENING, MIDDLE, ACCENT and ENDING for 4 beats.
         Direct the chat interface after MIRA has finished an ordinary answer. Delivery sets the visual rhythm.
         Invent one small inconsistency in how the interface behaves. Decide what the player notices first
         and what a later beat changes about that first impression. Choose the surfaces, order, faces and

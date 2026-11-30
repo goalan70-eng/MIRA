@@ -8,6 +8,7 @@ import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.scale
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
@@ -182,9 +183,10 @@ internal class CaptureLibrary(context: Context) {
     private fun encodeCapturePreview(bitmap: Bitmap, budget: Int): EncodedCapturePreview {
         for (edge in listOf(2000, 1600, 1200, 800, 480, 240, 120)) {
             val largest = maxOf(bitmap.width, bitmap.height)
-            val preview = if (largest <= edge) bitmap else Bitmap.createScaledBitmap(
-                bitmap, (bitmap.width.toLong() * edge / largest).toInt().coerceAtLeast(1),
-                (bitmap.height.toLong() * edge / largest).toInt().coerceAtLeast(1), true,
+            val preview = if (largest <= edge) bitmap else bitmap.scale(
+                (bitmap.width.toLong() * edge / largest).toInt().coerceAtLeast(1),
+                (bitmap.height.toLong() * edge / largest).toInt().coerceAtLeast(1),
+                true,
             )
             try {
                 val image = LimitedBuffer(budget)

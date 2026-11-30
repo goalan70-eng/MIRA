@@ -491,4 +491,31 @@ class CloudStoryboardTest {
             assertFalse(result.correction.orEmpty().contains("RUN_COMMAND"))
         }
     }
+
+    @Test fun trailingSemicolonAndEmptyOptionalFieldsCompileCleanly() {
+        val wire = """{"style":"ECHO","delivery":"HESITANT","program":"PLAY:PAUSE:ORIGINAL:400; PLAY:AVATAR_FREEZE:STARE:500;","motion":"","layers":"","route":"","motif":""}"""
+        val compiled = CloudStoryboard.compile(wire, director)
+        assertEquals(StoryboardStatus.ACCEPTED, compiled.status)
+        assertNotNull(compiled.proposal)
+        assertEquals(listOf(SceneEffect.PAUSE, SceneEffect.AVATAR_FREEZE), compiled.proposal!!.scene!!.steps.map { it.effect })
+    }
+
+    @Test fun invalidOptionalTracksReturnStaticAllowlistedCorrectionHints() {
+        val base = """{"style":"ECHO","delivery":"HESITANT","program":"PLAY:PAUSE:ORIGINAL:500; PLAY:AVATAR_FREEZE:STARE:500""""
+        val badGlyph = CloudStoryboard.compile("""$base,"glyph":"DOT","origin":"OPENING__REPLY","arrival":"MIDDLE__AVATAR"}""", director)
+        assertEquals(StoryboardStatus.INVALID_CHOICE, badGlyph.status)
+        assertTrue(badGlyph.correction.orEmpty().contains("OPENING, ENDING"))
+        assertFalse(badGlyph.correction.orEmpty().contains("MIDDLE"))
+
+        val badLayerSlot = CloudStoryboard.compile("""$base,"layers":"MIDDLE:GHOST:TITLE:TITLE:ALWAYS:0:100:1"}""", director)
+        assertEquals(StoryboardStatus.INVALID_CHOICE, badLayerSlot.status)
+        assertTrue(badLayerSlot.correction.orEmpty().contains("OPENING, ENDING"))
+
+        val routeAndGlyph = CloudStoryboard.compile(
+            """$base,"route":"DOT__LINE__ALWAYS__NONE__TITLE__REPLY__TITLE","glyph":"DOT","origin":"OPENING__REPLY","arrival":"ENDING__AVATAR"}""",
+            director,
+        )
+        assertEquals(StoryboardStatus.INVALID_TIMELINE, routeAndGlyph.status)
+        assertTrue(routeAndGlyph.correction.orEmpty().contains("Do not combine route"))
+    }
 }

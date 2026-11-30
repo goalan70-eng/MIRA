@@ -99,7 +99,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsKo = "[open]",
         argsEn = "[open]",
         summaryKo = "대화방 목록 출력 또는 대화방 창 열기",
-        summaryEn = "List conversations or open room picker",
+        summaryEn = "List chats or open the chat list",
         category = TerminalCommandCategory.SESSION,
         bareAlias = true,
     ),
@@ -109,7 +109,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsKo = "[이름]",
         argsEn = "[title]",
         summaryKo = "새 대화방 만들기",
-        summaryEn = "Create a new conversation",
+        summaryEn = "Create a new chat",
         category = TerminalCommandCategory.SESSION,
     ),
     TerminalCommandSpec(
@@ -118,7 +118,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsKo = "<번호|이름>",
         argsEn = "<number|name>",
         summaryKo = "다른 대화방으로 이동",
-        summaryEn = "Switch to another conversation",
+        summaryEn = "Switch to another chat",
         category = TerminalCommandCategory.SESSION,
     ),
     TerminalCommandSpec(
@@ -127,7 +127,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsKo = "<새 이름>",
         argsEn = "<new title>",
         summaryKo = "현재 대화방 이름 변경",
-        summaryEn = "Rename current conversation",
+        summaryEn = "Rename this chat",
         category = TerminalCommandCategory.SESSION,
     ),
     TerminalCommandSpec(
@@ -136,14 +136,14 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsKo = "[검색어]",
         argsEn = "[query]",
         summaryKo = "저장된 대화 검색 열기",
-        summaryEn = "Search saved conversations",
+        summaryEn = "Search saved chats",
         category = TerminalCommandCategory.SESSION,
     ),
     TerminalCommandSpec(
         name = "summary",
         aliases = listOf("sum", "tldr"),
         summaryKo = "현재 방 대화 온디바이스 요약",
-        summaryEn = "Summarize current room on-device",
+        summaryEn = "Summarize this chat on-device",
         category = TerminalCommandCategory.SESSION,
     ),
     TerminalCommandSpec(
@@ -197,7 +197,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         name = "people",
         aliases = listOf("cleanup"),
         summaryKo = "함께 찍은 사진 정리 열기",
-        summaryEn = "Open person photo cleanup",
+        summaryEn = "Clean up photos of a person",
         category = TerminalCommandCategory.TOOLS,
     ),
     TerminalCommandSpec(
@@ -229,21 +229,21 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         name = "relay",
         aliases = listOf("crosscheck"),
         summaryKo = "AI 답변 교차 검토 열기",
-        summaryEn = "Open cross-check AI answers",
+        summaryEn = "Cross-check AI answers",
         category = TerminalCommandCategory.TOOLS,
     ),
     TerminalCommandSpec(
         name = "voice",
         aliases = listOf("mic", "tts"),
         summaryKo = "음성 대화 열기",
-        summaryEn = "Open voice conversation",
+        summaryEn = "Open voice chat",
         category = TerminalCommandCategory.TOOLS,
     ),
     TerminalCommandSpec(
         name = "chat",
         aliases = listOf("ui", "gui"),
         summaryKo = "일반 챗봇 화면으로 전환",
-        summaryEn = "Switch to classic chatbot view",
+        summaryEn = "Switch to classic chat view",
         category = TerminalCommandCategory.DISPLAY,
     ),
     TerminalCommandSpec(
@@ -268,7 +268,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsKo = "[ko|en]",
         argsEn = "[ko|en]",
         summaryKo = "대화 언어 변경 (한국어 / English)",
-        summaryEn = "Change conversation language (ko / en)",
+        summaryEn = "Change chat language (ko / en)",
         category = TerminalCommandCategory.DISPLAY,
     ),
     TerminalCommandSpec(
@@ -308,7 +308,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
     TerminalCommandSpec(
         name = "avatar",
         summaryKo = "MIRA 외형 설정 열기",
-        summaryEn = "Open avatar appearance settings",
+        summaryEn = "Open MIRA avatar settings",
         category = TerminalCommandCategory.DISPLAY,
     ),
     TerminalCommandSpec(
@@ -328,7 +328,7 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
     TerminalCommandSpec(
         name = "recover",
         summaryKo = "진행 중인 연출 즉시 복구",
-        summaryEn = "Immediately recover active visual effects",
+        summaryEn = "Stop active visual effects immediately",
         category = TerminalCommandCategory.DISPLAY,
     ),
     TerminalCommandSpec(
@@ -461,7 +461,7 @@ internal fun formatTerminalHelp(ko: Boolean, topic: String? = null): List<String
         )
     }
     val sections = listOf(
-        TerminalCommandCategory.SESSION to (if (ko) "[세션 · 대화방]" else "[Session & Rooms]"),
+        TerminalCommandCategory.SESSION to (if (ko) "[세션 · 대화방]" else "[Session & Chats]"),
         TerminalCommandCategory.TOOLS to (if (ko) "[도구 · 기능]" else "[Tools & Features]"),
         TerminalCommandCategory.DISPLAY to (if (ko) "[화면 · 설정]" else "[Display & Settings]"),
     )
@@ -491,9 +491,9 @@ internal fun formatTerminalStatus(
     val aiStatus = if (state.demo) {
         t("스크립트 데모 (실제 AI 추론 아님)", "Scripted demo (no AI inference)")
     } else when (availability) {
-        Availability.AVAILABLE -> t("기기 AI 사용 가능 (ONLY_ON_DEVICE)", "On-device AI ready (ONLY_ON_DEVICE)")
+        Availability.AVAILABLE -> t("기기 AI 사용 가능 (ONLY_ON_DEVICE)", "On-device AI ready (local only)")
         Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing on-device AI")
-        Availability.DOWNLOADABLE -> t("기기 AI 다운로드 필요", "On-device AI downloadable")
+        Availability.DOWNLOADABLE -> t("기기 AI 다운로드 필요", "On-device AI ready to download")
         Availability.UNAVAILABLE -> t("기기 AI 미지원", "On-device AI unavailable")
         Availability.NOT_CONFIGURED -> t("기기 AI 설정 필요", "On-device AI not configured")
         Availability.FAILED -> t("기기 AI 확인 실패", "On-device AI check failed")
@@ -503,7 +503,7 @@ internal fun formatTerminalStatus(
     val on = t("켜짐", "on")
     val off = t("꺼짐", "off")
     return listOf(
-        "${t("대화방", "room")}     : [${pos + 1}/${roomIndex.rooms.size}] $roomName",
+        "${t("대화방", "chat")}     : [${pos + 1}/${roomIndex.rooms.size}] $roomName",
         "${t("엔진", "engine")}   : $aiStatus",
         "${t("대화모드", "mode")}     : ${t.modeTitle(state.data.chatMode)}",
         "${t("저장/기억", "storage")}  : ${t("대화", "history")}=${if (consent.history) on else off}, ${t("기억", "memory")}=${if (consent.memory) on else off}, ${t("회상", "recall")}=${if (consent.recall) on else off} (${state.data.memories.size})",
@@ -523,7 +523,7 @@ internal fun formatTerminalRooms(roomIndex: ConversationRoomIndex, t: MiraCopy):
 }
 
 internal fun formatOnDeviceSummary(summaryText: String, t: MiraCopy): List<String> = buildList {
-    add(t("[기기 AI 요약 · ONLY_ON_DEVICE]", "[On-device AI summary · ONLY_ON_DEVICE]"))
+    add(t("[기기 AI 요약 · ONLY_ON_DEVICE]", "[On-device AI summary]"))
     summaryText.lines().map(String::trim).filter(String::isNotEmpty).forEach(::add)
 }
 
@@ -539,7 +539,7 @@ internal fun formatLocalConversationDigest(
     val userMessages = visible.filter { it.role == Role.USER }
     val miraMessages = visible.filter { it.role == Role.MIRA }
     return buildList {
-        add(t("[로컬 구조 요약 · AI 추론 아님]", "[Local structural digest · no AI inference]"))
+        add(t("[로컬 구조 요약 · AI 추론 아님]", "[Basic local summary · no AI inference]"))
         add(
             t(
                 "메시지: 총 ${visible.size}건 (나 ${userMessages.size} · MIRA ${miraMessages.size}) · 저장된 기억 ${memories.size}건",
@@ -572,7 +572,7 @@ internal fun formatTerminalMemories(memories: List<Memory>, t: MiraCopy): List<S
 internal fun formatBackupList(backups: List<EncryptedBackupInfo>, t: MiraCopy): List<String> {
     if (backups.isEmpty()) {
         return listOf(
-            t("이 방의 암호화 로컬 백업이 없어요. /export 로 생성할 수 있어요.", "No encrypted local backups for this room. Run /export to create one."),
+            t("이 방의 암호화 로컬 백업이 없어요. /export 로 생성할 수 있어요.", "No encrypted local backups for this chat. Run /export to create one."),
         )
     }
     return buildList {
@@ -587,9 +587,9 @@ internal fun formatBackupList(backups: List<EncryptedBackupInfo>, t: MiraCopy): 
 internal fun formatDecryptedBackup(backup: DecryptedRoomBackup, t: MiraCopy): List<String> = buildList {
     add(t("[암호화 백업 복호화 보기 · ${backup.fileName}]", "[Decrypted local backup · ${backup.fileName}]"))
     val title = backup.roomTitle.ifBlank {
-        if (backup.roomId == com.aislebyte.mira.rooms.DEFAULT_ROOM) t("기본 대화", "Main conversation") else t("제목 없는 대화방", "Untitled conversation")
+        if (backup.roomId == com.aislebyte.mira.rooms.DEFAULT_ROOM) t("기본 대화", "Main chat") else t("제목 없는 대화방", "Untitled chat")
     }
-    add("${t("대화방", "room")}     : $title (${t("메시지 ${backup.messages.size}건 · 기억 ${backup.memories.size}건", "${backup.messages.size} messages · ${backup.memories.size} memories")})")
+    add("${t("대화방", "chat")}     : $title (${t("메시지 ${backup.messages.size}건 · 기억 ${backup.memories.size}건", "${if (backup.messages.size == 1) "1 message" else "${backup.messages.size} messages"} · ${if (backup.memories.size == 1) "1 memory" else "${backup.memories.size} memories"}")})")
     if (backup.messages.isEmpty()) {
         add(t("저장된 메시지가 없어요.", "No messages stored in this backup."))
     } else {
@@ -598,7 +598,8 @@ internal fun formatDecryptedBackup(backup: DecryptedRoomBackup, t: MiraCopy): Li
             add("  $who: ${msg.text.replace('\n', ' ').trim().take(76)}")
         }
         if (backup.messages.size > 6) {
-            add(t("  … 외 ${backup.messages.size - 6}건의 이전 메시지", "  … and ${backup.messages.size - 6} earlier message(s)"))
+            val earlier = backup.messages.size - 6
+            add(t("  … 외 ${earlier}건의 이전 메시지", "  … and $earlier earlier ${if (earlier == 1) "message" else "messages"}"))
         }
     }
     if (backup.memories.isNotEmpty()) {

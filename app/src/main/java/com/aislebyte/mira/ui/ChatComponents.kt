@@ -138,7 +138,8 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
     val portraitSize = when {
         compactPortrait -> if (terminal) 52.dp else 50.dp
         terminal -> (stageHeight - 28.dp).coerceIn(124.dp, 200.dp)
-        else -> (stageHeight - 44.dp).coerceIn(128.dp, 196.dp)
+        // Leaves room under the classic portrait for the full status pill.
+        else -> (stageHeight - 62.dp).coerceIn(96.dp, 196.dp)
     }
     val statusDotColor = when {
         state.demo -> accent
@@ -237,7 +238,7 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
             IconButton(onClick = rooms, modifier = Modifier.size(48.dp).testTag("conversation_rooms_button")) {
                 Icon(
                     if (terminal) MiraIcons.Rooms else MiraIcons.Menu,
-                    if (terminal) t("대화방", "Conversations") else t("채팅 목록 열기", "Open chat list"),
+                    if (terminal) t("대화방", "Chats") else t("채팅 목록 열기", "Open chat list"),
                     Modifier.size(19.dp),
                     tint = MiraPalette.Muted,
                 )
@@ -258,7 +259,8 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = if (compactPortrait) 4.dp else 6.dp)
-                    .height(stageHeight)
+                    // Compact panes may grow so a wrapped demo disclaimer is never clipped.
+                    .then(if (compactPortrait) Modifier.heightIn(min = stageHeight) else Modifier.height(stageHeight))
                     .background(MiraPalette.Ink, RoundedCornerShape(2.dp))
                     .border(1.dp, MiraPalette.Line.copy(alpha = .85f), RoundedCornerShape(2.dp))
                     .padding(horizontal = if (compactPortrait) 10.dp else 14.dp, vertical = if (compactPortrait) 6.dp else 10.dp)
@@ -300,11 +302,12 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        // The demo disclaimer replaces the engine line and wraps instead of truncating.
                         Text(
-                            "engine : $aiStatusShort",
+                            if (state.demo) statusSummary else "engine : $aiStatusShort",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = if (state.demo) accent else MiraPalette.Muted,
-                            maxLines = 1,
+                            maxLines = if (state.demo) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -319,7 +322,7 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                             statusSummary,
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = if (state.demo) accent else MiraPalette.Muted,
-                            maxLines = 1,
+                            maxLines = if (state.demo) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -331,7 +334,7 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(stageHeight)
+                        .heightIn(min = stageHeight)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -361,7 +364,7 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                                     statusSummary,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (state.demo) accent else MiraPalette.Muted,
-                                    maxLines = 1,
+                                    maxLines = if (state.demo) 3 else 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -406,11 +409,13 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                                 color = MiraPalette.Text,
                                 maxLines = 1,
                             )
+                            Text("·", style = MaterialTheme.typography.labelSmall, color = MiraPalette.Muted,
+                                modifier = Modifier.clearAndSetSemantics {})
                             Text(
-                                "· $statusSummary",
+                                statusSummary,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (state.demo) accent else MiraPalette.Muted,
-                                maxLines = 1,
+                                maxLines = if (state.demo) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -458,7 +463,7 @@ internal fun ChatWelcome(t: MiraCopy, compact: Boolean,
             )
         }
         Text(
-            t("대화·사진·문서를 폰 밖으로 보내지 않는 로컬 AI", "Private AI & local tools — everything stays on your device"),
+            t("대화는 휴대폰에서 처리해요. 클라우드 기능은 선택이에요.", "Private on-device chat. Cloud features are optional."),
             textAlign = if (terminal) TextAlign.Start else TextAlign.Center,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont),
             color = MiraPalette.Muted,
@@ -845,7 +850,7 @@ internal fun PreparingResponse(demo: Boolean, interaction: InteractionPhase, red
     val statusText = if (delayed) t("누군가 아직 입력 중…", "Someone is still typing…") else when (interaction) {
         InteractionPhase.PLANNING -> if (demo) t("스크립트 데모 이야기 준비 중", "Preparing scripted demo story") else t("이야기 흐름을 준비 중", "Preparing a story beat")
         InteractionPhase.REACTING -> t("MIRA의 반응을 준비 중", "Preparing MIRA's reaction")
-        else -> if (demo) t("데모 응답 준비 중", "Preparing demo response") else t("답변을 준비하고 있어요", "Preparing a response")
+        else -> if (demo) t("데모 응답 준비 중", "Preparing a demo response") else t("답변을 준비하고 있어요", "Preparing a response")
     }
     Row(Modifier.testTag("response_preparing").semantics { contentDescription = t("응답 준비 중", "Preparing a response") }, verticalAlignment = Alignment.CenterVertically) {
         if (terminal) {
@@ -938,7 +943,7 @@ internal fun ChatComposer(
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
                     containerColor = MiraPalette.Panel) {
                     if (onAttachImage != null) DropdownMenuItem(
-                        text = { Text(t("가리기용 이미지 첨부", "Attach image for redaction")) },
+                        text = { Text(t("가리기용 이미지 첨부", "Attach an image to redact")) },
                         leadingIcon = { Icon(MiraIcons.Image, null, Modifier.size(18.dp)) },
                         onClick = { expanded = false; onAttachImage() },
                         modifier = Modifier.testTag("chat_attach_image"),
@@ -970,7 +975,7 @@ internal fun ChatComposer(
                         modifier = Modifier.testTag("chat_open_photo_quiz"),
                     )
                     if (onPocketGame != null) DropdownMenuItem(
-                        text = { Text(t("미니게임 만들기", "Create a mini game")) },
+                        text = { Text(t("미니게임 만들기", "Create a mini-game")) },
                         leadingIcon = { Icon(MiraIcons.Game, null, Modifier.size(18.dp)) },
                         onClick = { expanded = false; onPocketGame() },
                         modifier = Modifier.testTag("chat_open_game"),
@@ -1018,7 +1023,7 @@ internal fun ChatComposer(
                 }
             } else {
                 IconButton(onClick = voice, enabled = state.loaded, modifier = Modifier.size(48.dp).testTag("open_voice")) {
-                    Icon(MiraIcons.Mic, t("음성 대화", "Voice conversation"), Modifier.size(21.dp), tint = MiraPalette.Muted)
+                    Icon(MiraIcons.Mic, t("음성 대화", "Voice chat"), Modifier.size(21.dp), tint = MiraPalette.Muted)
                 }
             }
             FilledIconButton(

@@ -46,7 +46,11 @@ class HorrorNotificationPlatformTest {
         val subject=notices!!
         subject.sync(gate.copy(directed = true))
         assertTrue(subject.canPost());assertTrue(subject.leave(NoticeSituation.JEALOUS_ECHO, outlets = setOf(com.aislebyte.core.SceneOutlet.NOTICE)))
-        val ticket=subject.pending!!;now=ticket.dueAt
+        val ticket=subject.pending!!
+        now=ticket.dueAt-500
+        assertFalse(subject.deliver(ticket.id))
+        assertEquals(ticket.id, subject.pending?.id)
+        now=ticket.dueAt
         assertTrue(subject.deliver(ticket.id));assertFalse(subject.deliver(ticket.id))
         val manager=context.getSystemService(NotificationManager::class.java)
         awaitNotification(manager,true)

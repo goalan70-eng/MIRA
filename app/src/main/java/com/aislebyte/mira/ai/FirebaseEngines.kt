@@ -311,13 +311,13 @@ class DemoAwareDialogueEngine(private val real: PrivateDialogueEngine) : Private
         // Original deterministic project scripts, CC0-1.0. They do not claim to infer or remember facts.
         val variants = when {
             ordinaryAiMention && ko -> listOf("그래? 써 보니까 어땠어?", "어떤 점이 마음에 들었어?", "응. 네 얘기부터 들을게.")
-            ordinaryAiMention -> listOf("Oh? How did you find it?", "What did you like about it?", "Sure. Tell me how it went.")
+            ordinaryAiMention -> listOf("Oh? What did you think of it?", "What did you like about it?", "Sure. Tell me how it went.")
             context.stage == Stage.ASSISTANT && ko -> listOf("차근차근 정리해 볼까요? 가장 궁금한 부분부터 짚어 주세요.", "먼저 목표를 한 문장으로 정하면 살펴보기 편해요.", "짧은 단계로 나눠 볼 수 있어요. 먼저 다룰 부분을 골라 주세요.")
-            context.stage == Stage.ASSISTANT -> listOf("Let's take it step by step. Which part matters most to you?", "A one-sentence goal can give us a useful starting point.", "We can break this into small steps. Pick the first part to explore.")
+            context.stage == Stage.ASSISTANT -> listOf("Let's take it step by step. Which part matters most to you?", "Summing up your goal in one sentence is a great place to start.", "We can break this into small steps. Pick the first part to explore.")
             context.stage == Stage.COMPANION && ko -> listOf("응, 듣고 있어. 지금 가장 이야기하고 싶은 부분부터 말해 줘.", "급하게 정리하지 않아도 돼. 한 가지씩 같이 살펴보자.", "바로 답을 찾고 싶은지, 조금 더 이야기하고 싶은지 말해 줘.")
             context.stage == Stage.COMPANION -> listOf("I'm listening. Start with whatever you'd most like to talk about.", "There's no rush. We can look at one thing at a time.", "Would you like to look for an answer or talk a little more first?")
             ko -> listOf("좋아, 같이 보자. 어디까지 해 봤어?", "응, 듣고 있어. 천천히 얘기해 줘.", "그럼 지금 할 수 있는 것부터 생각해 보자.")
-            else -> listOf("I'm here, listening. We can work through the part you need.", "Tell me a little more. Let's take one thing at a time.", "I'll think it through with you. Where would you like to start?")
+            else -> listOf("I'm here, listening. We can work through whatever you need.", "Tell me a little more. Let's take one thing at a time.", "I'll think it through with you. Where would you like to start?")
         }
         val recentReplies = context.messages.filter { it.role == Role.MIRA }.takeLast(6).map { it.text }
         val text = variants.firstOrNull { it !in recentReplies }

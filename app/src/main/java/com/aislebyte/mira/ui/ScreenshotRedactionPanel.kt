@@ -224,7 +224,7 @@ internal fun ScreenshotRedactionPanel(
                 ) {
                     item {
                         Text(
-                            t("선택한 사진의 글자를 기기 안에서 읽어요.", "MIRA reads the selected photo on this device."),
+                            t("선택한 사진의 글자를 기기 안에서 읽어요.", "MIRA reads the selected image only on this device."),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -294,7 +294,7 @@ internal fun ScreenshotRedactionPanel(
                                         selected = option == cover,
                                         onClick = { cover = option },
                                         label = {
-                                            Text(if (option == ScreenshotCover.BLACK) t("검게 가리기", "Black cover")
+                                            Text(if (option == ScreenshotCover.BLACK) t("검게 가리기", "Blackout")
                                                 else t("지우기", "Erase"))
                                         },
                                         enabled = !sharing,
@@ -363,7 +363,7 @@ internal fun ScreenshotRedactionPanel(
                                 RedactionTextChoice(segment, selectedPieces, sharing, "redaction_segment", ::toggle)
                             }
                         } else if (pieces.isNotEmpty()) item {
-                            Text(t("이 단위로 구분할 수 있는 글자가 없어요.", "No text could be separated in this unit."),
+                            Text(t("이 단위로 구분할 수 있는 글자가 없어요.", "No text available for this selection level."),
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         item {
@@ -384,7 +384,7 @@ internal fun ScreenshotRedactionPanel(
                             try {
                                 if (!shareRedactedScreenshot(context, bitmap, masks, exportCover)) {
                                     issue = t("가공한 사본을 공유할 수 없어요. 다시 시도해 주세요.",
-                                        "Couldn't share the edited copy. Try again.")
+                                        "Couldn't share the redacted copy. Try again.")
                                 }
                             } finally {
                                 sharing = false
@@ -394,7 +394,7 @@ internal fun ScreenshotRedactionPanel(
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                         .testTag("redaction_share"),
                 ) {
-                    Text(t("편집한 사본 공유", "Share edited copy"))
+                    Text(t("편집한 사본 공유", "Share redacted copy"))
                 }
             }
         }

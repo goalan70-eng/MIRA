@@ -424,7 +424,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                         if (notice.isNotEmpty()) Text(notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         if (current == null) {
                             Text(t("여행 사진을 고르거나 갤러리에서 무작위로 찾아보세요. 기기에서 바다·산·유적지 같은 풍경을 찾아 최대 ${MAX_QUIZ_QUESTIONS}문제를 내요. 닫으면 사진 선택과 점수를 지워요.",
-                                "Choose travel photos or draw from your allowed gallery. MIRA looks for scenery such as beaches, mountains and landmarks on your device, for up to $MAX_QUIZ_QUESTIONS questions. Closing clears the selection and score."))
+                                "Choose travel photos or let MIRA pick random ones from your gallery. On this device, MIRA looks for scenic shots—like beaches, mountains, and landmarks—for up to $MAX_QUIZ_QUESTIONS questions. Closing clears your selection and score."))
                             val controlsEnabled = !requestingRules && !loading && !awaitingPermission && !awaitingPicker && !awaitingGallery
                             OutlinedTextField(value = countText, onValueChange = { countText = it }, singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("quiz_question_count"), enabled = controlsEnabled,
@@ -454,7 +454,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                                 Text(t("촬영 위치 문제도 포함", "Include photo location questions"))
                             }
                             Text(t("사진에 저장된 위치로 가까운 지역을 기기에서 찾아요. 지역을 찾을 수 없으면 촬영일을 사용해요.",
-                                "MIRA uses the photo’s location to find a nearby place on this device. If no place matches, it uses the capture date when available."),
+                                "On this device, MIRA uses each photo's location to find a nearby place, or falls back to the date taken."),
                                 style = MaterialTheme.typography.bodySmall)
                             Button(onClick = {
                                 awaitingPicker = true
@@ -484,7 +484,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                                     }
                                 }
                             }, enabled = controlsEnabled && questionCount != null, modifier = Modifier.testTag("quiz_random")) {
-                                Text(t("허용한 갤러리에서 무작위로 풀기", "Play with random photos from allowed gallery"))
+                                Text(t("허용한 갤러리에서 무작위로 풀기", "Play with random gallery photos"))
                             }
                             if (suggestRules != null) {
                                 Text(t("Gemini는 문제 유형과 보기 수만 정해요. 사진, 촬영 정보, 정답, 점수는 기기에 남아요.",
@@ -519,7 +519,7 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                                 Text(
                                     if (checkedCount > 0) t(
                                         "추억 사진을 찾고 있어요… (확인 ${checkedCount}장 · 후보 ${foundCount}/${targetCount})",
-                                        "Searching for memory photos… (checked $checkedCount · found $foundCount/$targetCount)",
+                                        "Finding photos for your quiz… ($checkedCount checked · $foundCount/$targetCount found)",
                                     ) else t("사진을 확인하고 있어요…", "Checking photos…"),
                                     modifier = Modifier.testTag("quiz_search_progress"),
                                 )
@@ -538,21 +538,21 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                                     "Scenery detection timed out. Only photos already checked are included."))
                                 if (available in 1 until current.requested) Text(t(
                                     "${current.requested}문제를 요청했어요. 조건에 맞는 사진이 ${available}장이라 ${available}문제로 시작해요.",
-                                    "You requested ${current.requested}. This round has $available " +
-                                        (if (available == 1) "question" else "questions") + " based on the available photos."),
+                                    "You requested ${current.requested} questions. This round has $available " +
+                                        (if (available == 1) "question" else "questions") + " based on the matching photos found."),
                                     Modifier.testTag("quiz_short_round"))
                                 if (current.overLimit > 0) Text(t("선택 순서에서 ${MAX_QUIZ_PHOTOS}장을 넘는 ${current.overLimit}장은 건너뛰었어요.",
-                                    "Skipped ${current.overLimit} selections beyond the first $MAX_QUIZ_PHOTOS."))
+                                    "Skipped ${if (current.overLimit == 1) "1 photo" else "${current.overLimit} photos"} beyond the $MAX_QUIZ_PHOTOS-photo limit."))
                                 if (current.unusable > 0) Text(t("여행 풍경이나 촬영 정보를 확인할 수 없는 사진 ${current.unusable}장은 건너뛰었어요.",
-                                    "Skipped ${current.unusable} photos without recognizable scenery or readable capture information."))
+                                    "Skipped ${if (current.unusable == 1) "1 photo" else "${current.unusable} photos"} without recognizable scenery or date/location info."))
                                 if (current.unmatchedLocation > 0) Text(t(
                                     "사진 ${current.unmatchedLocation}장의 GPS 근처에서 저장된 지명을 찾지 못했어요. 이 사진은 촬영일이 있을 때만 날짜 문제로 사용해요.",
-                                    "No nearby place was found in the offline list for ${current.unmatchedLocation} photo(s) with GPS. These photos can only be used for date questions when a capture date is available."),
+                                    "Couldn't match a nearby place for ${if (current.unmatchedLocation == 1) "1 photo" else "${current.unmatchedLocation} photos"}. ${if (current.unmatchedLocation == 1) "It" else "They"} can still be used for date questions if a date is available."),
                                     Modifier.testTag("quiz_unmatched_location"))
                                 if (current.missingDate > 0) Text(t("촬영일을 읽을 수 없는 ${current.missingDate}장은 촬영 위치를 사용했어요.",
-                                    "Used photo locations for ${current.missingDate} photos with unavailable capture dates."))
+                                    "Used location instead for ${if (current.missingDate == 1) "1 photo" else "${current.missingDate} photos"} missing a date."))
                                 if (current.missingLocation > 0) Text(t("촬영 위치를 읽을 수 없는 ${current.missingLocation}장은 촬영일을 사용했어요.",
-                                    "Used capture dates for ${current.missingLocation} photos with unavailable location."))
+                                    "Used the date instead for ${if (current.missingLocation == 1) "1 photo" else "${current.missingLocation} photos"} without location info."))
                             }
                             val item = current.questions.getOrNull(index)
                             if (item != null) {
@@ -582,12 +582,12 @@ internal fun PhotoQuizPanel(t: MiraCopy, progress: PhotoQuizProgress, scope: kot
                                             index++
                                         }
                                     }, modifier = Modifier.testTag("quiz_next")) {
-                                        Text(if (index == current.questions.lastIndex) t("결과 보기", "See result") else t("다음 문제", "Next question"))
+                                        Text(if (index == current.questions.lastIndex) t("결과 보기", "See results") else t("다음 문제", "Next question"))
                                     }
                                 }
                             } else if (current.questions.isEmpty()) {
                                 if (!current.classificationTimedOut) Text(t("이번 사진에서는 출제할 풍경을 찾지 못했어요. 촬영일이나 허용한 위치 정보가 있는 여행지·풍경 사진을 골라 주세요.",
-                                    "No qualifying scenes in this selection. Try travel or landscape photos with capture dates or permitted location data."), Modifier.testTag("quiz_empty"))
+                                    "No usable travel or landscape photos were found. Try photos that include a date or location."), Modifier.testTag("quiz_empty"))
                             } else {
                                 Text(t("${current.questions.size}문제 중 ${score}개를 맞혔어요!", "You answered $score of ${current.questions.size} correctly!"),
                                     Modifier.testTag("quiz_result").semantics { heading() }, style = MaterialTheme.typography.titleMedium)

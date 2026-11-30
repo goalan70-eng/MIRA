@@ -183,9 +183,10 @@ class MiraViewModel @JvmOverloads constructor(
                 if (app.homeShortcut.state.value.let { it.allowed && it.pinned }) add(SceneOutlet.ICON)
             }))
     } }
-    private fun discardExitSelection() { directedExit = directedExit?.copy(outlets = emptySet()) }
-    fun updateDirectorMotion(reduced: Boolean) { if (reduced) discardExitSelection(); directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
-    fun setAutoDirector(enabled: Boolean) { if (!enabled) discardExitSelection(); horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences();syncHorrorNotices() }
+    private fun clearExitSelection() { directedExit = null }
+    private fun suppressExitSelection() { directedExit = directedExit?.copy(outlets = emptySet()) }
+    fun updateDirectorMotion(reduced: Boolean) { if (reduced) clearExitSelection(); directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
+    fun setAutoDirector(enabled: Boolean) { if (!enabled) clearExitSelection(); horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences();syncHorrorNotices() }
     fun setHorrorCloseUp(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = enabled);syncDirectorPreferences() }
     fun setHorrorUnicode(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(unicode = enabled);syncDirectorPreferences() }
     fun setHorrorTextStyle(style: HorrorTextStyle) { horrorOptionsState.value = horrorOptionsState.value.copy(textStyle = style);syncDirectorPreferences() }
@@ -204,7 +205,7 @@ class MiraViewModel @JvmOverloads constructor(
         syncHorrorNotices(); syncDirectorPreferences()
     }
     private fun stopExtraHorror() {
-        discardExitSelection()
+        clearExitSelection()
         app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
         horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false)
         syncDirectorPreferences()
@@ -307,16 +308,15 @@ class MiraViewModel @JvmOverloads constructor(
         val data = state.value.data
         val selection = directedExit
         directedExit = null
-        val outlets = selection?.let {
-            if (now - it.time in 0L..300_000L && it.turn == data.nextTurn &&
-                it.sequence == data.nextEventSequence - 1 && it.revision == data.revision.copy(generation = 0))
-                it.outlets else emptySet()
-        }
+        val outlets = if (horrorOptionsState.value.autoDirector && data.consent.cloudStory) {
+            selection?.takeIf {
+                now - it.time in 0L..300_000L && it.turn == data.nextTurn &&
+                    it.sequence == data.nextEventSequence - 1 && it.revision == data.revision.copy(generation = 0)
+            }?.outlets
+        } else null
         val portrait = avatarState.value
-        val later = java.time.LocalTime.now().plusHours(2)
-        val notice = if (situation == NoticeSituation.CHECK_IN && horrorOptionsState.value.outsideNotifications &&
-            !horrorOptionsState.value.outsideFace && later.hour in 0..4) NoticeSituation.LATE_CHECK_IN else situation
-        app.horrorNotices.leave(notice, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL], outlets)
+        // Keep session-only background notices within a reliable in-memory window instead of deferring 2 hours overnight.
+        app.horrorNotices.leave(situation, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL], outlets)
     }
     fun usageSettingsFailed() { usageError.value = true }
     fun checkAiUsage() {
@@ -748,7 +748,7 @@ class MiraViewModel @JvmOverloads constructor(
     }
     fun stopEffect(id: String? = null, completed: Boolean = false) {
         if (id == null) {
-            discardExitSelection()
+            suppressExitSelection()
             restoreHomeShortcut()
             invalidateAutoRead()
         }

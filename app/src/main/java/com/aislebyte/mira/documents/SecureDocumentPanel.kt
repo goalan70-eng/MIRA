@@ -166,7 +166,7 @@ internal fun SecureDocumentPanel(
                         Text(
                             t(
                                 "선택한 문서는 기기에서만 읽습니다. 화면을 벗어나면 검토 결과가 지워집니다.",
-                                "MIRA reads the selected document on this device. Leaving this screen clears the review.",
+                                "MIRA reads the selected document only on this device. Leaving this screen clears the review.",
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -228,11 +228,11 @@ internal fun SecureDocumentPanel(
                     }
                     if (review != null) {
                         item {
-                            DocumentSectionHeading(t("원문 발췌 요약", "Extractive summary"))
+                            DocumentSectionHeading(t("원문 발췌 요약", "Key excerpts"))
                             val count = review.sourceCount
                             Text(
-                                if (review.pdf) t("$count 쪽 검토", "$count PDF pages checked")
-                                else t("$count 줄 검토", "$count text lines checked"),
+                                if (review.pdf) t("$count 쪽 검토", "${if (count == 1) "1 PDF page" else "$count PDF pages"} checked")
+                                else t("$count 줄 검토", "${if (count == 1) "1 text line" else "$count text lines"} checked"),
                                 color = MiraPalette.Muted,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -242,7 +242,7 @@ internal fun SecureDocumentPanel(
                             item {
                                 Text(
                                     t("스캔에서 인식한 글자는 원본과 대조해 주세요.",
-                                        "Check text recognized from scans against the original."),
+                                        "Check OCR text against the original."),
                                     color = MiraPalette.Muted,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -252,7 +252,7 @@ internal fun SecureDocumentPanel(
                             item {
                                 val locations = formatLocations(review.unreadOcrPages, true, ko)
                                 Text(
-                                    t("스캔 인식 미완료 · $locations", "Scan recognition incomplete · $locations"),
+                                    t("스캔 인식 미완료 · $locations", "OCR incomplete · $locations"),
                                     color = MiraPalette.Muted,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -262,7 +262,7 @@ internal fun SecureDocumentPanel(
                             item {
                                 Text(
                                     t("본문이 있는 페이지의 그림 속 글자는 확인하지 못했을 수 있어요. 원본을 확인해 주세요.",
-                                        "Text inside images on pages with body text may not have been checked. Check the original."),
+                                        "Text inside images on text pages may have been skipped. Check the original."),
                                     color = MiraPalette.Muted,
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.testTag("secure_document_unchecked_images"),
@@ -281,7 +281,7 @@ internal fun SecureDocumentPanel(
                         }
                         if (review.keywords.isNotEmpty()) {
                             item {
-                                DocumentSectionHeading(t("근거 찾기", "Find evidence"))
+                                DocumentSectionHeading(t("근거 찾기", "Find in document"))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     for (term in review.keywords) {
                                         FilterChip(
@@ -307,10 +307,10 @@ internal fun SecureDocumentPanel(
                             item {
                                 Text(when {
                                     review.unreadOcrPages.isNotEmpty() -> t("읽은 텍스트에서 감지된 징후가 없어요. 미완료 페이지의 원본을 확인해 주세요.",
-                                        "No indicators in the text reviewed. Check the original pages marked incomplete.")
+                                        "No sensitive-data patterns found in the reviewed text. Check the original pages marked incomplete.")
                                     review.uncheckedImages -> t("읽은 텍스트에서 감지된 징후가 없어요. 그림은 원본을 확인해 주세요.",
-                                        "No indicators in the text reviewed. Check images in the original.")
-                                    else -> t("감지된 징후가 없습니다.", "No indicators found.")
+                                        "No sensitive-data patterns found in the reviewed text. Check images in the original.")
+                                    else -> t("감지된 징후가 없습니다.", "No sensitive-data patterns found.")
                                 })
                             }
                         }
@@ -416,17 +416,17 @@ private fun DocumentIssue.message(ko: Boolean): String {
         DocumentIssue.UNAVAILABLE -> t("문서 검토를 시작할 수 없습니다. 파일을 다시 선택해 주세요.", "Couldn't start document review. Choose the file again.")
         DocumentIssue.LOCAL_FILES_ONLY -> t(
             "MIRA의 ‘기기 파일 선택’에서 내부 저장소나 다운로드 폴더의 파일을 다시 선택해 주세요.",
-            "Use ‘Choose local file’ in MIRA to select the file from internal storage or Downloads.",
+            "Use “Choose local file” in MIRA to select the file from internal storage or Downloads.",
         )
         DocumentIssue.INVALID_FILE -> t("문서를 읽을 수 없습니다. 파일이 손상됐는지 확인해 주세요.", "Couldn't read the document. Check whether the file is damaged.")
-        DocumentIssue.UNSUPPORTED_TEXT -> t("UTF-8 또는 BOM이 있는 UTF-16 텍스트 파일을 선택해 주세요.", "Choose UTF-8 text or UTF-16 text with a BOM.")
-        DocumentIssue.UNSUPPORTED_PDF_VERSION -> t("PDF에서 텍스트를 읽으려면 Android 15 이상이 필요합니다.", "Reading text from PDF requires Android 15 or later.")
+        DocumentIssue.UNSUPPORTED_TEXT -> t("UTF-8 또는 BOM이 있는 UTF-16 텍스트 파일을 선택해 주세요.", "Choose a UTF-8 or UTF-16 (with BOM) text file.")
+        DocumentIssue.UNSUPPORTED_PDF_VERSION -> t("PDF에서 텍스트를 읽으려면 Android 15 이상이 필요합니다.", "Reading text from PDFs requires Android 15 or later.")
         DocumentIssue.ENCRYPTED_PDF -> t("암호가 걸렸거나 암호화 표시가 있는 PDF는 검토할 수 없습니다.", "This PDF is password-protected or marked as encrypted.")
         DocumentIssue.NO_TEXT -> t("읽을 수 있는 텍스트를 찾지 못했습니다. 스캔의 글자가 선명한지 확인해 주세요.",
             "No readable text was found. Check that the text in the scan is clear.")
         DocumentIssue.OCR_UNAVAILABLE -> t(
             "스캔 인식을 완료할 수 없습니다. 더 짧거나 글자가 선명한 파일을 선택해 주세요.",
-            "Scan recognition could not finish. Try a shorter document or a clearer scan.",
+            "OCR couldn't finish. Try a shorter document or a clearer scan.",
         )
         DocumentIssue.FILE_LIMIT -> t("파일 크기가 한도를 초과합니다. PDF 10 MiB, TXT 256 KiB까지 지원합니다.",
             "The file exceeds the size limit of 10 MiB for PDF or 256 KiB for TXT.")

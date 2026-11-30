@@ -260,6 +260,7 @@ class DirectedMotifPlaybackTest {
         assertTrue(brightness() > .95f)
     }
 
+    @android.annotation.SuppressLint("UseOfNonLambdaOffsetOverload")
     @Test fun conditionalStrokeBecomesRecallableOnlyAfterItsDrawPass() {
         val prefs = DirectorPreferences(enabled = true, atmosphere = true, reducedMotion = false)
         val ctx = requireNotNull(SceneRules.context(prefs, 2, EventTrigger.CHAT))

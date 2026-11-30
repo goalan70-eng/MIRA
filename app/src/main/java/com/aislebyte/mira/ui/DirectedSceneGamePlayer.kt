@@ -38,7 +38,7 @@ internal fun DirectedSceneGamePlayer(game: GameScenes, cover: LayerTrace?, t: Mi
     Text(t("점수", "Score") + "  $points", Modifier.testTag("director_game_score"))
     if (scene.choices.isEmpty()) {
         Button({ sceneId = 0; points = 0 }, Modifier.testTag("director_game_replay")) {
-            Text(t("다른 길로 다시 플레이", "Play another path"))
+            Text(t("다른 길로 다시 플레이", "Try another path"))
         }
     } else scene.choices.forEachIndexed { i, choice ->
         OutlinedButton({
@@ -73,7 +73,7 @@ internal fun DirectedSceneGamePlayer(game: GameScenes, cover: LayerTrace?, t: Mi
         if (unavailable) Text(t("기기 AI를 사용할 수 없어요. 위 선택지로 계속할 수 있어요.",
             "On-device AI is unavailable. Continue with a choice above."))
         else if (unmatched) Text(t("이 행동을 연결할 수 없어요. 위 선택지로 계속할 수 있어요.",
-            "That action couldn't be matched. You can continue with a choice above."))
+            "That action doesn't fit this scene. Try wording it differently or pick a choice above."))
     }
     TextButton(edit) { Text(t("다른 게임 만들기", "Create another game")) }
 }

@@ -48,9 +48,9 @@ internal fun UsageSettingsContent(vm: MiraViewModel, state: ChatState) {
                     Switch(checked = state.data.consent.appUsage, onCheckedChange = null, colors = MiraPalette.switchColors())
                 }
                 HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .5f))
-                Text(t("ChatGPT · Claude · Gemini를 최근 15분 내 2분 이상 사용한 뒤 돌아오면, 글리치 모드에서 30분에 한 번 로컬 연출을 제안해요.", "When you return after using ChatGPT, Claude or Gemini for 2+ minutes in the last 15 minutes, Glitch mode may trigger a local effect once per 30 minutes."),
+                Text(t("ChatGPT · Claude · Gemini를 최근 15분 내 2분 이상 사용한 뒤 돌아오면, 글리치 모드에서 화면 연출이 나타날 수 있어요. 최대 30분에 한 번이에요.", "When you return after using ChatGPT, Claude, or Gemini for 2+ minutes in the last 15 minutes, Glitch mode may show a screen effect, at most once every 30 minutes."),
                     style = MaterialTheme.typography.bodySmall)
-                Text(t("선택 기능이며 다른 앱의 대화·화면은 읽지 않아요. 앱 이름·사용 기록은 저장하거나 모델에 보내지 않아요.", "Optional. Other apps' content is never read, and app names or usage logs are not saved or sent to models."),
+                Text(t("선택 기능이며 다른 앱의 대화·화면은 읽지 않아요. 앱 이름·사용 기록은 저장하거나 모델에 보내지 않아요.", "Optional. Other apps' content is never read, and app names and usage logs are never saved or sent to any model."),
                     style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             }
         }
@@ -62,7 +62,7 @@ internal fun UsageSettingsContent(vm: MiraViewModel, state: ChatState) {
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when {
-                    failed -> t("사용정보를 확인하지 못했어요.", "Could not check usage.")
+                    failed -> t("사용정보를 확인하지 못했어요.", "Couldn't check usage access.")
                     state.usageAccess -> t("Android 사용정보 접근: 허용됨", "Android usage access: granted")
                     else -> t("Android 사용정보 접근: 꺼짐", "Android usage access: off")
                 }, modifier = Modifier.testTag("usage_access_status"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
@@ -71,7 +71,7 @@ internal fun UsageSettingsContent(vm: MiraViewModel, state: ChatState) {
                     catch (_: ActivityNotFoundException) {
                         try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { vm.usageSettingsFailed() }
                     } catch (_: Exception) { vm.usageSettingsFailed() }
-                }) { Text(t("Android에서 사용정보 접근 설정", "Set usage access in Android")) }
+                }) { Text(t("Android에서 사용정보 접근 설정", "Open Android usage access settings")) }
             }
         }
     }

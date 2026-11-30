@@ -59,8 +59,8 @@ class LiveCloudIntegrationTest {
         val started = System.nanoTime()
         val proposal = withTimeout(45_000) { planner.propose(context) }
         val elapsed = (System.nanoTime() - started) / 1_000_000
-        report("story_director_status", "first=${trial.first} corrected=${trial.corrected} accepted=${proposal != null} elapsed_ms=$elapsed model=${BuildConfig.CLOUD_MODEL}")
-        assertNotNull("Story director returned no valid proposal (first=${trial.first}, corrected=${trial.corrected})", proposal)
+        report("story_director_status", "first=${trial.first} firstHint=${trial.firstHint} corrected=${trial.corrected} correctedHint=${trial.correctedHint} accepted=${proposal != null} elapsed_ms=$elapsed model=${BuildConfig.CLOUD_MODEL}")
+        assertNotNull("Story director returned no valid proposal (first=${trial.first}/${trial.firstHint}, corrected=${trial.corrected}/${trial.correctedHint})", proposal)
         val scene = requireNotNull(proposal!!.scene)
         assertTrue("Scene failed local validation", SceneRules.valid(scene, proposal.durationMs, proposal.intensity, director))
     }

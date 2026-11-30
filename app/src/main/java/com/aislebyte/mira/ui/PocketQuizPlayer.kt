@@ -35,7 +35,7 @@ internal fun PocketQuizPlayer(quiz: PocketQuiz, t: MiraCopy, edit: () -> Unit) {
         }
         if (selection != null) {
             Text(if (selection == question.answer) t("정답이에요!", "Correct!")
-                else t("정답은 ", "The answer is ") + question.choices[question.answer])
+                else t("정답은 ", "The correct answer is ") + question.choices[question.answer] + ".")
             Text(question.explanation, Modifier.testTag("trivia_explanation"))
             Button({ if (selection != null) { selection = null; index++ } }, Modifier.testTag("trivia_next")) {
                 Text(if (index == quiz.questions.lastIndex) t("점수 보기", "See score") else t("다음 문제", "Next question"))

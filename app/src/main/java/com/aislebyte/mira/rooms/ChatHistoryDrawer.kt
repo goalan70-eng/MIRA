@@ -97,13 +97,13 @@ internal fun ChatHistoryDrawerContent(
         AlertDialog(
             onDismissRequest = { renaming = null },
             properties = secure,
-            title = { Text(t("이름 변경", "Rename conversation")) },
+            title = { Text(t("이름 변경", "Rename chat")) },
             text = {
                 OutlinedTextField(
                     name,
                     { if (it.length <= 48) name = it },
                     singleLine = true,
-                    label = { Text(t("대화방 이름", "Conversation name")) },
+                    label = { Text(t("대화방 이름", "Chat name")) },
                     modifier = Modifier.testTag("conversation_name"),
                 )
             },
@@ -121,8 +121,8 @@ internal fun ChatHistoryDrawerContent(
         AlertDialog(
             onDismissRequest = { deleting = null },
             properties = secure,
-            title = { Text(t("대화방을 삭제할까요?", "Delete this conversation?")) },
-            text = { Text(t("이 방의 암호화 백업, 대화, 기억이 삭제돼요.", "This will delete the room's encrypted backups, chat, and memories.")) },
+            title = { Text(t("대화방을 삭제할까요?", "Delete this chat?")) },
+            text = { Text(t("이 방의 암호화 백업, 대화, 기억이 삭제돼요.", "This will delete this chat's messages, memories, and encrypted backups.")) },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(t("취소", "Cancel")) } },
             confirmButton = {
                 TextButton(
@@ -257,7 +257,7 @@ private fun TerminalSessionDrawerSheet(
 
             if (state.failed) {
                 Text(
-                    t("! 대화방 변경을 저장하지 못했어요.", "! Couldn't save the room change."),
+                    t("! 대화방 변경을 저장하지 못했어요.", "! Couldn't save the chat change."),
                     color = MiraPalette.Rose,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont),
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -318,7 +318,7 @@ private fun TerminalSessionDrawerSheet(
                                     .size(40.dp)
                                     .then(if (isOpen) Modifier.testTag("conversation_room_actions_$position") else Modifier),
                             ) {
-                                Icon(MiraIcons.More, t("대화방 관리", "Manage conversation"), Modifier.size(16.dp), tint = MiraPalette.Muted)
+                                Icon(MiraIcons.More, t("대화방 관리", "Manage chat"), Modifier.size(16.dp), tint = MiraPalette.Muted)
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = MiraPalette.Elevated) {
                                 DropdownMenuItem(
@@ -347,7 +347,7 @@ private fun TerminalSessionDrawerSheet(
 
             if (index.rooms.size >= MAX_ROOMS) {
                 Text(
-                    t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 rooms."),
+                    t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 chats."),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = bodyFont),
                     color = MiraPalette.Muted,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -369,7 +369,7 @@ private fun TerminalSessionDrawerSheet(
                 )
             }
             Text(
-                t("새 방은 대화 저장과 회상이 꺼진 상태로 시작해요.", "New rooms start with chat saving and recall off."),
+                t("새 방은 대화 저장과 회상이 꺼진 상태로 시작해요.", "New chats start with chat saving and recall off."),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = bodyFont),
                 color = MiraPalette.Muted.copy(alpha = .85f),
                 modifier = Modifier
@@ -389,7 +389,7 @@ private fun TerminalSessionDrawerSheet(
             ) {
                 Text("$ /chat", color = MiraPalette.Sage, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
                 Text(
-                    t("일반 챗봇 모드", "Classic chatbot"),
+                    t("일반 챗봇 모드", "Classic chat"),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = bodyFont),
                     color = MiraPalette.Text,
                 )
@@ -511,7 +511,7 @@ private fun ClassicChatDrawerSheet(
 
             if (state.failed) {
                 Text(
-                    t("대화방 변경을 저장하지 못했어요.", "Couldn't save the room change."),
+                    t("대화방 변경을 저장하지 못했어요.", "Couldn't save the chat change."),
                     color = MiraPalette.Rose,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -557,7 +557,7 @@ private fun ClassicChatDrawerSheet(
                                     .size(40.dp)
                                     .then(if (isOpen) Modifier.testTag("conversation_room_actions_$position") else Modifier),
                             ) {
-                                Icon(MiraIcons.More, t("대화방 관리", "Manage conversation"), Modifier.size(16.dp), tint = MiraPalette.Muted)
+                                Icon(MiraIcons.More, t("대화방 관리", "Manage chat"), Modifier.size(16.dp), tint = MiraPalette.Muted)
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = MiraPalette.Panel) {
                                 DropdownMenuItem(
@@ -586,7 +586,7 @@ private fun ClassicChatDrawerSheet(
 
             if (index.rooms.size >= MAX_ROOMS) {
                 Text(
-                    t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 rooms."),
+                    t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 chats."),
                     style = MaterialTheme.typography.labelSmall,
                     color = MiraPalette.Muted,
                     modifier = Modifier.padding(horizontal = 10.dp),
@@ -608,7 +608,7 @@ private fun ClassicChatDrawerSheet(
                 )
             }
             Text(
-                t("새 방은 대화 저장과 회상이 꺼진 상태로 시작해요.", "New rooms start with chat saving and recall off."),
+                t("새 방은 대화 저장과 회상이 꺼진 상태로 시작해요.", "New chats start with chat saving and recall off."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MiraPalette.Muted.copy(alpha = .85f),
                 modifier = Modifier

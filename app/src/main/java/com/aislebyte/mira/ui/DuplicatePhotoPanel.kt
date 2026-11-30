@@ -101,7 +101,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
         permissionDenied = !granted
         if (granted) search()
         else message = t("원본 비교 권한이 없어요. 읽을 수 있는 사진만 비교하려면 다시 누르세요.",
-            "Original access was denied. Tap Compare again to scan only readable originals.")
+            "Access to original files was denied. Tap \"Compare photos\" again to scan only readable files.")
     }
     fun requestOriginalOrSearch() {
         if (!metadataRequested && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION)
@@ -121,7 +121,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
         }
     }
     val changed = t("사진이 바뀌었거나 원본을 확인할 수 없어 이동을 중단했어요. 다시 비교해 주세요.",
-        "A photo changed or could not be verified. The move was stopped. Scan again.")
+        "A photo changed or couldn't be verified. The move was stopped. Scan again.")
     fun finishReview(status: String) {
         scan = null
         selected = emptySet()
@@ -135,7 +135,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
         val reviewed = scan
         if (result.resultCode != Activity.RESULT_OK || reviewed == null) {
             busy = false
-            message = t("취소했어요. 선택을 다시 확인할 수 있어요.", "Cancelled. You can review your selection again.")
+            message = t("취소했어요. 선택을 다시 확인할 수 있어요.", "Canceled. You can review your selection again.")
         } else {
             val copies = selected
             val application = context.applicationContext
@@ -143,7 +143,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
             state.commit = retainedScope.launch {
                 try {
                     val moved = trashApprovedDuplicates(application, reviewed.groups, copies)
-                    finishReview(if (moved) t("선택한 사본을 휴지통으로 옮겼어요.", "Selected copies moved to trash.") else changed)
+                    finishReview(if (moved) t("선택한 사본을 휴지통으로 옮겼어요.", "Selected copies moved to Trash.") else changed)
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { finishReview(changed) }
                 finally { state.commit = null }
@@ -166,7 +166,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 state.awaitingApproval = false
-                message = t("Android 확인창을 열 수 없어요. 다시 시도해 주세요.", "Couldn't open Android confirmation. Try again.")
+                message = t("Android 확인창을 열 수 없어요. 다시 시도해 주세요.", "Couldn't open the Android confirmation prompt. Try again.")
             } finally {
                 if (!state.awaitingApproval && state.commit == null) busy = false
             }
@@ -180,7 +180,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                 Text(if (review) t("이동할 사본 확인", "Review copies to move") else t("중복 사진 정리", "Duplicate photos"),
                     style = MaterialTheme.typography.titleLarge)
                 Text(if (review) t("Android에서 선택한 사본의 수정을 허용하면, 보관할 사진을 다시 확인한 뒤 아래 사본만 휴지통으로 옮깁니다.",
-                    "Allow Android to modify these copies. MIRA will check the kept photos again before moving only the listed copies to trash.")
+                    "Approve the Android prompt to continue. MIRA will re-verify the photos you're keeping before moving only the listed copies to Trash.")
                     else t("허용한 갤러리에서 파일 내용이 완전히 같은 사진을 찾습니다. 각 묶음에서 한 장은 남겨 주세요.",
                         "Find identical files in your allowed photos. Keep at least one photo from each group."))
                 if (!busy && !review && galleryAccess == PersonPhotoGalleryAccess.SELECTED) {
@@ -203,7 +203,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                     if (result != null) {
                         if (!review) item {
                             Text(t("허용된 사진 ${result.visible}장 · 원본 비교 ${result.compared}장",
-                                "${result.visible} visible photos · ${result.compared} originals read"))
+                                "${if (result.visible == 1) "1 allowed photo" else "${result.visible} allowed photos"} · ${if (result.compared == 1) "1 original read" else "${result.compared} originals read"}"))
                         }
                         if (result.groups.isEmpty()) item {
                             Text(if (result.visible < 2 || result.compared < 2 && result.unreadable > 0)
@@ -212,10 +212,10 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                             else t("비교한 사진에서 중복을 찾지 못했어요.", "No duplicates found among compared photos."))
                         }
                         if (!review && result.unreadable > 0) item {
-                            Text(t("원본 비교를 건너뛴 사진 ${result.unreadable}장", "Skipped ${result.unreadable} photos with unavailable originals"))
+                            Text(t("원본 비교를 건너뛴 사진 ${result.unreadable}장", "Skipped ${if (result.unreadable == 1) "1 photo" else "${result.unreadable} photos"} with unavailable originals"))
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                                 Text(t("일부 원본은 Android의 사진 위치정보 권한이 필요합니다. MIRA는 위치를 추출하거나 저장하지 않아요.",
-                                    "Android may require photo location access to read original bytes. MIRA does not extract or store locations."))
+                                    "Android may require photo location permission to read original files. MIRA never extracts or stores location data."))
                                 TextButton({
                                     val requiresSettings = permissionDenied && activity != null &&
                                         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_MEDIA_LOCATION)
@@ -258,7 +258,7 @@ internal fun DuplicatePhotoPanel(t: MiraCopy, state: DuplicatePhotoState, retain
                         Text(if (review) t("뒤로", "Back") else t("닫기", "Close"))
                     }
                     if (review) Button(::confirm, enabled = !busy, modifier = Modifier.testTag("duplicate_trash")) {
-                        Text(t("휴지통으로 이동", "Move to trash"))
+                        Text(t("휴지통으로 이동", "Move to Trash"))
                     } else if (selected.isNotEmpty()) Button({ review = true }, enabled = !busy, modifier = Modifier.testTag("duplicate_review")) {
                         Text(t("${selected.size}장 확인", "Review ${selected.size}"))
                     } else Button({

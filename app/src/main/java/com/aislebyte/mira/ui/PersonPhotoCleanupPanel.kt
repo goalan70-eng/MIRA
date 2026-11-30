@@ -189,9 +189,9 @@ internal fun PersonPhotoCleanupPanel(
                 val gallery = listPersonPhotoGallery(context, source, filter)
                 if (gallery.isEmpty()) {
                     feedback = if (filter == PersonPhotoSearchFilter()) {
-                        t("접근 가능한 갤러리에 비교할 사진이 없어요.", "There are no other photos in the accessible gallery.")
+                        t("접근 가능한 갤러리에 비교할 사진이 없어요.", "There are no other photos in your allowed gallery.")
                     } else {
-                        t("선택한 날짜와 앨범에 해당하는 사진이 없어요.", "No accessible photos match the selected dates and album.")
+                        t("선택한 날짜와 앨범에 해당하는 사진이 없어요.", "No allowed photos match the selected dates and album.")
                     }
                     return@launch
                 }
@@ -203,14 +203,14 @@ internal fun PersonPhotoCleanupPanel(
                 }
                 reviewed = report.matches.mapNotNull { match -> byUri[match.uri]?.copy(highlight = match.highlight) }
                 feedback = if (reviewed.isEmpty()) {
-                    t("허용한 갤러리에서 닮은 얼굴 후보를 찾지 못했어요.", "No similar faces were found in the accessible gallery.")
+                    t("허용한 갤러리에서 닮은 얼굴 후보를 찾지 못했어요.", "No similar faces were found in your allowed gallery.")
                 } else {
                     t("후보 ${reviewed.size}장을 찾았어요. 옮길 사진을 직접 선택해 주세요.",
-                        "Found ${reviewed.size} candidates. Choose the photos to move.")
+                        "Found ${if (reviewed.size == 1) "1 match" else "${reviewed.size} matches"}. Choose the photos to move.")
                 }
                 if (report.unreadable > 0) {
                     feedback += t(" 비교하지 못한 사진 ${report.unreadable}장이 있어요.",
-                        " ${report.unreadable} photos could not be compared.")
+                        " ${if (report.unreadable == 1) "1 photo" else "${report.unreadable} photos"} couldn't be compared.")
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -218,7 +218,7 @@ internal fun PersonPhotoCleanupPanel(
                 showPermissionNeeded()
             } catch (_: Exception) {
                 feedback = t("갤러리 사진 비교를 완료하지 못했어요. 다시 시도해 주세요.",
-                    "Could not finish comparing gallery photos. Try again.")
+                    "Couldn't finish comparing gallery photos. Try again.")
             } finally {
                 progress = null
             }
@@ -347,7 +347,7 @@ internal fun PersonPhotoCleanupPanel(
         if (affected.isEmpty()) return@rememberLauncherForActivityResult
         if (result.resultCode != Activity.RESULT_OK) {
             pending = emptySet()
-            feedback = t("휴지통 이동이 취소됐어요.", "Moving photos to the trash was cancelled.")
+            feedback = t("휴지통 이동이 취소됐어요.", "Moving photos to Trash was canceled.")
             return@rememberLauncherForActivityResult
         }
         val candidates = reviewed.filter { it.source in affected }
@@ -357,7 +357,7 @@ internal fun PersonPhotoCleanupPanel(
                     reviewed = reviewed.filterNot { it.source in affected }
                     selected = emptySet()
                     selectionReview = false
-                    feedback = t("사진 ${affected.size}장을 휴지통으로 옮겼어요.", "Moved ${affected.size} photos to the trash.")
+                    feedback = t("사진 ${affected.size}장을 휴지통으로 옮겼어요.", "Moved ${if (affected.size == 1) "1 photo" else "${affected.size} photos"} to Trash.")
                 } else {
                     clearFindings()
                     feedback = t("사진이 바뀌었거나 접근할 수 없어요. 다시 검색해 주세요.", "Photos changed or became unavailable. Please scan again.")
@@ -563,7 +563,7 @@ internal fun PersonPhotoCleanupPanel(
                                 .testTag("person_photo_trash"),
                         ) {
                             Text(if (selected.isEmpty()) t("선택한 사진 검토", "Review selected photos")
-                                else t("선택한 사진 ${selected.size}장 검토", "Review ${selected.size} selected photos"))
+                                else t("선택한 사진 ${selected.size}장 검토", "Review ${if (selected.size == 1) "1 selected photo" else "${selected.size} selected photos"}"))
                         }
                     }
                 }
@@ -592,7 +592,7 @@ private fun PersonPhotoSelectionReview(
                 Text(
                     feedback ?: t(
                         "사진 ${photos.size}장을 선택했어요. 휴지통으로 옮기려면 Android 확인창에서 승인해 주세요.",
-                        "${photos.size} photos selected. Approve the Android prompt to move them to Trash.",
+                        "${if (photos.size == 1) "1 photo" else "${photos.size} photos"} selected. Approve the Android prompt to move ${if (photos.size == 1) "it" else "them"} to Trash.",
                     ),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,
@@ -608,7 +608,7 @@ private fun PersonPhotoSelectionReview(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                 .testTag("person_photo_review_trash"),
         ) {
-            Text(t("사진 ${photos.size}장을 휴지통으로", "Move ${photos.size} photos to Trash"))
+            Text(t("사진 ${photos.size}장을 휴지통으로", "Move ${if (photos.size == 1) "1 photo" else "${photos.size} photos"} to Trash"))
         }
     }
 }
@@ -665,8 +665,8 @@ private fun PersonPhotoChoice(
                 }
             } else {
                 Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
-                    Text(if (previewLoaded) t("이 사진을 미리 볼 수 없어요.", "This photo could not be previewed.")
-                        else t("미리보기 확인 중", "Checking preview"), color = MiraPalette.Muted,
+                    Text(if (previewLoaded) t("이 사진을 미리 볼 수 없어요.", "Couldn't preview this photo.")
+                        else t("미리보기 확인 중", "Loading preview…"), color = MiraPalette.Muted,
                         style = MaterialTheme.typography.bodySmall)
                 }
             }

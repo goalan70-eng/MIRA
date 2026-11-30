@@ -160,7 +160,7 @@ internal fun IllusionOverlay(cue: SceneEffect?, progress: Float, returning: Bool
     val label = when {
         cue == SceneEffect.CLOCK_BLEED -> {
             val now = remember { LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) }
-            t("이 줄에 남은 시각  $now", "Time left on this line  $now")
+            t("이 줄에 남은 시각  $now", "Timestamp left on this line  $now")
         }
         cue == SceneEffect.STATUS_ECHO -> if (progress < .55f) "MIRA  /  SIGNAL  ▰▱▱  1%" else "MIRA  /  LENS  ●"
         cue == SceneEffect.TYPING_STALL -> if (progress < .8f) t("누군가 입력 중…", "Someone is typing…") else t("응", "Yes")

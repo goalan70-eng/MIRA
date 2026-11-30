@@ -36,6 +36,23 @@ class Stage3HorrorUiTest {
         assertTrue(vm.horrorOptions.value.closeUp);assertFalse(vm.horrorOptions.value.unicode)
         assertEquals(before,vm.state.value.data)
     }
+    @Test fun horrorSettingsShowInactiveHintsForNormalModeAndReducedMotion() {
+        ready()
+        originalMotion = app.appearanceStore.state.value.reduceMotion
+        runBlocking { app.appearanceStore.setReduceMotion(true) }
+        compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL); vm.setHorrorCloseUp(true) }
+        compose.waitUntil(5_000) { vm.state.value.data.chatMode == ChatMode.NORMAL && vm.horrorOptions.value.closeUp && vm.state.value.directorPreferences.reducedMotion }
+        compose.onNodeWithTag("settings_button").performClick()
+        compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
+        compose.onNodeWithTag("horror_requires_glitch_hint").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("horror_reduced_motion_hint").performScrollTo().assertIsDisplayed()
+
+        compose.runOnUiThread { vm.setChatMode(ChatMode.GLITCH) }
+        runBlocking { app.appearanceStore.setReduceMotion(false) }
+        compose.waitUntil(5_000) { vm.state.value.data.chatMode == ChatMode.GLITCH && !vm.state.value.directorPreferences.reducedMotion }
+        compose.onNodeWithTag("horror_requires_glitch_hint").assertDoesNotExist()
+        compose.onNodeWithTag("horror_reduced_motion_hint").assertDoesNotExist()
+    }
     @Test fun reducedMotionSuppressesCloseUpAndUnicodeOffKeepsCanonicalDialogue() {
         ready();originalMotion=app.appearanceStore.state.value.reduceMotion
         runBlocking { app.appearanceStore.setReduceMotion(true) }

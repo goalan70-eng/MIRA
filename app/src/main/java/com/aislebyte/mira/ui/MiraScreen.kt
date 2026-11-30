@@ -55,6 +55,7 @@ import com.aislebyte.mira.horror.HorrorEffectsPolicy
 import com.aislebyte.mira.horror.HorrorVisualPolicy
 import android.view.WindowManager
 import androidx.core.content.edit
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 
@@ -411,8 +412,8 @@ internal fun MiraScreen(
                                         listOf(
                                             t("[암호화 로컬 백업 완료 · Android Keystore AES-GCM]", "[Encrypted local backup saved · Android Keystore AES-GCM]"),
                                             "${t("파일", "file")}     : ${info.fileName} (${info.sizeBytes} B)",
-                                            "${t("내용", "contents")} : ${t("메시지 ${info.messageCount}건 · 기억 ${info.memoryCount}건", "${info.messageCount} messages · ${info.memoryCount} memories")}",
-                                            t("앱 전용 비백업 저장소에 암호화 보관되며 외부로 전송되지 않아요.", "Stored encrypted in app-private non-backed-up storage; never leaves this device."),
+                                            "${t("내용", "contents")} : ${t("메시지 ${info.messageCount}건 · 기억 ${info.memoryCount}건", "${if (info.messageCount == 1) "1 message" else "${info.messageCount} messages"} · ${if (info.memoryCount == 1) "1 memory" else "${info.memoryCount} memories"}")}",
+                                            t("앱 전용 비백업 저장소에 암호화 보관되며 외부로 전송되지 않아요.", "Encrypted and stored locally in private app storage (excluded from cloud backups). Never leaves this device."),
                                         ),
                                     )
                                 }
@@ -440,7 +441,7 @@ internal fun MiraScreen(
                                 appendTerminalOutput(
                                     displayCmd,
                                     listOf(
-                                        if (removed > 0) t("이 방의 암호화 로컬 백업 ${removed}건을 삭제했어요.", "Removed $removed encrypted local backup(s) for this room.")
+                                        if (removed > 0) t("이 방의 암호화 로컬 백업 ${removed}건을 삭제했어요.", "Removed $removed encrypted local ${if (removed == 1) "backup" else "backups"} for this chat.")
                                         else t("삭제할 암호화 로컬 백업이 없어요.", "No encrypted local backups to remove."),
                                     ),
                                 )
@@ -451,7 +452,7 @@ internal fun MiraScreen(
                     } catch (_: Exception) {
                         appendTerminalOutput(
                             displayCmd,
-                            listOf(t("암호화 로컬 백업을 처리하지 못했어요.", "Could not complete encrypted local backup.")),
+                            listOf(t("암호화 로컬 백업을 처리하지 못했어요.", "Couldn't process the encrypted local backup.")),
                             isError = true,
                         )
                     }
@@ -486,7 +487,7 @@ internal fun MiraScreen(
                 if (roomIndex.rooms.size >= MAX_ROOMS) {
                     appendTerminalOutput(
                         displayCmd,
-                        listOf(t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 rooms.")),
+                        listOf(t("대화방은 최대 12개까지 만들 수 있어요.", "You can create up to 12 chats.")),
                         isError = true,
                     )
                 } else {
@@ -504,11 +505,11 @@ internal fun MiraScreen(
                 if (matched == null) {
                     appendTerminalOutput(
                         displayCmd,
-                        listOf(t("'$target' 대화방을 찾지 못했어요. /rooms 로 목록을 확인하세요.", "Room '$target' not found. Run /rooms to list conversations.")),
+                        listOf(t("'$target' 대화방을 찾지 못했어요. /rooms 로 목록을 확인하세요.", "Chat '$target' not found. Run /rooms to list chats.")),
                         isError = true,
                     )
                 } else if (matched.id == room.id) {
-                    appendTerminalOutput(displayCmd, listOf(t("이미 해당 대화방에 있어요.", "Already in that conversation.")))
+                    appendTerminalOutput(displayCmd, listOf(t("이미 해당 대화방에 있어요.", "Already in that chat.")))
                 } else {
                     hideComposerKeyboard()
                     rooms.select(matched.id, vm)
@@ -522,8 +523,8 @@ internal fun MiraScreen(
                     rooms.rename(room.id, nextTitle) { saved ->
                         if (saved) {
                             autoTitlePrefs.edit { remove(room.id) }
-                            appendTerminalOutput(displayCmd, listOf(t("대화방 이름을 '${nextTitle.take(48)}'로 바꿨어요.", "Renamed conversation to '${nextTitle.take(48)}'.")))
-                        } else appendTerminalOutput(displayCmd, listOf(t("대화방 이름을 저장하지 못했어요.", "Couldn't save the conversation name.")), isError = true)
+                            appendTerminalOutput(displayCmd, listOf(t("대화방 이름을 '${nextTitle.take(48)}'로 바꿨어요.", "Renamed chat to '${nextTitle.take(48)}'.")))
+                        } else appendTerminalOutput(displayCmd, listOf(t("대화방 이름을 저장하지 못했어요.", "Couldn't save the chat name.")), isError = true)
                     }
                 }
             }
@@ -589,7 +590,7 @@ internal fun MiraScreen(
                     }
                     "ai", "local", "기기" -> {
                         vm.setDemo(false)
-                        appendTerminalOutput(displayCmd, listOf(t("기기 내 AI 모드로 전환했어요 (ONLY_ON_DEVICE).", "Switched to on-device AI (ONLY_ON_DEVICE).")))
+                        appendTerminalOutput(displayCmd, listOf(t("기기 내 AI 모드로 전환했어요 (ONLY_ON_DEVICE).", "Switched to on-device AI (local only).")))
                     }
                     "demo", "데모" -> {
                         vm.setDemo(true)
@@ -637,7 +638,7 @@ internal fun MiraScreen(
                     )
                     "ko", "kr", "korean", "한국어" -> {
                         if (BuildConfig.COMPETITION_ENGLISH) {
-                            appendTerminalOutput(displayCmd, listOf("This competition edition uses English."), isError = true)
+                            appendTerminalOutput(displayCmd, listOf("This edition is English-only."), isError = true)
                         } else {
                             vm.changeLanguage(Language.KO) {
                                 appendTerminalOutput(displayCmd, listOf("언어를 한국어(ko)로 변경했어요."))
@@ -660,7 +661,7 @@ internal fun MiraScreen(
             }
             TerminalCommand.Recover -> {
                 vm.stopEffect()
-                appendTerminalOutput(displayCmd, listOf(t("화면을 기본 상태로 즉시 복구했어요.", "Recovered immediately to normal state.")))
+                appendTerminalOutput(displayCmd, listOf(t("화면을 기본 상태로 즉시 복구했어요.", "Restored to normal immediately.")))
             }
             TerminalCommand.Exit -> exit()
             is TerminalCommand.Unknown -> appendTerminalOutput(
@@ -682,10 +683,10 @@ internal fun MiraScreen(
         if (requestedLanguage != null) {
             hideComposerKeyboard()
             if (BuildConfig.COMPETITION_ENGLISH && requestedLanguage != Language.EN) {
-                attachmentFeedback = "This competition edition uses English."
+                attachmentFeedback = "This edition is English-only."
             } else vm.changeLanguage(requestedLanguage) {
                 if (input == text) input = ""
-                attachmentFeedback = if (requestedLanguage == Language.KO) "이제 한국어로 대화해요." else "We’ll chat in English."
+                attachmentFeedback = if (requestedLanguage == Language.KO) "이제 한국어로 대화해요." else "We'll chat in English."
             }
             return
         }
@@ -968,7 +969,7 @@ internal fun MiraScreen(
                 )
                 if(!portrait.loaded && portrait.notice==com.aislebyte.mira.avatar.AvatarNotice.STORAGE_FAILED) {
                     Row(Modifier.fillMaxWidth().background(MiraPalette.Panel).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(t("외형을 불러오지 못했어요.","Could not load your appearance."),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        Text(t("외형을 불러오지 못했어요.","Couldn't load MIRA's avatar."),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                         TextButton(onClick=vm::retryAvatarLoad,modifier=Modifier.testTag("avatar_retry_load_inline")) { Text(t("다시 불러오기","Retry")) }
                     }
                 }
@@ -977,11 +978,11 @@ internal fun MiraScreen(
                         Icon(MiraIcons.Spark, null, Modifier.size(15.dp), tint = MiraPalette.Rose)
                         val origin = if (state.effect?.envelope?.trigger == EventTrigger.APP_USAGE) t("사용량 기반 · ", "Usage-based · ") else ""
                         Text(origin + if (state.effect?.envelope?.source == StorySource.SCRIPTED_DEMO) {
-                            if (directedScene) t("모의 자동 연출 · 실제 AI 추론 아님", "Mock directed scene · no AI inference") else t("스크립트 데모 이야기 · 허구의 연출", "Scripted demo story · fictional effect")
+                            if (directedScene) t("모의 자동 연출 · 실제 AI 추론 아님", "Simulated scene · no AI inference") else t("스크립트 데모 이야기 · 허구의 연출", "Scripted demo story · fictional effect")
                         } else if (state.effect?.envelope?.source == StorySource.LOCAL_RULES) {
                             t("기기 내 규칙으로 선택한 장면", "Scene chosen by on-device rules")
                         } else {
-                            if (directedScene) t("클라우드 설계 · Nano 재생 · 허구의 연출", "Cloud design, Nano playback · fictional effect") else t("클라우드 제안 이야기 · 허구의 연출", "Cloud-proposed story · fictional effect")
+                            if (directedScene) t("클라우드 설계 · Nano 재생 · 허구의 연출", "Cloud-planned, on-device playback · fictional effect") else t("클라우드 제안 이야기 · 허구의 연출", "Cloud scene · fictional effect")
                         }, Modifier.weight(1f).padding(start = 8.dp).testTag("story_source_${state.effect?.envelope?.source?.name}"), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { vm.stopEffect() }, modifier = Modifier.testTag("stop_effect")) { Text(t("즉시 복구", "Recover now")) }
                     }
@@ -990,14 +991,14 @@ internal fun MiraScreen(
                 if (state.notice != Notice.READY || !state.loaded || unanswered != null) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                         if (!state.loaded && state.notice == Notice.READY) {
-                            Text(t("대화를 준비하고 있어요…", "Preparing your conversation…"),
+                            Text(t("대화를 준비하고 있어요…", "Preparing your chat…"),
                                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                         } else if (state.notice != Notice.READY) {
                             Text(noticeLabel(state.notice, t), style = MaterialTheme.typography.bodySmall,
                                 color = if (state.notice == Notice.FAILED) MiraPalette.Rose else MiraPalette.Muted)
                         }
                         if (!state.loaded && state.notice != Notice.READY) {
-                            TextButton(onClick = vm::retryOpen) { Text(t("저장소 다시 열기", "Retry storage")) }
+                            TextButton(onClick = vm::retryOpen) { Text(t("저장소 다시 열기", "Reopen storage")) }
                         }
                         if (unanswered != null) ReplyRetryButton(t) { vm.retryReply(unanswered) }
                     }
@@ -1010,6 +1011,16 @@ internal fun MiraScreen(
                     }
                 }
                 val showPreparing = state.busy && !(state.directorPreferences.enabled && state.interactionPhase == InteractionPhase.PLANNING)
+                LaunchedEffect(listState, historyStart == null, jumpedMessageId, messages.lastOrNull()?.id) {
+                    if (historyStart == null && jumpedMessageId != null && jumpedMessageId == messages.lastOrNull()?.id) {
+                        snapshotFlow { listState.layoutInfo.viewportSize.height }
+                            .distinctUntilChanged()
+                            .collect {
+                                val targetIndex = messages.lastIndex
+                                if (targetIndex >= 0) listState.scrollToItem(targetIndex)
+                            }
+                    }
+                }
                 // Respond to reply replacement as well as appended turns. Scroll outside the measure pass.
                 LaunchedEffect(messages.lastOrNull()?.id, terminalOutputs.lastOrNull()?.id, keyboardVisible, showPreparing, reducedMotion, historyStart == null) {
                     val total = messages.size + terminalOutputs.size
@@ -1156,7 +1167,7 @@ internal fun MiraScreen(
                         contentColor = MiraPalette.Text,
                     ) {
                         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(t("원하면 함께 찍은 사진을 정리할 수 있어요.", "You can sort through photos together, if you want."),
+                            Text(t("원하면 함께 찍은 사진을 정리할 수 있어요.", "If you want, you can review photos taken with someone."),
                                 Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                             TextButton(
                                 onClick = {
@@ -1291,8 +1302,8 @@ internal fun MiraScreen(
             }
             if (legacyForget != null) AlertDialog(
                 onDismissRequest = { vm.confirmLegacyForget(false) },
-                title = { Text(t("이 방의 백업도 모두 삭제할까요?", "Delete all backups for this room?")) },
-                text = { Text(t("기존 백업에서 이전 기억 판본의 범위를 확인할 수 없어요. 백업에만 남은 대화도 삭제돼요.", "Older backups don't identify every revision of this memory. This also deletes conversations stored only in those backups.")) },
+                title = { Text(t("이 방의 백업도 모두 삭제할까요?", "Delete all backups for this chat?")) },
+                text = { Text(t("예전 백업에는 수정 전 기억이 남아 있을 수 있어요. 백업을 지우면 백업에만 있는 대화도 지워져요.", "Older backups may keep earlier versions of this memory. Deleting them also removes chats stored only there.")) },
                 confirmButton = { TextButton(onClick = { vm.confirmLegacyForget(true) }) { Text(t("백업과 기억 삭제", "Delete backups and memory")) } },
                 dismissButton = { TextButton(onClick = { vm.confirmLegacyForget(false) }) { Text(t("취소", "Cancel")) } },
             )
@@ -1331,15 +1342,15 @@ internal fun MiraScreen(
                                 onClick = vm::clearCorruptedBackupsAndResume,
                                 modifier = Modifier.testTag("backup_clear_recovery"),
                             ) {
-                                Text(t("이 방 백업 모두 지우기", "Erase room backups"))
+                                Text(t("이 방 백업 모두 지우기", "Erase chat backups"))
                             }
                         }
                     } else null,
                 )
             }
             if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, icon = { Icon(MiraIcons.Trash, null, tint = MiraPalette.Rose) },
-                title = { Text(t("이 방의 대화를 지울까요?", "Clear this conversation?")) },
-                text = { Text(t("이 방의 암호화 백업, 대화, 연결된 기억을 삭제해요. 진행 중인 답변은 취소돼요. 이 작업은 되돌릴 수 없어요.", "Delete this room's encrypted backups, chat, and linked memories, and cancel active replies. This cannot be undone.")) },
+                title = { Text(t("이 방의 대화를 지울까요?", "Clear this chat?")) },
+                text = { Text(t("이 방의 암호화 백업, 대화, 연결된 기억을 삭제해요. 진행 중인 답변은 취소돼요. 이 작업은 되돌릴 수 없어요.", "Delete this chat's encrypted backups, messages, and linked memories, and cancel active replies. This can't be undone.")) },
                 confirmButton = { TextButton(onClick = {
                     input = ""; attachment = null; attachmentFeedback = null; terminalOutputs = emptyList()
                     val clearedRoom = room.id

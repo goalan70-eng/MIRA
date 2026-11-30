@@ -49,20 +49,27 @@ internal fun InventedFieldPlayer(d: InventedField, t: MiraCopy, regenerate: () -
         FieldGoal.SURVIVE -> t("시간이 끝날 때까지 버티세요.", "Survive until time runs out.")
     }
     Text(aim)
-    Text(if (d.motion == FieldMotion.RUN) t("자동으로 오른쪽으로 달려요. 바닥에서 점프하세요.", "You run to the right. Jump from solid ground.")
+    Text(if (d.motion == FieldMotion.RUN) t("자동으로 오른쪽으로 달려요. 바닥에서 점프하세요.", "You run right automatically. Jump from solid ground.")
         else t("화살표를 눌러 한 칸씩 이동하세요.", "Tap an arrow to move one tile."))
     if (d.enemyCount > 0) {
-        val charge = when (d.trigger) {
-            FieldTrigger.IDLE -> t("멈춰 있으면", "While stationary")
-            FieldTrigger.MOVE -> t("이동하면", "While moving")
-            FieldTrigger.AUTO -> t("자동으로", "Automatically")
+        val koCharge = when (d.trigger) {
+            FieldTrigger.IDLE -> "멈춰 있으면"
+            FieldTrigger.MOVE -> "이동하면"
+            FieldTrigger.AUTO -> "자동으로"
         }
-        Text(charge + t(" ${d.period}박자마다 가까운 ${d.foeName}", " every ${d.period} beats: nearby ${d.foeName}") +
-            if (d.effect == FieldEffect.PUSH) t(" 밀어내기", " pushed back") else t(" 제거", " removed"),
-            style = MaterialTheme.typography.bodySmall)
+        val koText = koCharge + " ${d.period}박자마다 가까운 ${d.foeName}" +
+            if (d.effect == FieldEffect.PUSH) " 밀어내기" else " 제거"
+        val steps = if (d.period == 1) "1 step" else "${d.period} steps"
+        val verb = if (d.effect == FieldEffect.PUSH) "push back" else "clear"
+        val enText = when (d.trigger) {
+            FieldTrigger.IDLE -> "Stand still for $steps to $verb nearby ${d.foeName}."
+            FieldTrigger.MOVE -> "Move for $steps to $verb nearby ${d.foeName}."
+            FieldTrigger.AUTO -> "${if (d.effect == FieldEffect.PUSH) "Pushes back" else "Clears"} nearby ${d.foeName} every $steps."
+        }
+        Text(t(koText, enText), style = MaterialTheme.typography.bodySmall)
     }
     val seconds = ((d.limit - state.tick) * FIELD_TICK_MS + 999) / 1000
-    val status = t("남은 시간 ${seconds}초", "$seconds s left") + "  ·  " + when (d.goal) {
+    val status = t("남은 시간 ${seconds}초", "${seconds}s left") + "  ·  " + when (d.goal) {
         FieldGoal.CLEAR -> "${d.foeName} ${Integer.bitCount(state.cleared)}/${d.target}"
         FieldGoal.SURVIVE -> t("위치", "Position") + " ${state.cell % d.width + 1}, ${state.cell / d.width + 1}"
         else -> "${d.itemName} ${Integer.bitCount(state.items)}/${d.pickups.size}"
@@ -109,7 +116,7 @@ internal fun InventedFieldPlayer(d: InventedField, t: MiraCopy, regenerate: () -
         TextButton({ running = false; state = d.start; input = FieldInput.WAIT }, Modifier.testTag("field_replay")) {
             Text(t("다시 플레이", "Replay"))
         }
-        TextButton(regenerate, Modifier.testTag("field_regenerate")) { Text(t("같은 주제로 새로 제작", "Invent another")) }
+        TextButton(regenerate, Modifier.testTag("field_regenerate")) { Text(t("같은 주제로 새로 제작", "New game (same theme)")) }
     }
     TextButton(edit, Modifier.testTag("field_edit")) { Text(t("주제 바꾸기", "Change theme")) }
 }

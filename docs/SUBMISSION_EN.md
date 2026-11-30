@@ -1,6 +1,6 @@
 # MIRA — Submission Description Draft
 
-**Not ready to submit.** Physical-device Nano 4 inference, production App Check enforcement, the public repository, the third-party rights review, and the public video are pending.
+**Pending:** physical-device Nano 4 inference, production App Check enforcement, the public repository, the third-party rights review, and the public video.
 
 ## Project and audience
 
@@ -8,7 +8,7 @@
 
 Players choose the character's ASSISTANT, COMPANION and OBSESSION stages, decide which statements may be remembered, and control fictional effects. The hidden expansion—Monitoring, Isolation, Retention, Attachment—is narrative framing. Consent, stage changes, recovery and exit remain controlled by the app and player.
 
-The core value is a private conversation that can influence a cloud-directed fictional scene without sending the conversation itself. This is an entertainment experience; therapeutic benefit is not an evaluated claim.
+The core value is a private conversation that can influence a cloud-directed fictional scene without sending the conversation itself.
 
 ## Why Firebase AI Logic
 

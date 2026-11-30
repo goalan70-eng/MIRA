@@ -76,7 +76,7 @@ object HorrorNoticeCopy {
         NoticeSituation.USAGE_ECHO -> "화면 신호 · · ·"
     } else when (situation) {
         NoticeSituation.LATE_CHECK_IN -> "Still awake? There’s a cursor left on the screen."
-        NoticeSituation.CHECK_IN -> "Conversation paused."
+        NoticeSituation.CHECK_IN -> "Chat paused."
         NoticeSituation.JEALOUS_ECHO -> "Afterimage · ▏"
         NoticeSituation.USAGE_ECHO -> "Display signal · · ·"
     }

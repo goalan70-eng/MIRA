@@ -37,7 +37,7 @@ internal fun ArcadePlayer(design: ArcadeDesign, t: MiraCopy, newGame: () -> Unit
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton({ replay++ }, Modifier.testTag("arcade_restart")) { Text(t("다시 플레이", "Replay")) }
-        TextButton(newGame, Modifier.testTag("arcade_new")) { Text(t("다른 게임 만들기", "Create another")) }
+        TextButton(newGame, Modifier.testTag("arcade_new")) { Text(t("다른 게임 만들기", "Create another game")) }
     }
 }
 
@@ -77,8 +77,8 @@ private fun DuelRound(d: ArcadeDesign, t: MiraCopy) {
 private fun LightsRound(d: ArcadeDesign, t: MiraCopy) {
     var board by remember { mutableIntStateOf(puzzleBoard(d.pattern)) }
     var moves by remember { mutableIntStateOf(0) }
-    Text(t("${d.hero} 스위치로 ${d.target}의 불을 모두 끄세요.", "Use the ${d.hero} switches to turn off ${d.target}."))
-    Text(t("누르면 그 칸과 상하좌우가 함께 바뀌어요. · ${moves}회", "Tap to toggle a tile and its neighbors. · $moves moves"))
+    Text(t("${d.hero} 스위치로 ${d.target}의 불을 모두 끄세요.", "Toggle ${d.hero} to shut off ${d.target}."))
+    Text(t("누르면 그 칸과 상하좌우가 함께 바뀌어요. · ${moves}회", "Tap a tile to flip it and its neighbors · $moves ${if (moves == 1) "move" else "moves"}"))
     if (board == 0) { Outcome(true, t); return }
     repeat(3) { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,7 +158,7 @@ private fun ActionRound(d: ArcadeDesign, t: MiraCopy) {
         Text(t("웨이브 강화 선택", "Choose a wave upgrade"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ wave = wave.equip(WaveUpgrade.RAPID_FIRE) }, Modifier.testTag("wave_rapid")) {
-                Text(t("연사 강화", "Faster fire"))
+                Text(t("연사 강화", "Rapid fire"))
             }
             OutlinedButton({ wave = wave.equip(WaveUpgrade.SHIELD) }, Modifier.testTag("wave_shield")) {
                 Text(t("보호막 +1", "Shield +1"))

@@ -2,10 +2,13 @@ package com.aislebyte.mira
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelProvider
 import com.aislebyte.core.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -47,6 +50,37 @@ class ChatSmokeTest {
             org.junit.Assert.assertEquals(answer, clip!!.getItemAt(0).text.toString())
         }
     }
+    @Test fun demoDisclaimerStaysReadableInBothLayoutsAndLanguages() {
+        enableDemo()
+        val activity = compose.activity
+        val app = activity.application as MiraApplication
+        val vm = ViewModelProvider(activity)[MiraViewModel::class.java]
+        try {
+            for (terminal in listOf(true, false)) for (language in Language.entries) {
+                runBlocking { app.appearanceStore.setTerminalChat(terminal) }
+                compose.runOnUiThread { vm.setLanguage(language) }
+                val label = if (language == Language.KO) "스크립트 데모 · 실제 AI 추론 아님" else "Scripted demo · no AI inference"
+                val pane = if (terminal) "terminal_pinned_avatar_pane" else "classic_pinned_avatar_bar"
+                compose.waitUntil(5000) {
+                    compose.onAllNodesWithTag(pane).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+                }
+                val node = compose.onNodeWithText(label).assertIsDisplayed()
+                val results = mutableListOf<TextLayoutResult>()
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+                val layout = results.single()
+                val case = "terminal=$terminal $language"
+                assertFalse("Clipped vertically: $case", layout.didOverflowHeight)
+                assertTrue("Ellipsized: $case", (0 until layout.lineCount).none { layout.isLineEllipsized(it) })
+                assertEquals("Truncated: $case", label.length, layout.getLineEnd(layout.lineCount - 1))
+                assertTrue("Hidden by its container: $case", node.fetchSemanticsNode().boundsInRoot.height >= layout.size.height - 1)
+            }
+        } finally {
+            runBlocking { app.appearanceStore.setTerminalChat(true) }
+            compose.runOnUiThread { vm.setLanguage(Language.KO) }
+        }
+    }
+
     @Test fun retryReplacesTheLatestAnswerWithoutDuplicatingTheQuestion() {
         enableDemo()
         val vm = ViewModelProvider(compose.activity)[MiraViewModel::class.java]

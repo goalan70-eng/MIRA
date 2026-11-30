@@ -56,19 +56,25 @@ internal fun MemorySettingsContent(state: ChatState, vm: MiraViewModel, focusedM
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.testTag("memory_search_clear")) { Icon(MiraIcons.Close, t("검색 지우기", "Clear search")) } },
                 shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("memory_search"))
-            Text(if (query.isBlank()) t("${state.data.memories.size}개 기억", "${state.data.memories.size} memories") else t("${visibleMemories.size}개 결과 · 전체 ${state.data.memories.size}개", "${visibleMemories.size} results · ${state.data.memories.size} total"),
+            Text(
+                if (query.isBlank()) {
+                    t("${state.data.memories.size}개 기억", if (state.data.memories.size == 1) "1 memory" else "${state.data.memories.size} memories")
+                } else {
+                    t("${visibleMemories.size}개 결과 · 전체 ${state.data.memories.size}개",
+                        "${if (visibleMemories.size == 1) "1 result" else "${visibleMemories.size} results"} · ${state.data.memories.size} total")
+                },
                 Modifier.padding(horizontal = 24.dp, vertical = 10.dp).testTag("memory_search_count"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(t("MIRA가 기억할 내용은 당신이 정해요. 수정하거나 잊게 할 수도 있어요.", "You choose what MIRA remembers. Correct it or let it go whenever you like."), style = MaterialTheme.typography.bodyMedium, color = MiraPalette.Muted)
+            Text(t("기억할 내용은 직접 고르고, 고치거나 지울 수 있어요.", "Pick what MIRA remembers. You can edit or delete it."), style = MaterialTheme.typography.bodyMedium, color = MiraPalette.Muted)
             if (state.data.memories.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(MiraIcons.Bookmark, null, Modifier.size(38.dp), tint = MiraPalette.Sage)
                     Spacer(Modifier.height(18.dp)); Text(t("아직 남겨 둔 기억이 없어요", "A fresh page, for now"), style = MaterialTheme.typography.titleMedium)
                     Text(when {
-                        !state.data.consent.history -> t("개인정보 설정에서 대화 저장을 먼저 켜 주세요.", "Enable chat saving in privacy settings first.")
-                        !state.data.consent.memory -> t("개인정보 설정에서 기억 저장을 켜고 내 발언을 직접 선택해 주세요.", "Enable memory saving in privacy settings, then select one of your statements.")
-                        else -> t("대화에서 기억하고 싶은 내 발언을 선택해 주세요.", "Choose a statement you want to remember in chat.")
+                        !state.data.consent.history -> t("개인정보 설정에서 대화 저장을 먼저 켜 주세요.", "Enable chat saving in Settings > Data controls first.")
+                        !state.data.consent.memory -> t("개인정보 설정에서 기억 저장을 켜고 내 발언을 직접 선택해 주세요.", "Enable memory saving in Settings > Data controls, then pick a message to save.")
+                        else -> t("대화에서 기억하고 싶은 내 발언을 선택해 주세요.", "Choose a message you want to remember in chat.")
                     }, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.padding(top = 8.dp))
                 }
             }
@@ -78,14 +84,14 @@ internal fun MemorySettingsContent(state: ChatState, vm: MiraViewModel, focusedM
                 Surface(shape = RoundedCornerShape(16.dp), color = MiraPalette.Card,
                     border = BorderStroke(if (focused) 1.5.dp else .5.dp, if (focused) MiraPalette.Sage else MiraPalette.Line)) {
                     Column(Modifier.padding(18.dp)) {
-                        Text(if (focused) t("답변에 제공된 기억", "Memory supplied for the reply")
-                            else t("내가 직접 남긴 발언", "A statement you made"),
+                        Text(if (focused) t("답변에 제공된 기억", "Memory used for this reply")
+                            else t("내가 직접 남긴 발언", "Something you said"),
                             style = MaterialTheme.typography.labelMedium, color = MiraPalette.Sage)
                         Spacer(Modifier.height(10.dp)); Text(memory.text, modifier = Modifier.testTag("memory_${memory.id}"), style = MaterialTheme.typography.bodyLarge)
                         val source = state.data.messages.find { it.id == memory.sourceMessageId }
-                        Text(if (source != null) t("원문 출처가 연결되어 있어요 · 사용자 진술", "Linked to its original source · user statement") else t("원문 출처를 확인할 수 없어요", "Original source unavailable"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.padding(top = 10.dp))
+                        Text(if (source != null) t("원문 출처가 연결되어 있어요 · 사용자 진술", "Linked to original message · from you") else t("원문 출처를 확인할 수 없어요", "Original source unavailable"), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted, modifier = Modifier.padding(top = 10.dp))
                         Row {
-                            TextButton(onClick = { editing = memory }, modifier = Modifier.testTag("correct_memory_${memory.id}")) { Text(t("수정", "Correct")) }
+                            TextButton(onClick = { editing = memory }, modifier = Modifier.testTag("correct_memory_${memory.id}")) { Text(t("수정", "Edit")) }
                             TextButton(onClick = { vm.deleteMemory(memory.id) }, modifier = Modifier.testTag("forget_memory_${memory.id}"), colors = ButtonDefaults.textButtonColors(contentColor = MiraPalette.Rose)) { Text(t("잊어버리기", "Forget")) }
                         }
                     }

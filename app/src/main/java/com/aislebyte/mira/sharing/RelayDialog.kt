@@ -101,11 +101,11 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                     when {
                         loading -> CircularProgressIndicator()
                         failed -> {
-                            Text(t("검토 기록을 읽거나 저장하지 못했어요.", "Could not read or save this review."))
+                            Text(t("검토 기록을 읽거나 저장하지 못했어요.", "Couldn't read or save this review."))
                             TextButton({ reload++ }) { Text(t("다시 불러오기", "Reload")) }
                         }
                         delete -> {
-                            Text(t("이 기기에 저장한 원본, 검토와 수정본을 모두 삭제할까요?", "Delete the original, reviews and revisions stored on this device?"))
+                            Text(t("이 기기에 저장한 원본, 검토와 수정본을 모두 삭제할까요?", "Delete the original answer, reviews, and revisions stored on this device?"))
                             Button({ persist(null) }, modifier = Modifier.testTag("relay_confirm_delete")) { Text(t("기록 삭제", "Delete history")) }
                             TextButton({ delete = false }) { Text(t("취소", "Cancel")) }
                         }
@@ -120,7 +120,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                             } else {
                                 Text(t("${active.next.label}에서 받은 " + (if (active.needsReview) "검토 결과" else "수정 답변"),
                                     (if (active.needsReview) "Review from " else "Revised answer from ") + active.next.label))
-                                Text(t("연결할 답변", "Answer being reviewed") + " · " + active.entries[if (active.needsReview) active.entries.lastIndex else active.entries.lastIndex - 1].take(96))
+                                Text(t("연결할 답변", if (active.needsReview) "Answer being reviewed" else "Answer being revised") + " · " + active.entries[if (active.needsReview) active.entries.lastIndex else active.entries.lastIndex - 1].take(96))
                             }
                             OutlinedTextField(draft, {
                                 if (it.length <= PrivateRewrite.MAX_CHARS) {
@@ -137,7 +137,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                             if (pasteTooLong) Text(t("텍스트가 너무 길어 붙여넣지 못했어요. 32,000자 이내로 나눠서 입력해 주세요.",
                                 "The text is too long to paste. Keep each entry within 32,000 characters."))
                             else if (link) Text(t("공유 링크가 들어왔어요. 원래 앱에서 답변 본문을 복사해 여기에 붙여넣으세요.",
-                                "This is a share link. Copy the answer text in the original app and paste it here."))
+                                "This is a share link. Copy the answer text from the original app and paste it here."))
                             else if (duplicate) Text(t("바로 전에 저장한 내용과 같아요.", "This matches the last saved entry."))
                             else if (draft.isNotBlank() && !PrivateRewrite.accepts(draft)) Text(t("텍스트가 너무 길거나 지원하지 않는 문자가 있어요.", "The text is too long or contains unsupported characters."))
                             Button({ persist(active?.append(draft) ?: RelaySession.start(author, draft)) },
@@ -156,14 +156,14 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                                         val direct = relayIntent(active.next, prompt)
                                         feedback = when {
                                             direct.resolveActivity(context.packageManager) != null && context.launchRelay(direct) ->
-                                                t("공유 화면을 열었어요.", "Opened the share screen.")
+                                                t("공유 화면을 열었어요.", "Opened the share menu.")
                                             context.launchRelay(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, prompt)
                                             }, null)) -> t("공유할 앱을 선택해 주세요.", "Choose an app to share with.")
-                                            else -> t("공유 화면을 열 수 없어요. 내용을 복사해 붙여넣으세요.", "Couldn't open sharing. Copy and paste the text.")
+                                            else -> t("공유 화면을 열 수 없어요. 내용을 복사해 붙여넣으세요.", "Couldn't open the share menu. Copy and paste the text instead.")
                                         }
-                                    }, modifier = Modifier.testTag("relay_share")) { Text(t("${active.next.label}로 공유", "Share to ${active.next.label}")) }
+                                    }, modifier = Modifier.testTag("relay_share")) { Text(t("${active.next.label}로 공유", "Share with ${active.next.label}")) }
                                     TextButton({
                                         val clip = ClipData.newPlainText("MIRA", prompt)
                                         clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
@@ -192,7 +192,7 @@ internal fun RelayDialog(t: MiraCopy, editor: RelayEditor, close: () -> Unit) {
                                 }, style = MaterialTheme.typography.labelLarge)
                                 PagedReviewText(text, t, "relay_entry_$i") { _, page -> Text(page) }
                             }
-                            if (active.entries.size >= RelaySession.MAX_ENTRIES) Text(t("이 기록의 8차 검토가 끝났어요.", "This history has reached eight review rounds."))
+                            if (active.entries.size >= RelaySession.MAX_ENTRIES) Text(t("이 기록의 8차 검토가 끝났어요.", "You've reached the 8-round review limit for this session."))
                             TextButton({ delete = true }, modifier = Modifier.testTag("relay_delete")) { Text(t("이 검토 기록 삭제", "Delete this review history")) }
                         }
                     }

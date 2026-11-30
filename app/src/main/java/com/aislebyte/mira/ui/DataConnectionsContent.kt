@@ -26,7 +26,7 @@ internal fun DataConnectionsContent(state: ChatState, availability: Availability
                     !state.loaded -> t("채팅 화면에서 저장소를 다시 열어 주세요.", "Reopen storage from the chat screen.")
                     state.demo -> t("데모 답변은 고정 대사예요.", "Demo replies are scripted.")
                     availability != Availability.AVAILABLE -> t("실제 AI 대화에는 기기 AI 준비가 필요해요.", "On-device AI must be ready for real replies.")
-                    else -> t("대화·기억·음성·사진은 기기에서만 처리해요.", "Chat, memories, voice and photos stay on device.")
+                    else -> t("대화·기억·음성과 내 사진은 휴대폰에 남아요. 클라우드 기능은 허용한 내용만 보내요.", "Chats, memories, voice and your photos stay on your phone. Cloud features send only what you approve.")
                 }, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                 TextButton(onClick = refreshAi, enabled = state.loaded && !state.busy && !checkingAi,
                     modifier = Modifier.fillMaxWidth().testTag("data_refresh_ai")) {
@@ -34,7 +34,7 @@ internal fun DataConnectionsContent(state: ChatState, availability: Availability
                 }
             }
         }
-        DataConnectionCard(t("내 대화와 기억", "Conversation & memories"), when {
+        DataConnectionCard(t("내 대화와 기억", "Chat & memories"), when {
             !state.loaded -> t("확인 대기", "Waiting for storage")
             !c.history -> t("대화 저장 꺼짐", "Chat saving off")
             !c.memory -> t("기억 저장 꺼짐", "Memory saving off")
@@ -54,11 +54,11 @@ internal fun DataConnectionsContent(state: ChatState, availability: Availability
             !state.usageAccess -> t("Android 사용정보 접근 필요", "Android usage access needed")
             else -> t("Android 사용정보 접근 확인됨", "Android usage access confirmed")
         }, "connection_usage_status") {
-            Text(t("사용 시간 합계만 글리치 연출에 사용해요.", "Uses only usage totals for glitch effects."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            Text(t("사용 시간 합계만 글리치 연출에 사용해요.", "Uses only total screen time for glitch effects."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             TextButton(onClick = openUsage, modifier = Modifier.fillMaxWidth().testTag("data_manage_usage")) { Text(t("사용정보 설정", "Usage settings")) }
         }
         DataConnectionCard(t("음성 입력", "Voice input"), if (voiceEnabled) t("이번 실행에서 켜짐", "On for this session") else t("이번 실행에서 꺼짐", "Off for this session"), "connection_voice_status") {
-            Text(t("시작할 때만 마이크를 사용하며 녹음은 저장하지 않아요.", "Uses the mic only on Start; never saves audio."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            Text(t("시작할 때만 마이크를 사용하며 녹음은 저장하지 않아요.", "Uses the mic only when you start voice input; never saves audio."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
             TextButton(onClick = openVoice, modifier = Modifier.fillMaxWidth().testTag("data_manage_voice")) { Text(t("음성 설정", "Voice settings")) }
         }
     }

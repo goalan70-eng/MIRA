@@ -25,10 +25,11 @@ internal fun InventedGamePlayer(game: InventedGame, t: MiraCopy, regenerate: () 
     Text(t("실패", "Lose") + " · " + condition(game.loss))
     Text(t("각 수치는 0~9예요. 마지막 턴까지 목표를 달성하세요.",
         "Each meter ranges from 0 to 9. Reach the goal by the final turn."), style = MaterialTheme.typography.bodySmall)
-    if (game.interval > 0) Text(t("${game.interval}턴마다", "Every ${game.interval} turns") + " · " + changes(game.event))
+    if (game.interval > 0) Text(t("${game.interval}턴마다", if (game.interval == 1) "Every turn" else "Every ${game.interval} turns") + " · " + changes(game.event))
     HorizontalDivider()
     Text("${game.nameA} ${state.a}   ·   ${game.nameB} ${state.b}", Modifier.testTag("rules_meters"))
-    Text(t("남은 턴 ${game.turnLimit - state.turn}", "${game.turnLimit - state.turn} turns left"))
+    val turnsLeft = game.turnLimit - state.turn
+    Text(t("남은 턴 $turnsLeft", if (turnsLeft == 1) "1 turn left" else "$turnsLeft turns left"))
     when (game.outcome(state)) {
         RuleOutcome.PLAY -> game.actions.forEachIndexed { index, action ->
             OutlinedButton({ state = game.play(state, index) }, enabled = game.enabled(state, index),
@@ -46,7 +47,7 @@ internal fun InventedGamePlayer(game: InventedGame, t: MiraCopy, regenerate: () 
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton({ state = game.start }, Modifier.testTag("rules_replay")) { Text(t("다시 플레이", "Replay")) }
-        TextButton(regenerate, Modifier.testTag("rules_regenerate")) { Text(t("같은 주제로 새로 제작", "Invent another")) }
+        TextButton(regenerate, Modifier.testTag("rules_regenerate")) { Text(t("같은 주제로 새로 제작", "New game (same theme)")) }
     }
     TextButton(changeTheme, Modifier.testTag("rules_edit")) { Text(t("주제 바꾸기", "Change theme")) }
 }

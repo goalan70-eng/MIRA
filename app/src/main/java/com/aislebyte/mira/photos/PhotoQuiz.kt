@@ -80,19 +80,19 @@ internal fun buildPhotoQuiz(
                 label[1] + " · " + dates[0], label[1] + " · " + dates[1],
             )
             prompt = if (ko) "이 사진은 어느 지역 근처에서, 언제 찍었을까요?"
-                else "Which nearby place and date match this photo?"
+                else "Where and when was this photo taken?"
         } else if (label != null && (dates == null || rules.focus == QuizFocus.PLACE)) {
             choices = label
             prompt = if (ko) "사진을 찍은 곳에서 가장 가까운 지역은 어디일까요?"
                 else "Which of these places is closest to where you took this photo?"
         } else {
             choices = requireNotNull(dates)
-            prompt = if (ko) "이 사진에 기록된 촬영 날짜는 언제일까요?" else "What capture date is recorded for this photo?"
+            prompt = if (ko) "이 사진에 기록된 촬영 날짜는 언제일까요?" else "When was this photo taken?"
         }
         val explanation = listOfNotNull(
             label?.first()?.let { if (ko) "사진의 GPS 기록은 ${it} 근처예요."
-                else "The recorded GPS location is near $it." },
-            dates?.first()?.let { if (ko) "기록된 촬영 날짜는 ${it}이에요." else "The recorded capture date is $it." },
+                else "Taken near $it (based on photo GPS)." },
+            dates?.first()?.let { if (ko) "기록된 촬영 날짜는 ${it}이에요." else "Date taken: $it." },
         ).joinToString(" ")
         val candidates = if (choices.size <= rules.options) choices else
             listOf(choices.first()) + choices.drop(1).shuffled(random).take(rules.options - 1)

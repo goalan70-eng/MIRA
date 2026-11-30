@@ -2,9 +2,7 @@
 
 MIRA는 개인 정보를 기기 안에서 다루는 AI 도우미입니다. 글리치 모드에서도 대화는 평소처럼 이어집니다. 답변이 끝난 뒤 커서가 엉뚱한 곳에 나타나거나, 지워진 글자의 잔상이 다른 말풍선에 남는 식으로 인터페이스가 공포의 무대가 됩니다.
 
-외형 설문의 회전 복귀와 저장소 오류 복구를 수정했습니다. [최신 버그 점검·검증 결과](docs/BUG_AUDIT_2026-11-15.md)를 확인하세요.
-
-첫 실행 외형 질문과 후보 3장 선택 흐름을 추가했습니다. [기능·검증·실제 생성에 필요한 준비](docs/FIRST_RUN_AVATAR_ONBOARDING.md)를 확인하세요. Sprint 3 에뮬레이터에서 실제 클라우드 이미지 후보 3장을 생성하고, 선택한 후보가 다시 로드되는 것을 확인했습니다. [검증 기록](docs/FEATURE_VERIFICATION_2026-11-28.md)
+처음 실행하면 외형 질문에 답하고 클라우드가 만든 후보 3장 중 하나를 고를 수 있습니다. 기본 아바타를 그대로 써도 됩니다.
 
 개발자 **SUNGHO CHOI**, 현재 패키지 **`com.aislebyte.mira`**, 프로젝트 **`D:/Project/MIRA`**. [패키지·폴더 변경과 최신 검증](docs/IDENTITY_MIGRATION.md)을 확인하세요. 과거 로그·해시 원본은 당시 식별자를 유지합니다.
 
@@ -152,6 +150,8 @@ Copyright 2026 SUNGHO CHOI. MIRA의 자체 소스에는 [Apache License 2.0](LIC
 
 ## 문서
 
+- [첫 실행 아바타 설정](docs/FIRST_RUN_AVATAR_ONBOARDING.md) · [11월 28일 기능 검증](docs/FEATURE_VERIFICATION_2026-11-28.md)
+- [11월 15일 버그 점검](docs/BUG_AUDIT_2026-11-15.md)
 - [추가 기능 전체 재검증·수정 결과](docs/FEATURE_VERIFICATION.md)
 - [음성·채팅 흐름 다듬기와 검증](docs/VOICE_CHAT_POLISH.md)
 - [설정 화면 개편과 검증](docs/SETTINGS_REDESIGN.md)

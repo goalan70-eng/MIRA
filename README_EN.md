@@ -5,7 +5,7 @@ MIRA is a private AI companion with an optional interface-horror mode. The conve
 For an English-only competition APK, build with `./gradlew :app:assembleDebug -PcompetitionEnglish=true`. This pins the app interface, new replies, and voice language to English even on a Korean phone or in an existing room. The regular build retains language selection. Android-owned screens follow the device language.
 
 
-First launch now offers an appearance questionnaire and three cloud portrait candidates with explicit selection. Every style, including realistic portraits, is selectable. Maybe later uses the default avatar. A Sprint 3 emulator run generated three cloud portraits and verified that the selected portrait persisted after reopening the controller. [Verification record](docs/FEATURE_VERIFICATION_2026-11-28.md)
+On first launch you can answer a few appearance questions and pick one of three cloud portraits, in any style including realistic, or keep the default avatar. [Verification record](docs/FEATURE_VERIFICATION_2026-11-28.md)
 
 Developer: SUNGHO CHOI. Current package: `com.aislebyte.mira`; workspace: `D:/Project/MIRA`. See [identity migration and fresh verification](docs/IDENTITY_MIGRATION.md). Historical raw evidence retains its original identifiers.
 

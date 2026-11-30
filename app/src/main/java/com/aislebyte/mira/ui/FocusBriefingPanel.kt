@@ -69,12 +69,12 @@ internal fun FocusBriefingPanel(t: MiraCopy) {
                         focus.setEnabled(it)
                         if (!it) choosing = false
                     }).testTag("briefing_enable").padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("코딩 집중 브리핑", "Coding focus briefing"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(t("코딩 집중 브리핑", "Focus briefing"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(state.enabled, onCheckedChange = null, colors = MiraPalette.switchColors())
                     }
                     HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .5f))
                     Text(t("선택한 앱의 알림만 기기에서 중요도별로 정리해요. 최근 30분간 최대 12개를 메모리에 두고, 끄면 지워져요.",
-                        "Groups alerts from selected apps on device. Keeps up to 12 in memory for 30 minutes and clears when off."),
+                        "Sorts notifications from selected apps by priority on this device. Keeps up to 12 in memory for 30 minutes, and clears them when turned off."),
                         style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
                         modifier = Modifier.testTag("briefing_disclosure"))
                 }
