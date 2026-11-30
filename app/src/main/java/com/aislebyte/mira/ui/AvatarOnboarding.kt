@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aislebyte.mira.avatar.*
 
@@ -100,6 +101,7 @@ fun AvatarQuestionnaireContent(
     val cardCorner = if (terminal) 2.dp else 16.dp
     val buttonShape = RoundedCornerShape(if (terminal) 2.dp else 14.dp)
     val page = state.questionStep
+    val steps = AVATAR_SUMMARY_STEP + 1
     val prefs = state.preferences
     val scroll = rememberScrollState()
     LaunchedEffect(page) { scroll.scrollTo(0) }
@@ -136,32 +138,50 @@ fun AvatarQuestionnaireContent(
                     modifier = Modifier.testTag("onboarding_language"),
                 ) { Text(if (ko) "EN" else "한국어", fontFamily = bodyFont) }
                 Text(
-                    if (terminal) "[${page + 1}/6]" else "${page + 1} / 6",
+                    if (terminal) "[${page + 1}/$steps]" else "${page + 1} / $steps",
                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = if (terminal) FontFamily.Monospace else bodyFont),
                     color = MiraPalette.Muted,
                 )
             }
-            LinearProgressIndicator(progress = { (page + 1) / 6f }, modifier = Modifier.fillMaxWidth())
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            LinearProgressIndicator(progress = { (page + 1) / steps.toFloat() }, modifier = Modifier.fillMaxWidth())
+            BoxWithConstraints(Modifier.weight(1f)) {
+            val viewport = maxHeight
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = viewport).padding(vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     when (page) {
                         0 -> t("어떤 모습에 마음이 가나요?", "What kind of look feels right?")
                         1 -> t("어떤 분위기를 좋아하나요?", "What vibe draws you in?")
-                        2 -> t("헤어스타일을 골라볼까요?", "Let's choose a hairstyle")
-                        3 -> t("기억에 남을 디테일을 골라요", "Pick the details that stand out")
-                        4 -> t("어떤 그림으로 만나고 싶나요?", "Which art style do you prefer?")
+                        2 -> t("머리 길이는 어느 정도가 좋나요?", "How long should the hair be?")
+                        3 -> t("머리 색은 무엇이 좋나요?", "What hair color do you like?")
+                        4 -> t("어떤 눈매가 좋나요?", "What kind of eyes do you like?")
+                        5 -> t("어떤 옷차림이 어울릴까요?", "What should MIRA wear?")
+                        6 -> t("어떤 그림으로 만나고 싶나요?", "Which art style do you prefer?")
                         else -> t("세 가지 모습으로 만나보세요", "Choose your MIRA")
                     },
                     style = MaterialTheme.typography.headlineSmall.copy(fontFamily = bodyFont),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 when (page) {
                     0 -> {
+                        Text(
+                            t("MIRA의 외형만 선택해요. 어떤 모습이든 성인인 가상의 인물로 만들어요.", "Choose MIRA's appearance. Every portrait depicts an original fictional adult."),
+                            color = MiraPalette.Muted,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        AvatarChoices(onboardingGenderChoices, prefs.gender, ko, "gender", !state.busy) { update(prefs.copy(gender = it)) }
                         if (!cloudAvailable) Text(
                             t(
                                 "이 버전은 새 이미지를 생성할 수 없어요. 내 사진을 고르거나 기본 아바타로 채팅을 시작하세요.",
                                 "Image generation isn't available right now. Choose your own photo or start chatting with the default avatar.",
                             ),
                             style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("avatar_local_choices"),
                         )
                         photoPicker?.invoke()
@@ -175,22 +195,7 @@ fun AvatarQuestionnaireContent(
                             }
                         }
                         if (state.notice == AvatarNotice.STORAGE_FAILED && photoPicker != null) {
-                            Text(t("사진을 열 수 없어요. 다른 이미지를 골라 주세요.", "Couldn't open the image. Try a different one."))
-                        }
-                        Text(
-                            t("MIRA의 외형만 선택해요. 어떤 모습이든 성인인 가상의 인물로 만들어요.", "Choose MIRA's appearance. Every portrait depicts an original fictional adult."),
-                            color = MiraPalette.Muted,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        AvatarChoices(onboardingGenderChoices, prefs.gender, ko, "gender", !state.busy) { update(prefs.copy(gender = it)) }
-                        if (prefs.gender == AvatarGender.CUSTOM) {
-                            CustomChoiceField(
-                                value = prefs.customGender,
-                                label = t("원하는 외형을 직접 입력하세요", "Describe the look you want"),
-                                placeholder = t("예: 부드러운 인상의 성인", "e.g., soft, mature features"),
-                                tag = "onboarding_gender_custom_input",
-                                enabled = !state.busy,
-                            ) { update(prefs.copy(customGender = it)) }
+                            Text(t("사진을 열 수 없어요. 다른 이미지를 골라 주세요.", "Couldn't open the image. Try a different one."), textAlign = TextAlign.Center)
                         }
                     }
                     1 -> {
@@ -198,6 +203,7 @@ fun AvatarQuestionnaireContent(
                             t("첫인상과 표정에 반영할 분위기예요. 대화 모드는 바꾸지 않아요.", "This shapes the portrait's expression and first impression. It does not change chat modes."),
                             color = MiraPalette.Muted,
                             style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
                         )
                         AvatarChoices(onboardingMoodChoices, prefs.mood, ko, "mood", !state.busy) { update(prefs.copy(mood = it)) }
                         if (prefs.mood == AvatarMood.CUSTOM) {
@@ -211,7 +217,6 @@ fun AvatarQuestionnaireContent(
                         }
                     }
                     2 -> {
-                        Text(t("머리 길이", "Hair length"), style = MaterialTheme.typography.titleMedium)
                         AvatarChoices(onboardingHairChoices, prefs.hair, ko, "hair", !state.busy) { update(prefs.copy(hair = it)) }
                         if (prefs.hair == AvatarHair.CUSTOM) {
                             CustomChoiceField(
@@ -222,7 +227,8 @@ fun AvatarQuestionnaireContent(
                                 enabled = !state.busy,
                             ) { update(prefs.copy(customHair = it)) }
                         }
-                        Text(t("머리 색", "Hair color"), style = MaterialTheme.typography.titleMedium)
+                    }
+                    3 -> {
                         AvatarChoices(onboardingHairColorChoices, prefs.hairColor, ko, "color", !state.busy) { update(prefs.copy(hairColor = it)) }
                         if (prefs.hairColor == AvatarHairColor.CUSTOM) {
                             CustomChoiceField(
@@ -234,8 +240,7 @@ fun AvatarQuestionnaireContent(
                             ) { update(prefs.copy(customHairColor = it)) }
                         }
                     }
-                    3 -> {
-                        Text(t("어떤 눈매가 좋나요?", "What kind of eyes do you like?"), style = MaterialTheme.typography.titleMedium)
+                    4 -> {
                         AvatarChoices(onboardingEyesChoices, prefs.eyes, ko, "eyes", !state.busy) { update(prefs.copy(eyes = it)) }
                         if (prefs.eyes == AvatarEyes.CUSTOM) {
                             CustomChoiceField(
@@ -246,7 +251,8 @@ fun AvatarQuestionnaireContent(
                                 enabled = !state.busy,
                             ) { update(prefs.copy(customEyes = it)) }
                         }
-                        Text(t("어떤 옷차림이 어울릴까요?", "What should MIRA wear?"), style = MaterialTheme.typography.titleMedium)
+                    }
+                    5 -> {
                         AvatarChoices(onboardingOutfitChoices, prefs.outfit, ko, "outfit", !state.busy) { update(prefs.copy(outfit = it)) }
                         if (prefs.outfit == AvatarOutfit.CUSTOM) {
                             CustomChoiceField(
@@ -258,7 +264,7 @@ fun AvatarQuestionnaireContent(
                             ) { update(prefs.copy(customOutfit = it)) }
                         }
                     }
-                    4 -> {
+                    6 -> {
                         AvatarChoices(onboardingStyleChoices, prefs.style, ko, "style", !state.busy) { update(prefs.copy(style = it)) }
                         if (prefs.style == AvatarStyle.CUSTOM) {
                             CustomChoiceField(
@@ -270,13 +276,14 @@ fun AvatarQuestionnaireContent(
                             ) { update(prefs.copy(customStyle = it)) }
                         }
                     }
-                    5 -> {
+                    AVATAR_SUMMARY_STEP -> {
                         Surface(
                             color = MiraPalette.Card,
                             shape = RoundedCornerShape(cardCorner),
                             border = BorderStroke(if (terminal) 1.dp else .5.dp, MiraPalette.Line.copy(alpha = .7f)),
                         ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(t("당신이 고른 모습", "Your choices"), style = MaterialTheme.typography.titleSmall.copy(fontFamily = bodyFont))
                                 val summary = listOf(
                                     summaryChoiceText(prefs.gender, prefs.customGender, ko),
@@ -287,24 +294,25 @@ fun AvatarQuestionnaireContent(
                                     summaryChoiceText(prefs.outfit, prefs.customOutfit, ko),
                                     summaryChoiceText(prefs.style, prefs.customStyle, ko),
                                 ).joinToString(" · ")
-                                Text(summary, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = bodyFont), modifier = Modifier.testTag("onboarding_summary"))
+                                Text(summary, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = bodyFont), textAlign = TextAlign.Center, modifier = Modifier.testTag("onboarding_summary"))
                             }
                         }
                         if (cloudAvailable) {
-                            Text(t("Firebase에는 여기서 고른 외형 선택지만 전달돼요.", "Firebase receives only the appearance choices shown here."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
-                            Text(t("후보 3장은 최대 3회의 이미지 생성을 요청하며 비용이 발생할 수 있어요. 취소해도 이미 진행된 요청의 비용은 발생할 수 있어요.", "Generating three portraits makes up to three image requests and may incur charges. Canceling may not stop charges for requests already in progress."), style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+                            Text(t("Firebase에는 여기서 고른 외형 선택지만 전달돼요.", "Firebase receives only the appearance choices shown here."), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MiraPalette.Muted)
+                            Text(t("후보 3장은 최대 3회의 이미지 생성을 요청하며 비용이 발생할 수 있어요. 취소해도 이미 진행된 요청의 비용은 발생할 수 있어요.", "Generating three portraits makes up to three image requests and may incur charges. Canceling may not stop charges for requests already in progress."), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MiraPalette.Muted)
                             Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .toggleable(state.consent, enabled = !state.busy, role = Role.Checkbox, onValueChange = consent)
                                     .testTag("onboarding_consent"),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
                                 Checkbox(checked = state.consent, onCheckedChange = null, enabled = !state.busy)
                                 Text(t("외형 취향 전송과 후보 3장 생성 허용", "Allow sending these choices to generate three portraits"), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-                        if (!cloudAvailable) Text(t("이미지 생성 연결을 준비 중이에요. 나중에 설정에서 다시 만들 수 있어요.", "Image generation needs setup. You can return here from settings later."), color = MiraPalette.Muted, modifier = Modifier.testTag("onboarding_setup_notice"))
+                        if (!cloudAvailable) Text(t("이미지 생성 연결을 준비 중이에요. 나중에 설정에서 다시 만들 수 있어요.", "Image generation needs setup. You can return here from settings later."), textAlign = TextAlign.Center, color = MiraPalette.Muted, modifier = Modifier.testTag("onboarding_setup_notice"))
                         if (state.busy) {
                             val completed = state.candidates.count { it.status == AvatarCandidateStatus.READY || it.status == AvatarCandidateStatus.FAILED }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -317,7 +325,7 @@ fun AvatarQuestionnaireContent(
                                         "MIRA의 모습을 만들고 있어요. $completed/3 · 모두 완성되면 고르거나 다시 만들 수 있어요.",
                                         "Creating MIRA's portraits ($completed/3). Wait for all three to finish, then choose or regenerate.",
                                     ),
-                                    modifier = Modifier.testTag("onboarding_progress"),
+                                    textAlign = TextAlign.Center, modifier = Modifier.testTag("onboarding_progress"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MiraPalette.Muted,
                                 )
@@ -361,8 +369,10 @@ fun AvatarQuestionnaireContent(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MiraPalette.Rose,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.testTag("onboarding_notice"),
                 )
+            }
             }
             HorizontalDivider(color = MiraPalette.Line)
             Row(Modifier.fillMaxWidth().imePadding().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -375,7 +385,7 @@ fun AvatarQuestionnaireContent(
                     Button(onClick = skip, enabled = !state.busy, shape = buttonShape, modifier = Modifier.weight(1f).testTag("onboarding_start_chat")) {
                         Text(t("기본 아바타로 시작", "Start with default avatar"), fontFamily = bodyFont)
                     }
-                } else if (page < 5) {
+                } else if (page < AVATAR_SUMMARY_STEP) {
                     Button(onClick = { step(page + 1) }, enabled = !state.busy, shape = buttonShape, modifier = Modifier.weight(1f).testTag("onboarding_next")) { Text(t("다음", "Continue"), fontFamily = bodyFont) }
                 } else if (state.busy) {
                     OutlinedButton(onClick = cancel, shape = buttonShape, modifier = Modifier.weight(1f).testTag("onboarding_cancel")) { Text(t("생성 중단", "Stop generation"), fontFamily = bodyFont) }
@@ -452,39 +462,35 @@ private fun <T : Enum<T>> AvatarChoices(
     val bodyFont = terminalFontFamily(appearance)
     val shape = RoundedCornerShape(if (terminal) 2.dp else 16.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { option ->
-                    val chosen = option == selected
-                    Surface(
-                        color = if (chosen) MiraPalette.Elevated else MiraPalette.Card,
-                        shape = shape,
-                        border = BorderStroke(if (chosen) 1.5.dp else if (terminal) 1.dp else .5.dp, if (chosen) MiraPalette.Sage else MiraPalette.Line),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 64.dp)
-                            .selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = { choose(option) })
-                            .testTag("onboarding_${tag}_${option.name}"),
-                    ) {
-                        Row(
-                            Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (terminal && chosen) {
-                                Text("›", color = MiraPalette.Sage, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
-                            }
-                            Text(
-                                avatarChoiceLabel(option, ko),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = bodyFont,
-                                    fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                                ),
-                            )
-                        }
+        options.forEach { option ->
+            val chosen = option == selected
+            Surface(
+                color = if (chosen) MiraPalette.Elevated else MiraPalette.Card,
+                shape = shape,
+                border = BorderStroke(if (chosen) 1.5.dp else if (terminal) 1.dp else .5.dp, if (chosen) MiraPalette.Sage else MiraPalette.Line),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = { choose(option) })
+                    .testTag("onboarding_${tag}_${option.name}"),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
+                    if (terminal && chosen) {
+                        Text("›", color = MiraPalette.Sage, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
                     }
+                    Text(
+                        avatarChoiceLabel(option, ko),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = bodyFont,
+                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                    )
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

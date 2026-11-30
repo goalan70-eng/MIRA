@@ -97,7 +97,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         mutable.value=mutable.value.copy(preferences=preferences,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=if(mutable.value.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
     }
     suspend fun setQuestionStep(step:Int)=mutex.withLock {
-        require(step in 0..5)
+        require(step in 0..AVATAR_SUMMARY_STEP)
         revision++
         mutable.value=mutable.value.copy(questionStep=step,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=if(mutable.value.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
     }
@@ -107,7 +107,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         val blocked=when { !current.loaded->AvatarNotice.STORAGE_FAILED;!current.consent->AvatarNotice.CONSENT_REQUIRED;!available()->AvatarNotice.SETUP_REQUIRED;else->null }
         if(blocked!=null) { mutable.value=current.copy(notice=blocked);return@withLock null }
         mutable.value=current.copy(busy=true,preview=null,localPreview=null,candidates=candidates,selectedCandidate=null,notice=AvatarNotice.NONE,
-            preferences=preferences ?: current.preferences,questionStep=if(candidates.isEmpty()) current.questionStep else 5)
+            preferences=preferences ?: current.preferences,questionStep=if(candidates.isEmpty()) current.questionStep else AVATAR_SUMMARY_STEP)
         ++revision
     }
     suspend fun importPhoto(load: suspend () -> LocalAvatarPreview) {

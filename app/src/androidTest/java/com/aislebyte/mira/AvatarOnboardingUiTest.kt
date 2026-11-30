@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,16 +53,31 @@ class AvatarOnboardingUiTest {
                         {scope.launch { controller.apply() }},{scope.launch { controller.skipOnboarding() }},{scope.launch { controller.cancel() }},Modifier.fillMaxSize())
                 }
             }
+            for (choice in listOf("WOMAN", "MAN", "ANDROGYNOUS")) compose.onNodeWithTag("onboarding_gender_$choice").assertExists()
+            for (choice in listOf("ANY", "CUSTOM")) compose.onNodeWithTag("onboarding_gender_$choice").assertDoesNotExist()
             compose.onNodeWithTag("onboarding_gender_MAN").performClick()
             compose.onNodeWithTag("onboarding_next").performClick()
             compose.onNodeWithTag("onboarding_mood_CALM").performClick()
             compose.onNodeWithTag("onboarding_next").performClick()
-            compose.onNodeWithTag("onboarding_hair_LONG").performScrollTo().performClick()
-            compose.onNodeWithTag("onboarding_color_SILVER").performScrollTo().performClick()
-            compose.onNodeWithTag("onboarding_next").performClick()
-            compose.onNodeWithTag("onboarding_eyes_SHARP").performScrollTo().performClick()
-            compose.onNodeWithTag("onboarding_outfit_SMART").performScrollTo().performClick()
-            compose.onNodeWithTag("onboarding_next").performClick()
+            // Every step asks exactly one question, with its five choices stacked in one column.
+            for ((group, choices) in listOf(
+                "hair" to listOf("SHORT", "BOB", "MEDIUM", "LONG", "CUSTOM"),
+                "color" to listOf("BLACK", "BROWN", "BLONDE", "SILVER", "CUSTOM"),
+                "eyes" to listOf("SOFT", "LIVELY", "SHARP", "DREAMY", "CUSTOM"),
+                "outfit" to listOf("CASUAL", "SMART", "COZY", "FUTURISTIC", "CUSTOM"),
+            )) {
+                for (other in listOf("hair", "color", "eyes", "outfit").filter { it != group }) {
+                    compose.onAllNodes(SemanticsMatcher("$other choice") { node ->
+                        node.config.getOrElse(SemanticsProperties.TestTag) { "" }.startsWith("onboarding_${other}_")
+                    }).assertCountEquals(0)
+                }
+                val bounds = choices.map { compose.onNodeWithTag("onboarding_${group}_$it").fetchSemanticsNode().boundsInRoot }
+                assertTrue("$group choices share one column", bounds.all { it.left == bounds.first().left && it.width == bounds.first().width })
+                assertTrue("$group choices are stacked", bounds.zipWithNext().all { (above, below) -> below.top > above.top })
+                val pick = mapOf("hair" to "LONG", "color" to "SILVER", "eyes" to "SHARP", "outfit" to "SMART").getValue(group)
+                compose.onNodeWithTag("onboarding_${group}_$pick").performScrollTo().performClick()
+                compose.onNodeWithTag("onboarding_next").performClick()
+            }
             compose.onNodeWithTag("onboarding_style_REALISTIC").performScrollTo().performClick()
             compose.onNodeWithTag("onboarding_details").assertDoesNotExist()
             compose.onNodeWithTag("onboarding_next").performClick()
@@ -84,7 +100,10 @@ class AvatarOnboardingUiTest {
             assertTrue(requests.all {
                 it.preferences.style == AvatarStyle.REALISTIC &&
                     it.preferences.gender == AvatarGender.MAN &&
-                    it.preferences.hairColor == AvatarHairColor.SILVER
+                    it.preferences.hairColor == AvatarHairColor.SILVER &&
+                    it.preferences.hair == AvatarHair.LONG &&
+                    it.preferences.eyes == AvatarEyes.SHARP &&
+                    it.preferences.outfit == AvatarOutfit.SMART
             })
             assertNull(runBlocking { store.load() })
             compose.onNodeWithTag("onboarding_apply").assertIsNotEnabled()
@@ -110,7 +129,7 @@ class AvatarOnboardingUiTest {
         val controller=AvatarController(object:AvatarGenerator { override suspend fun generate(request:AvatarRequest):AvatarImage { calls++;error("No real model") } },object:AvatarAssetStore {
             override suspend fun load():AvatarImage?=null;override suspend fun save(image:AvatarImage)=Unit;override suspend fun clear()=Unit
         },{false},onboarding=completion)
-        runBlocking { controller.initialize();controller.setQuestionStep(5) }
+        runBlocking { controller.initialize();controller.setQuestionStep(AVATAR_SUMMARY_STEP) }
         compose.setContent {
             val state by controller.state.collectAsState();val scope=rememberCoroutineScope()
             MiraTheme(AppearanceSettings(fontSizePercent=140)) {
@@ -176,12 +195,10 @@ class AvatarOnboardingUiTest {
                 )
             }
         }
-        compose.onNodeWithTag("onboarding_gender_CUSTOM").performScrollTo().performClick()
-        compose.onNodeWithTag("onboarding_gender_custom_input").performScrollTo().performTextInput("따뜻한 인상")
         compose.onNodeWithTag("onboarding_next").performClick()
-        compose.onNodeWithTag("onboarding_next").performClick()
-        compose.onNodeWithTag("onboarding_next").performClick()
-        compose.onNodeWithTag("onboarding_next").performClick()
+        compose.onNodeWithTag("onboarding_mood_CUSTOM").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding_mood_custom_input").performScrollTo().performTextInput("따뜻한 인상")
+        repeat(5) { compose.onNodeWithTag("onboarding_next").performClick() }
         compose.onNodeWithTag("onboarding_style_CUSTOM").performScrollTo().performClick()
         compose.onNodeWithTag("onboarding_style_custom_input").performScrollTo().performTextInput("수채화풍")
         compose.onNodeWithTag("onboarding_next").performClick()

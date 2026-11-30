@@ -43,9 +43,9 @@ class AvatarOnboardingTest {
         } } }
     }
 
-    @Test fun onboardingChoiceGroupsHaveFourOptionsWithCustomInputAndBoundedPrompts() {
+    @Test fun lookHasThreeFixedChoicesAndOtherGroupsHaveFiveWithCustomInput() {
+        assertEquals(listOf(AvatarGender.WOMAN, AvatarGender.MAN, AvatarGender.ANDROGYNOUS), onboardingGenderChoices)
         val groups: List<List<Enum<*>>> = listOf(
-            onboardingGenderChoices,
             onboardingMoodChoices,
             onboardingHairChoices,
             onboardingHairColorChoices,
@@ -54,7 +54,8 @@ class AvatarOnboardingTest {
             onboardingStyleChoices,
         )
         groups.forEach { group ->
-            assertEquals(4, group.size)
+            assertEquals(5, group.size)
+            assertEquals(group.size, group.distinct().size)
             assertEquals("CUSTOM", group.last().name)
             assertTrue(group.none { it.name == "ANY" })
         }
