@@ -1,7 +1,18 @@
 package com.aislebyte.mira.avatar
 
+/** An opted-in automatic batch makes this many candidates for one portrait, never more. */
+const val HORROR_CANDIDATES = 5
+
+/** Keeps the candidates made for one portrait; a new portrait discards them. */
+interface HorrorCandidateStore {
+    suspend fun loadCandidates(reference: AvatarImage): List<AvatarImage>
+    suspend fun saveCandidates(reference: AvatarImage, images: List<AvatarImage>)
+}
+
 interface HorrorPortraitDirector {
     suspend fun invent(): String
+    /** A batch asks for a different composition each time. */
+    suspend fun invent(mechanism: Int): String = invent()
     suspend fun render(reference: AvatarImage, idea: PortraitIdea): AvatarImage
 }
 

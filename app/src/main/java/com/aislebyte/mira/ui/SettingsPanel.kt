@@ -1,5 +1,6 @@
 package com.aislebyte.mira.ui
 
+import com.aislebyte.mira.avatar.HORROR_CANDIDATES
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -366,6 +367,30 @@ internal fun SettingsPanel(
                                                     modifier = Modifier.weight(1f).testTag("intensity_$n"), label = { Text(listOf(t("약하게", "Mild"), t("보통", "Moderate"))[n - 1]) })
                                             } }
                                             ConsentSetting(MiraIcons.Person, t("아바타 이상 연출", "Avatar effects"), t("얼굴 확대 또는 잔상 표시 · 강도 ‘보통’에서 작동", "Brief portrait zoom or afterimage · requires Moderate intensity"), horrorOptions.closeUp, "horror_close_up", state.loaded, vm::setHorrorCloseUp)
+                                            if (vm.avatarController.horrorCandidatesAvailable) {
+                                                val portraits by vm.avatarState.collectAsStateWithLifecycle()
+                                                val imageEffects = state.data.chatMode == ChatMode.GLITCH && (horrorOptions.closeUp || horrorOptions.outsideFace)
+                                                ConsentSetting(MiraIcons.Image, t("기괴한 초상화 자동 생성 (클라우드)", "Auto-create eerie portraits (cloud)"),
+                                                    t("지금 AI 초상화를 클라우드로 보내 후보 ${HORROR_CANDIDATES}장 생성 · 비용 발생 가능", "Sends your AI portrait to the cloud for $HORROR_CANDIDATES candidates · may incur charges"),
+                                                    horrorOptions.autoPortraits, "horror_auto_portraits", state.loaded && (imageEffects || horrorOptions.autoPortraits), vm::setAutoPortraits)
+                                                val finished = portraits.batchFinished
+                                                val hint = when {
+                                                    !imageEffects -> t("글리치 모드에서 아바타 이상 연출이나 점프스케어를 켜면 선택할 수 있어요.", "Available in Glitch mode with avatar effects or the jump scare on.")
+                                                    !horrorOptions.autoPortraits -> null
+                                                    state.demo -> t("데모 모드에서는 클라우드를 호출하지 않아요.", "No cloud calls in demo mode.")
+                                                    portraits.active?.cloudGenerated != true -> t("AI로 만든 아바타에서만 만들어요. 가져온 사진과 기본 아바타는 보내지 않아요.", "Only for AI-generated portraits. Imported photos and built-in avatars are never sent.")
+                                                    portraits.directing && finished != null -> t("후보를 만들고 있어요 ($finished/$HORROR_CANDIDATES).", "Creating candidates ($finished/$HORROR_CANDIDATES).")
+                                                    portraits.horrorCandidates.isNotEmpty() -> {
+                                                        val count = portraits.horrorCandidates.size
+                                                        t("후보 ${count}장이 있어요. 아바타 설정에서 고를 수 있어요.",
+                                                            "${if (count == 1) "1 candidate" else "$count candidates"} ready. Choose one in avatar settings.")
+                                                    }
+                                                    portraits.notice != com.aislebyte.mira.avatar.AvatarNotice.NONE -> t("후보를 만들지 못했어요. 껐다 켜면 다시 시도해요.", "Couldn't create candidates. Turn this off and on to retry.")
+                                                    else -> null
+                                                }
+                                                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
+                                                    modifier = Modifier.testTag("horror_auto_portraits_hint"))
+                                            }
                                             ConsentSetting(MiraIcons.Chat, t("채팅 이상 연출", "Chat effects"), t("글자 왜곡 · 입력 표시 (원문 유지)", "Text distortion & typing dots (originals kept)"), horrorOptions.unicode, "horror_unicode", state.loaded, vm::setHorrorUnicode)
                                             ConsentSetting(MiraIcons.Spark, t("AI 자동 연출 감독", "AI scene director"),
                                                 t("장면 구성을 자동 계획해요. 대화 원문은 기기에 남아요.", "Plans scenes automatically. Private chat stays on device."),

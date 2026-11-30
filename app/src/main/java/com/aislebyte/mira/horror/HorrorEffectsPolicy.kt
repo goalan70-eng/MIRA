@@ -5,7 +5,7 @@ import java.util.UUID
 
 data class HorrorOptions(val closeUp: Boolean = false, val unicode: Boolean = true, val outsideNotifications: Boolean = false,
     val textStyle: HorrorTextStyle = HorrorTextStyle.VARIED, val atmosphere: Boolean = false, val autoDirector: Boolean = false,
-    val outsideFace: Boolean = false, val sound: Boolean = false)
+    val outsideFace: Boolean = false, val sound: Boolean = false, val autoPortraits: Boolean = false)
 enum class NoticeSituation(val delayMs: Long) { CHECK_IN(120_000), JEALOUS_ECHO(60_000), USAGE_ECHO(90_000), LATE_CHECK_IN(7_200_000) }
 data class NoticeGate(val loaded: Boolean = false, val stage: Stage = Stage.ASSISTANT, val horror: Boolean = false,
     val intensity: Int = 0, val optedIn: Boolean = false, val permission: Boolean = false, val hasDialogue: Boolean = false,
@@ -15,6 +15,11 @@ data class HorrorNotice(val id: String, val situation: NoticeSituation, val lang
     val plannedAt: Long, val dueAt: Long, val expiresAt: Long, val notification: Boolean = true, val overlay: Boolean = false)
 
 object HorrorEffectsPolicy {
+    /** The explicit cloud option, and only while glitch mode and an image effect are both allowed. */
+    fun autoPortraits(options: HorrorOptions, loaded: Boolean, demo: Boolean, mode: ChatMode, horror: Boolean): Boolean =
+        options.autoPortraits && loaded && !demo && mode == ChatMode.GLITCH && horror &&
+            (options.closeUp || options.outsideFace)
+
     fun closeUp(options: HorrorOptions, stage: Stage, horror: Boolean, intensity: Int, phase: EffectPhase, reducedMotion: Boolean): Boolean =
         options.closeUp && stage == Stage.OBSESSION && horror && intensity == 2 && phase == EffectPhase.DISTORT && !reducedMotion
 }

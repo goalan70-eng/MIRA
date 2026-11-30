@@ -23,8 +23,6 @@ private val documentTopic = Regex("""문서|파일|(?<![a-z0-9])(?:pdf|txt)(?![a
 private val privacyTopic = Regex("""(?:개인|민감|신상)\s*정보|\b(?:pii|(?:personal|sensitive) (?:data|information))\b""")
 private const val KO_REVIEW =
     """(?:(?:검토|요약|분석|확인|검사)(?:\s*(?:해\s*)?(?:줘(?:요)?|주세요|줄래(?:요)?|해|해봐|해\s*줄\s*수\s*있(?:어|나요|어요)))?|(?:읽어|봐|살펴봐)\s*(?:줘(?:요)?|주세요|줄래(?:요)?)?)"""
-private val requestBoundary = Regex("""[.!?。！？]\s+|[\r\n]+""")
-private val documentThenGame = Regex("""(?:요약|검토|분석)\s*(?:하고|해\s*(?:주고|준\s*뒤|준\s*다음))(?=\s|,)""")
 private val koreanDocumentAction = Regex("""$KO_REVIEW$""")
 private val koreanDocumentHow = Regex(
     """(?:검토|요약|분석)(?:는|를)?\s*(?:어떻게\s*(?:해|하나요|해야\s*해)|하는\s*(?:법|방법)|하고\s*싶어(?:요)?|(?:할|해\s*줄)\s*수\s*있(?:어|어요|나요))$""",
@@ -65,12 +63,6 @@ internal fun matchChatToolRequest(text: String, documentAttached: Boolean): Chat
     if (request.isEmpty()) return ChatToolRequest.DOCUMENT.takeIf { documentAttached }
     if (indirect.containsMatchIn(request)) return null
 
-    if (com.aislebyte.core.isPocketGameRequest(request)) {
-        val clauses = request.split(requestBoundary)
-        if (clauses.any { clause -> documentTopic.containsMatchIn(clause) && !indirect.containsMatchIn(clause) &&
-                (koreanDocumentAction.containsMatchIn(clause) || englishDocumentAction.containsMatchIn(clause) ||
-                    documentThenGame.containsMatchIn(clause)) }) return ChatToolRequest.DOCUMENT
-    }
     val explicitDocument = documentTopic.containsMatchIn(request) && (documentAttached ||
         Regex("""문서|pdf|txt|첨부|^(?:이|내|그)\s*파일|\bdocument\b|\battachment\b|\b(?:choose|pick|attach|open) (?:a |the )?file\b""").containsMatchIn(request))
     val privacyCheck = privacyTopic.containsMatchIn(request) &&

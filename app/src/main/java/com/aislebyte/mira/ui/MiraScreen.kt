@@ -116,7 +116,6 @@ internal fun MiraScreen(
     var photoQuizOpen by rememberSaveable(saver = Saver<MutableState<Boolean>, Boolean>(
         save = { it.value }, restore = { open -> vm.photoQuizOpen.apply { value = open } },
     )) { vm.photoQuizOpen }
-    var gameTheme by vm.gameTheme
     var captureQuestion by vm.captureQuestion
     var duplicatePhotos by vm.duplicatePhotos
     var personPhotos by vm.personPhotoCleanup
@@ -552,11 +551,6 @@ internal fun MiraScreen(
             }
             is TerminalCommand.Captures -> openCaptures(command.query)
             is TerminalCommand.PhotoQuiz -> openPhotoQuiz(command.count)
-            is TerminalCommand.MiniGame -> {
-                hideComposerKeyboard()
-                vm.stopVoice()
-                gameTheme = command.theme
-            }
             TerminalCommand.Relay -> {
                 hideComposerKeyboard()
                 vm.stopVoice()
@@ -772,12 +766,6 @@ internal fun MiraScreen(
             focus.clearFocus()
             input = ""
             settingSuggestions = settingsRequest
-        } else if (com.aislebyte.core.isPocketGameRequest(text)) {
-            hideComposerKeyboard()
-            vm.stopVoice()
-            input = ""
-            attachmentFeedback = null
-            gameTheme = text.trim()
         } else {
             historyStartId = null
             val shouldAutoTitle = state.data.consent.history && room.id != DEFAULT_ROOM && room.title == null &&
@@ -880,7 +868,7 @@ internal fun MiraScreen(
         }
         val drawerGesturesEnabled = settingsPages.isEmpty() && !searchOpen &&
             !voiceSheetOpen && !secureDocumentOpen && redaction == null && duplicatePhotos == null &&
-            personPhotos == null && captureQuestion == null && gameTheme == null && !photoQuizOpen &&
+            personPhotos == null && captureQuestion == null && !photoQuizOpen &&
             relayEditor == null && settingSuggestions == null && selectedSources.isEmpty() && !confirmDelete
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -963,10 +951,8 @@ internal fun MiraScreen(
                     onNewChat = if (!appearance.terminalChat && roomIndex.rooms.size < MAX_ROOMS && !navigation.working) {
                         { hideComposerKeyboard(); rooms.create(vm) }
                     } else null)
-                HorizontalDivider(
-                    thickness = if (appearance.terminalChat) 1.dp else .5.dp,
-                    color = MiraPalette.Line.copy(alpha = if (appearance.terminalChat) .9f else .35f),
-                )
+                // The terminal portrait flows straight into the conversation.
+                if (!appearance.terminalChat) HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .35f))
                 if(!portrait.loaded && portrait.notice==com.aislebyte.mira.avatar.AvatarNotice.STORAGE_FAILED) {
                     Row(Modifier.fillMaxWidth().background(MiraPalette.Panel).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text(t("외형을 불러오지 못했어요.","Couldn't load MIRA's avatar."),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
@@ -1212,7 +1198,6 @@ internal fun MiraScreen(
                     onReviewDocument = { openSecureDocument() },
                     onPhotoQuiz = { openPhotoQuiz() },
                     onRelay = { hideComposerKeyboard(); vm.stopVoice(); relayEditor = com.aislebyte.mira.sharing.RelayEditor() },
-                    onPocketGame = { hideComposerKeyboard(); vm.stopVoice(); gameTheme = "" },
                     onCaptureLibrary = { openCaptures("") },
                     onDuplicatePhotos = { hideComposerKeyboard(); vm.stopVoice(); duplicatePhotos = DuplicatePhotoState() },
                     onPersonPhotos = { hideComposerKeyboard(); vm.stopVoice(); personPhotos = PersonPhotoCleanupState() },
@@ -1363,10 +1348,6 @@ internal fun MiraScreen(
         }
         }
         if (LocalAppearanceSettings.current.terminalChat) TerminalLanguageSweep(vm.languageSweep.intValue, reducedMotion, Modifier.matchParentSize())
-        }
-        gameTheme?.let { theme ->
-            key(vm, theme) { PocketGamePanel(theme, t, vm::gameText,
-                cloudCreate = if (vm.cloudGamesConfigured) vm::createCloudGame else null) { gameTheme = null } }
         }
         if (photoQuizOpen) PhotoQuizPanel(t, vm.photoQuizProgress, vm.viewModelScope, vm::closePhotoQuiz,
             suggestRules = if (vm.cloudGamesConfigured) vm::suggestPhotoQuizRules else null)

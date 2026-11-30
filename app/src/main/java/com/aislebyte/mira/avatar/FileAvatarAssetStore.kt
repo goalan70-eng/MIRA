@@ -17,11 +17,12 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 
 /** Keeps the selected portrait and its optional expression images in app-private storage. */
-class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpressionStore {
+class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpressionStore, HorrorCandidateStore {
     private val base = File(directory, "selected-avatar.png")
     private val backup = File(directory, "selected-avatar.png.bak")
     private val file = AtomicFile(base)
     private val expressionsFile = AtomicFile(File(directory, "selected-avatar-expressions.bin"))
+    private val candidatesFile = AtomicFile(File(directory, "selected-avatar-horror-candidates.bin"))
     private val mutex = Mutex()
     private val cipher = KeystoreCipher("mira_avatar_assets_v1")
     private val committedRevision=AtomicLong()
@@ -42,15 +43,18 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
         validate(image)
         writeProtected(file, if (image.cloudGenerated) byteArrayOf(CLOUD_PORTRAIT) + image.png else image.png)
         expressionsFile.delete()
+        candidatesFile.delete()
         committedRevision.incrementAndGet()
     } }
     override suspend fun clear(): Unit = mutex.withLock { withContext(Dispatchers.IO) {
         file.delete()
         expressionsFile.delete()
+        candidatesFile.delete()
         committedRevision.incrementAndGet()
         check(!base.exists() && !backup.exists() && !File(base.path + ".new").exists())
-        val expressions = expressionsFile.baseFile
-        check(listOf("", ".new", ".bak").none { File(expressions.path + it).exists() })
+        for (stored in listOf(expressionsFile.baseFile, candidatesFile.baseFile)) {
+            check(listOf("", ".new", ".bak").none { File(stored.path + it).exists() })
+        }
     } }
     override suspend fun loadExpressions(reference: AvatarImage): Map<AvatarExpression, AvatarImage> =
         mutex.withLock { withContext(Dispatchers.IO) {
@@ -115,6 +119,43 @@ class FileAvatarAssetStore(directory: File) : AvatarAssetStore, AvatarExpression
         }
         writeProtected(expressionsFile, bytes.toByteArray())
     }
+
+    override suspend fun loadCandidates(reference: AvatarImage): List<AvatarImage> =
+        mutex.withLock { withContext(Dispatchers.IO) {
+            // Missing or damaged candidates never hide the selected portrait.
+            runCatching {
+                val stored = readBounded(candidatesFile, MAX_PACK_BYTES + KeystoreCipher.OVERHEAD)
+                DataInputStream(cipher.decrypt(stored, candidatesFile.baseFile.name).inputStream()).use { input ->
+                    require(input.readInt() == 1)
+                    val digest = ByteArray(32).also(input::readFully)
+                    if (!digest.contentEquals(digestOf(reference))) return@use emptyList()
+                    val count = input.readInt()
+                    require(count in 1..HORROR_CANDIDATES)
+                    List(count) {
+                        val size = input.readInt()
+                        require(size in 1..AvatarImage.MAX_BYTES && size <= input.available())
+                        AvatarImage(ByteArray(size).also(input::readFully)).also { validate(it) }
+                    }.also { require(input.available() == 0) }
+                }
+            }.getOrDefault(emptyList())
+        } }
+
+    override suspend fun saveCandidates(reference: AvatarImage, images: List<AvatarImage>) =
+        mutex.withLock { withContext(Dispatchers.IO) {
+            require(images.size in 1..HORROR_CANDIDATES)
+            images.forEach { validate(it) }
+            val bytes = ByteArrayOutputStream()
+            DataOutputStream(bytes).use { data ->
+                data.writeInt(1)
+                data.write(digestOf(reference))
+                data.writeInt(images.size)
+                for (image in images) {
+                    data.writeInt(image.png.size)
+                    data.write(image.png)
+                }
+            }
+            writeProtected(candidatesFile, bytes.toByteArray())
+        } }
 
     private fun readBounded(source: AtomicFile, maxBytes: Int): ByteArray =
         source.openRead().use { input ->

@@ -22,8 +22,6 @@ import kotlinx.coroutines.sync.withLock
 // Nano 4 Fast is offered on the Galaxy S25+ model-selection screen.
 internal val MIRA_LOCAL_MODEL_OPTION = OnDeviceModelOption.PREVIEW_FAST
 
-internal class GameModelUnavailable(val readiness: Availability) : Exception()
-
 private val captureTermFormat = Regex("""[\p{L}\p{N}]+(?:[ -][\p{L}\p{N}]+){0,3}""")
 
 internal fun captureSearchTerms(output: String): List<String> {
@@ -45,10 +43,7 @@ class FirebasePrivateDialogueEngine(private val configured: () -> Boolean) : Pri
         )
     private val preview by lazy { localModel(MIRA_LOCAL_MODEL_OPTION) }
     private val stable by lazy { localModel(OnDeviceModelOption.STABLE) }
-    private val previewGame by lazy { localModel(MIRA_LOCAL_MODEL_OPTION, maxTokens = 512) }
-    private val stableGame by lazy { localModel(OnDeviceModelOption.STABLE, maxTokens = 512) }
     private val model get() = if (useStable.value) stable else preview
-    private val gameModel get() = if (useStable.value) stableGame else previewGame
 
     suspend fun selectStable(enabled: Boolean) = inference.withLock { useStable.value = enabled }
 
@@ -91,13 +86,6 @@ class FirebasePrivateDialogueEngine(private val configured: () -> Boolean) : Pri
         } catch (_: Exception) {
             null
         }
-    }
-
-    /** Both game design and in-game questions share the private on-device inference lock. */
-    internal suspend fun gameText(prompt: String): String = inference.withLock {
-        val readiness = status()
-        if (readiness != Availability.AVAILABLE) throw GameModelUnavailable(readiness)
-        localText(prompt, gameModel).orEmpty()
     }
 
     internal suspend fun suggestCaptureTerms(question: String): List<String> = inference.withLock {

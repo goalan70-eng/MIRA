@@ -1,8 +1,13 @@
 package com.aislebyte.mira.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +41,7 @@ internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean, questionnaire
             extraContent = {
                 if (vm.avatarController.directedPortraitAvailable)
                     DirectedPortraitControl(state, ko, vm::prepareDirectedPortrait, vm::setAvatarConsent,
-                        vm::cancelDirectedPortrait)
+                        vm::cancelDirectedPortrait, vm::selectHorrorCandidate)
                 HomeShortcutControls(homeShortcut,state.loaded && state.active!=null,ko,vm::pinHomeShortcut,vm::setHomeShortcutHorror,vm::previewHomeShortcutHorror,vm::restoreHomeShortcut) })
         }
     }
@@ -44,7 +49,7 @@ internal fun AvatarSettingsContent(vm: MiraViewModel, ko: Boolean, questionnaire
 
 @Composable
 internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, prepare: (AvatarImage) -> Unit,
-    setConsent: ((Boolean) -> Unit)? = null, cancel: () -> Unit = {}) {
+    setConsent: ((Boolean) -> Unit)? = null, cancel: () -> Unit = {}, selectCandidate: (Int) -> Unit = {}) {
     val image = state.active?.takeIf { it.cloudGenerated } ?: return
     var confirm by remember(image, state.consent, state.busy, state.directing) { mutableStateOf(false) }
     val enabled = state.consent && !state.busy && !state.directing && state.preview == null
@@ -65,8 +70,12 @@ internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, pr
         }
         if (state.directing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+            val finished = state.batchFinished
             Text(
-                if (ko) "만들고 있어요. 이 화면이나 앱을 나가도 계속 진행해요."
+                if (finished != null) {
+                    if (ko) "후보를 만들고 있어요 ($finished/$HORROR_CANDIDATES). 이 화면이나 앱을 나가도 계속 진행해요."
+                    else "Creating candidates ($finished/$HORROR_CANDIDATES). This continues even if you leave this screen or the app."
+                } else if (ko) "만들고 있어요. 이 화면이나 앱을 나가도 계속 진행해요."
                 else "Creating it now. This continues even if you leave this screen or the app.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("avatar_directed_progress"),
@@ -94,6 +103,26 @@ internal fun DirectedPortraitControl(state: AvatarCreationState, ko: Boolean, pr
                     style = MaterialTheme.typography.bodySmall,
                     color = MiraPalette.Sage,
                 )
+            }
+        }
+        if (state.horrorCandidates.isNotEmpty()) {
+            Text(if (ko) "후보 중에서 글리치 장면에 쓸 이미지를 고르세요." else "Choose the candidate to use in glitch scenes.",
+                style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("avatar_horror_candidates"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.horrorCandidates.forEachIndexed { index, candidate ->
+                    val selected = preparedHorror?.png?.contentEquals(candidate.png) == true
+                    Box(
+                        Modifier
+                            .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) { selectCandidate(index) }
+                            .border(2.dp, if (selected) MiraPalette.Sage else Color.Transparent, CircleShape)
+                            .padding(4.dp)
+                            .testTag("avatar_horror_candidate_$index"),
+                    ) {
+                        AvatarRoundPreview(candidate, if (ko) "공포 후보 ${index + 1}" else "Glitch candidate ${index + 1}",
+                            Modifier.size(60.dp))
+                    }
+                }
             }
         }
         OutlinedButton(

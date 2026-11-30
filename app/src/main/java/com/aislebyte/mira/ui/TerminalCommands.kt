@@ -55,7 +55,6 @@ internal sealed interface TerminalCommand {
     data object PersonPhotos : TerminalCommand
     data class Captures(val query: String = "") : TerminalCommand
     data class PhotoQuiz(val count: String = "5") : TerminalCommand
-    data class MiniGame(val theme: String = "") : TerminalCommand
     data object Relay : TerminalCommand
     data object Voice : TerminalCommand
     data object SwitchToChatbot : TerminalCommand
@@ -215,14 +214,6 @@ internal val terminalCommandSpecs: List<TerminalCommandSpec> = listOf(
         argsEn = "[count]",
         summaryKo = "사진 추억 퀴즈 시작",
         summaryEn = "Start photo memory quiz",
-        category = TerminalCommandCategory.TOOLS,
-    ),
-    TerminalCommandSpec(
-        name = "game",
-        argsKo = "[주제]",
-        argsEn = "[theme]",
-        summaryKo = "미니게임 만들기 열기",
-        summaryEn = "Open mini-game creator",
         category = TerminalCommandCategory.TOOLS,
     ),
     TerminalCommandSpec(
@@ -392,7 +383,6 @@ internal fun parseTerminalCommand(raw: String): TerminalCommand? {
         "people", "cleanup" -> TerminalCommand.PersonPhotos
         "captures", "gallery", "shots" -> TerminalCommand.Captures(arg)
         "quiz" -> TerminalCommand.PhotoQuiz(arg.filter(Char::isDigit).ifBlank { "5" })
-        "game" -> TerminalCommand.MiniGame(arg)
         "relay", "crosscheck" -> TerminalCommand.Relay
         "voice", "mic", "tts" -> TerminalCommand.Voice
         "chat", "ui", "gui" -> TerminalCommand.SwitchToChatbot

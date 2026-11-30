@@ -1,5 +1,6 @@
 package com.aislebyte.mira
 
+import kotlinx.coroutines.flow.combine
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
@@ -118,7 +119,6 @@ class MiraViewModel @JvmOverloads constructor(
     internal val settingsRedaction = mutableStateOf<ScreenshotRedactionState?>(null)
     internal val captureLibrary get() = app.captureLibrary
     // Null closes the panel; an empty query opens the library without searching.
-    internal val gameTheme = mutableStateOf<String?>(null)
     internal val photoQuizOpen = mutableStateOf(false)
     internal var photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress()
         private set
@@ -137,7 +137,10 @@ class MiraViewModel @JvmOverloads constructor(
     internal val duplicatePhotos = mutableStateOf<DuplicatePhotoState?>(null)
     internal val personPhotoCleanup = mutableStateOf<PersonPhotoCleanupState?>(null)
     internal val breakupPhotoOffer = mutableStateOf(false)
-    private var foreground = false
+    private val foregroundState = MutableStateFlow(false)
+    private var foreground: Boolean
+        get() = foregroundState.value
+        set(value) { foregroundState.value = value }
     private var parked = false
     private var monitoringOutside = false
     private val horrorOptionsState = MutableStateFlow(HorrorOptions())
@@ -192,6 +195,32 @@ class MiraViewModel @JvmOverloads constructor(
     fun setHorrorTextStyle(style: HorrorTextStyle) { horrorOptionsState.value = horrorOptionsState.value.copy(textStyle = style);syncDirectorPreferences() }
     fun setHorrorSound(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(sound = enabled); syncDirectorPreferences() }
     fun setHorrorAtmosphere(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(atmosphere = enabled);syncDirectorPreferences() }
+    /** Turning this on is the consent to send the AI portrait to the cloud for [HORROR_CANDIDATES] images. */
+    fun setAutoPortraits(enabled: Boolean) {
+        if (enabled) { avatarController.allowCandidateRetry(); setAvatarConsent(true) }
+        horrorOptionsState.value = horrorOptionsState.value.copy(autoPortraits = enabled)
+    }
+    private var autoPortraitsRunning = false
+    private suspend fun runAutoPortraits() {
+        // Observe foreground and runner state too, so returning to foreground or finishing an older batch is not missed.
+        combine(state, horrorOptionsState, avatarState, app.directedPortraits.active, foregroundState) { chat, options, avatar, _, activeForeground ->
+            Pair(Triple(chat, options, avatar), activeForeground)
+        }.collect { (snapshot, activeForeground) ->
+            val (chat, options, avatar) = snapshot
+            if (!HorrorEffectsPolicy.autoPortraits(options, chat.loaded, chat.demo, chat.data.chatMode, chat.data.consent.horror)) {
+                // Withdrawing any condition stops the batch this room started; finished images stay.
+                if (autoPortraitsRunning && avatar.directing && avatar.batchFinished != null) cancelDirectedPortrait()
+                autoPortraitsRunning = false
+            } else if (activeForeground) {
+                val reference = avatar.active
+                if (reference != null && avatarController.canPrepareHorrorCandidates(reference)) {
+                    autoPortraitsRunning = true
+                    avatarActions.prepareHorrorCandidates(reference)
+                }
+            }
+        }
+    }
+    fun selectHorrorCandidate(index: Int) = avatarActions.selectHorrorCandidate(index)
     fun setHorrorNotifications(enabled: Boolean) {
         if (!enabled) directedExit = directedExit?.let { it.copy(outlets = it.outlets - SceneOutlet.NOTICE) }
         horrorOptionsState.value = horrorOptionsState.value.copy(outsideNotifications = enabled && app.horrorNotices.canPost())
@@ -206,8 +235,10 @@ class MiraViewModel @JvmOverloads constructor(
     }
     private fun stopExtraHorror() {
         clearExitSelection()
+        // A withdrawal in any room also stops an automatic batch another room started.
+        if (avatarState.value.let { it.directing && it.batchFinished != null }) cancelDirectedPortrait()
         app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
-        horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false)
+        horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false, autoPortraits = false)
         syncDirectorPreferences()
         syncHorrorNotices() // Revoke immediately, before any pending storage transaction.
     }
@@ -416,7 +447,7 @@ class MiraViewModel @JvmOverloads constructor(
     private val pendingDrafts = mutableMapOf<String, String>()
     private var cloud: Job? = null
     private var download: Job? = null
-    init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { state.collect { s ->
+    init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { runAutoPortraits() }; viewModelScope.launch { state.collect { s ->
         voice.sync(voiceEnvironment())
         if (!foreground) {
             if (monitoringOutside) syncHorrorNotices()
@@ -583,7 +614,6 @@ class MiraViewModel @JvmOverloads constructor(
         breakupPhotoOffer.value = false
         duplicatePhotos.value = null
         captureQuestion.value = null
-        gameTheme.value = null
         closePhotoQuiz()
         relayEditor.value = null
         personPhotoCleanup.value?.work?.cancel()
@@ -780,16 +810,6 @@ class MiraViewModel @JvmOverloads constructor(
     }
     internal suspend fun suggestPhotoQuizRules() = app.photoQuizRuleDirector.propose()
     internal val cloudGamesConfigured get() = BuildConfig.GAME_CLOUD_ENABLED && app.firebaseReady
-
-    internal suspend fun createCloudGame(brief: String, korean: Boolean, genre: PocketGenre?): PocketCreation? {
-        if (!foreground) throw CancellationException()
-        return app.cloudGameDesigner.create(brief, korean, genre)
-    }
-
-    internal suspend fun gameText(prompt: String): String {
-        if (!foreground) throw CancellationException()
-        return app.localEngine.gameText(prompt)
-    }
 
     internal suspend fun suggestCaptureTerms(question: String): List<String> =
         if (foreground) app.localEngine.suggestCaptureTerms(question) else emptyList()

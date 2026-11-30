@@ -135,30 +135,27 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
     val compactPortrait = imeOpen || windowHeight < 520.dp || density.fontScale >= 1.35f
     val terminal = LocalAppearanceSettings.current.terminalChat
     val stageHeight = if (compactPortrait) 72.dp else (windowHeight * 0.25f).coerceIn(168.dp, 256.dp)
+    // Only the scripted demo is labelled under the portrait, and it keeps room for that line.
+    val labelRoom = if (state.demo) 22.dp else 0.dp
     val portraitSize = when {
-        compactPortrait -> if (terminal) 52.dp else 50.dp
-        terminal -> (stageHeight - 28.dp).coerceIn(124.dp, 200.dp)
-        // Leaves room under the classic portrait for the full status pill.
-        else -> (stageHeight - 62.dp).coerceIn(96.dp, 196.dp)
+        compactPortrait -> if (terminal) 60.dp else 50.dp
+        terminal -> (stageHeight - 8.dp - labelRoom).coerceIn(124.dp, 240.dp)
+        else -> (stageHeight - 44.dp - labelRoom).coerceIn(96.dp, 196.dp)
     }
-    val statusDotColor = when {
-        state.demo -> accent
-        availability == Availability.AVAILABLE -> MiraPalette.Sage
-        availability == Availability.DOWNLOADING -> accent.copy(alpha = .7f)
-        else -> MiraPalette.Muted.copy(alpha = .55f)
+    val headerBg = MiraPalette.Ink
+    val demoLabel: @Composable (Modifier) -> Unit = { labelModifier ->
+        if (state.demo) Text(
+            t("스크립트 데모 · 실제 AI 추론 아님", "Scripted demo · no AI inference"),
+            modifier = labelModifier,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = if (terminal) FontFamily.Monospace else MaterialTheme.typography.labelSmall.fontFamily,
+            ),
+            color = accent,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
-    val aiStatusShort = when {
-        state.demo -> t("스크립트 데모", "Scripted demo")
-        availability == Availability.AVAILABLE -> t("기기 AI", "On-device AI")
-        availability == Availability.DOWNLOADING -> t("기기 AI 준비 중", "Preparing AI")
-        else -> t("기기 AI 준비 필요", "AI not ready")
-    }
-    val statusSummary = if (state.demo) {
-        t("스크립트 데모 · 실제 AI 추론 아님", "Scripted demo · no AI inference")
-    } else {
-        t.modeTitle(state.data.chatMode) + " · " + aiStatusShort
-    }
-    val headerBg = if (terminal) MiraPalette.Panel else MiraPalette.Ink
     val portraitNode: @Composable () -> Unit = {
         Box(if (glitch == SceneEffect.PORTRAIT_CREEP) Modifier.testTag("portrait_creep") else Modifier) {
             MiraAvatar(state.data.stage, avatar.emotion, avatar.frozen, "MIRA", Modifier.size(portraitSize).sceneAnchor(LayerTarget.AVATAR).sceneLayers(LayerTarget.AVATAR, frame.layers, sceneProgress).directedMove(frame, SceneSurface.AVATAR, sceneProgress).then(
@@ -166,7 +163,7 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                     val zoom = 1f + sceneProgress * (.10f + .017f * state.data.nextTurn.coerceIn(1L, 12L))
                     scale(zoom) { this@drawWithContent.drawContent() }
                     drawCircle(Color.Black.copy(alpha = .17f * sceneProgress))
-                } else Modifier).testTag("mira_avatar"),
+                } else Modifier).then(if (terminal) Modifier.terminalBlend() else Modifier).testTag("mira_avatar"),
                 reducedMotion = !avatar.animate, stateLabel = avatar.state.label(t.ko), terminal = terminal,
                 revealEyes = state.data.consent.horror && glitch == SceneEffect.PORTRAIT_CREEP && sceneProgress >= .68f,
                 horrorActive = state.data.consent.horror && (avatar.horrorActive ||
@@ -253,135 +250,32 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                 Icon(MiraIcons.Settings, t("설정", "Settings"), Modifier.size(19.dp), tint = if (terminal) MiraPalette.Muted else MiraPalette.Text.copy(alpha = .78f))
             }
         }
-        if (terminal) {
-            // Pinned ~25% screen terminal monitor pane with large portrait viewport + telemetry stack.
+        val paneTag = if (terminal) "terminal_pinned_avatar_pane" else "classic_pinned_avatar_bar"
+        if (compactPortrait) {
+            // Compact panes may grow so a wrapped demo disclaimer is never clipped.
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = if (compactPortrait) 4.dp else 6.dp)
-                    // Compact panes may grow so a wrapped demo disclaimer is never clipped.
-                    .then(if (compactPortrait) Modifier.heightIn(min = stageHeight) else Modifier.height(stageHeight))
-                    .background(MiraPalette.Ink, RoundedCornerShape(2.dp))
-                    .border(1.dp, MiraPalette.Line.copy(alpha = .85f), RoundedCornerShape(2.dp))
-                    .padding(horizontal = if (compactPortrait) 10.dp else 14.dp, vertical = if (compactPortrait) 6.dp else 10.dp)
-                    .testTag("terminal_pinned_avatar_pane"),
+                Modifier.fillMaxWidth().heightIn(min = stageHeight).padding(horizontal = 16.dp, vertical = 4.dp).testTag(paneTag),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compactPortrait) 12.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             ) {
-                Box(
-                    Modifier
-                        .border(1.dp, MiraPalette.Sage.copy(alpha = .5f), RoundedCornerShape(2.dp))
-                        .padding(if (compactPortrait) 2.dp else 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    portraitNode()
-                }
-                Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(if (compactPortrait) 3.dp else 6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
-                        Text(
-                            if (state.demo) "MIRA // DEMO" else "MIRA // LIVE",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = MiraPalette.Text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (!compactPortrait) {
-                        HorizontalDivider(thickness = .5.dp, color = MiraPalette.Line.copy(alpha = .65f))
-                        Text(
-                            "mode   : ${t.modeTitle(state.data.chatMode)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MiraPalette.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        // The demo disclaimer replaces the engine line and wraps instead of truncating.
-                        Text(
-                            if (state.demo) statusSummary else "engine : $aiStatusShort",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = if (state.demo) accent else MiraPalette.Muted,
-                            maxLines = if (state.demo) 3 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "> state: ${avatar.state.label(t.ko)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MiraPalette.Sage.copy(alpha = .9f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Text(
-                            statusSummary,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = if (state.demo) accent else MiraPalette.Muted,
-                            maxLines = if (state.demo) 3 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                portraitNode()
+                demoLabel(Modifier.weight(1f, fill = false))
             }
         } else {
-            // Pinned ~25% screen editorial companion stage in classic mode; smoothly compacts when IME opens.
-            if (compactPortrait) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = stageHeight)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MiraPalette.Card,
-                        border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .65f)),
-                        modifier = Modifier.testTag("classic_pinned_avatar_bar"),
-                    ) {
-                        Row(
-                            Modifier.padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            portraitNode()
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
-                                    Text(
-                                        "MIRA",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MiraPalette.Text,
-                                        maxLines = 1,
-                                    )
-                                }
-                                Text(
-                                    statusSummary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.demo) accent else MiraPalette.Muted,
-                                    maxLines = if (state.demo) 3 else 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(stageHeight)
-                        .background(MiraPalette.Panel.copy(alpha = .42f))
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .testTag("classic_pinned_avatar_bar"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
+            // Pinned ~25% screen stage: only the portrait, with no frame in terminal mode.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(stageHeight)
+                    .then(if (terminal) Modifier else Modifier.background(MiraPalette.Panel.copy(alpha = .42f)))
+                    .padding(horizontal = 20.dp, vertical = if (terminal) 4.dp else 6.dp)
+                    .testTag(paneTag),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (terminal) {
+                    portraitNode()
+                } else {
                     Box(
                         Modifier
                             .size(portraitSize + 10.dp)
@@ -391,36 +285,8 @@ internal fun ChatHeader(state: ChatState, avatar: AvatarPresentation, frame: Hor
                     ) {
                         portraitNode()
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MiraPalette.Card,
-                        border = BorderStroke(.5.dp, MiraPalette.Line.copy(alpha = .65f)),
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(Modifier.size(7.dp).background(statusDotColor, CircleShape).clearAndSetSemantics {})
-                            Text(
-                                "MIRA",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MiraPalette.Text,
-                                maxLines = 1,
-                            )
-                            Text("·", style = MaterialTheme.typography.labelSmall, color = MiraPalette.Muted,
-                                modifier = Modifier.clearAndSetSemantics {})
-                            Text(
-                                statusSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.demo) accent else MiraPalette.Muted,
-                                maxLines = if (state.demo) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
                 }
+                demoLabel(Modifier.padding(top = if (terminal) 2.dp else 6.dp))
             }
         }
     }
@@ -890,7 +756,6 @@ internal fun ChatComposer(
     onAttachDocument: (() -> Unit)? = null,
     onCaptureLibrary: (() -> Unit)? = null,
     onPhotoQuiz: (() -> Unit)? = null,
-    onPocketGame: (() -> Unit)? = null,
     onRelay: (() -> Unit)? = null,
     onRunCommand: ((String) -> Unit)? = null,
     hasCommandHistory: Boolean = false,
@@ -932,7 +797,7 @@ internal fun ChatComposer(
         )
     }
     val tools: @Composable () -> Unit = {
-        if (onAttachImage != null || onAttachDocument != null || onReviewDocument != null || onDuplicatePhotos != null || onPersonPhotos != null || onCaptureLibrary != null || onPhotoQuiz != null || onPocketGame != null || onRelay != null) {
+        if (onAttachImage != null || onAttachDocument != null || onReviewDocument != null || onDuplicatePhotos != null || onPersonPhotos != null || onCaptureLibrary != null || onPhotoQuiz != null || onRelay != null) {
             var expanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { expanded = true }, enabled = state.loaded,
@@ -961,7 +826,7 @@ internal fun ChatComposer(
                         modifier = Modifier.testTag("chat_open_secure_document"),
                     )
                     val hasAttach = onAttachImage != null || onAttachDocument != null || onReviewDocument != null
-                    val hasTools = onRelay != null || onPhotoQuiz != null || onPocketGame != null || onCaptureLibrary != null || onDuplicatePhotos != null || onPersonPhotos != null
+                    val hasTools = onRelay != null || onPhotoQuiz != null || onCaptureLibrary != null || onDuplicatePhotos != null || onPersonPhotos != null
                     if (hasAttach && hasTools) HorizontalDivider(color = MiraPalette.Line.copy(alpha = .6f))
                     if (onRelay != null) DropdownMenuItem(
                         text = { Text(t("AI 답변 교차 검토", "Cross-check AI answers")) },
@@ -973,12 +838,6 @@ internal fun ChatComposer(
                         leadingIcon = { Icon(MiraIcons.Quiz, null, Modifier.size(18.dp)) },
                         onClick = { expanded = false; onPhotoQuiz() },
                         modifier = Modifier.testTag("chat_open_photo_quiz"),
-                    )
-                    if (onPocketGame != null) DropdownMenuItem(
-                        text = { Text(t("미니게임 만들기", "Create a mini-game")) },
-                        leadingIcon = { Icon(MiraIcons.Game, null, Modifier.size(18.dp)) },
-                        onClick = { expanded = false; onPocketGame() },
-                        modifier = Modifier.testTag("chat_open_game"),
                     )
                     if (onCaptureLibrary != null) DropdownMenuItem(
                         text = { Text(t("사진·캡처 보관함", "Saved photos & screenshots")) },

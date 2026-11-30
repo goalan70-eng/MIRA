@@ -1,5 +1,8 @@
 package com.aislebyte.mira.avatar
 
+import com.aislebyte.core.ChatMode
+import com.aislebyte.mira.horror.HorrorEffectsPolicy
+import com.aislebyte.mira.horror.HorrorOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -179,6 +182,125 @@ class DirectedPortraitTest {
             assertFalse(runner.active.value)
             assertSame(old, store.pack)
         }
+    }
+
+    private class Library(var images: List<AvatarImage> = emptyList()) : HorrorCandidateStore {
+        override suspend fun loadCandidates(reference: AvatarImage) = images
+        override suspend fun saveCandidates(reference: AvatarImage, images: List<AvatarImage>) { this.images = images }
+    }
+
+    private fun batchController(store: Store, library: Library, invent: suspend (Int) -> String,
+                                render: suspend () -> AvatarImage) =
+        AvatarController(object : AvatarGenerator {
+            override suspend fun generate(request: AvatarRequest): AvatarImage = error("unrelated generator")
+        }, store, { true }, expressionStore = store, candidateStore = library,
+            portraitDirector = object : HorrorPortraitDirector {
+                override suspend fun invent(): String = error("a batch names its composition")
+                override suspend fun invent(mechanism: Int) = invent(mechanism)
+                override suspend fun render(reference: AvatarImage, idea: PortraitIdea) = render()
+            })
+
+    @Test fun batchMakesFiveDifferentCandidatesOnceAndFillsTheHorrorSlotWithTheFirst() = runTest {
+        val store = Store(source)
+        val library = Library()
+        val mechanisms = mutableListOf<Int>()
+        var renders = 0
+        val c = batchController(store, library, { mechanisms += it.mod(PortraitIdea.mechanismCount); description }) {
+            AvatarImage(byteArrayOf((10 + renders++).toByte()))
+        }
+        c.initialize(); c.setConsent(true)
+        c.prepareHorrorCandidates(source)
+        c.prepareHorrorCandidates(source)
+        c.allowCandidateRetry()
+        c.prepareHorrorCandidates(source)
+        assertEquals(HORROR_CANDIDATES, renders)
+        assertEquals(HORROR_CANDIDATES, mechanisms.toSet().size)
+        assertEquals(HORROR_CANDIDATES, library.images.size)
+        assertSame(library.images.first(), store.pack[AvatarExpression.HORROR_NEUTRAL])
+        assertEquals(AvatarNotice.NONE, c.state.value.notice)
+        assertFalse(c.state.value.directing)
+        assertNull(c.state.value.batchFinished)
+        c.selectHorrorCandidate(3)
+        assertSame(library.images[3], store.pack[AvatarExpression.HORROR_NEUTRAL])
+        c.selectHorrorCandidate(HORROR_CANDIDATES)
+        assertSame(library.images[3], c.state.value.expressions[AvatarExpression.HORROR_NEUTRAL])
+    }
+
+    @Test fun batchNeedsConsentAndACloudPortrait() = runTest {
+        val privateImage = AvatarImage(byteArrayOf(9))
+        val refused = batchController(Store(privateImage), Library(), { error("private ideation") }) { error("private render") }
+        refused.initialize(); refused.setConsent(true); refused.prepareHorrorCandidates(privateImage)
+        val unconsented = batchController(Store(source), Library(), { error("not consented") }) { error("not consented") }
+        unconsented.initialize(); unconsented.prepareHorrorCandidates(source)
+        assertFalse(unconsented.state.value.directing)
+        assertEquals(AvatarNotice.NONE, refused.state.value.notice)
+    }
+
+    @Test fun quotaFailureStopsTheBatchWithoutRetrying() = runTest {
+        var drafts = 0
+        val c = batchController(Store(source), Library(),
+            { drafts++; throw AvatarGenerationException(AvatarNotice.QUOTA_EXCEEDED) }) { error("no render") }
+        c.initialize(); c.setConsent(true); c.prepareHorrorCandidates(source)
+        // Two calls may already be in flight; no further ones start.
+        assertTrue("$drafts calls", drafts in 1..2)
+        assertEquals(AvatarNotice.QUOTA_EXCEEDED, c.state.value.notice)
+        assertFalse(c.state.value.directing)
+    }
+
+    @Test fun concurrentGenericFailureCannotOverwriteBatchStoppingQuotaNotice() = runTest {
+        val releaseFirst = CompletableDeferred<Unit>()
+        val releaseSecond = CompletableDeferred<Unit>()
+        var drafts = 0
+        val c = batchController(Store(source), Library(), {
+            when (++drafts) {
+                1 -> { releaseFirst.await(); throw AvatarGenerationException(AvatarNotice.QUOTA_EXCEEDED) }
+                2 -> { releaseSecond.await(); error("late generic failure") }
+                else -> error("must not start after quota stop")
+            }
+        }) { error("no render") }
+        c.initialize(); c.setConsent(true)
+        val job = launch { c.prepareHorrorCandidates(source) }
+        runCurrent()
+        assertEquals(2, drafts)
+        releaseFirst.complete(Unit)
+        runCurrent()
+        releaseSecond.complete(Unit)
+        job.join()
+        assertEquals(2, drafts)
+        assertEquals(AvatarNotice.QUOTA_EXCEEDED, c.state.value.notice)
+        assertFalse(c.state.value.directing)
+    }
+
+    @Test fun withdrawingConsentStopsTheBatchAndKeepsFinishedCandidates() = runTest {
+        val library = Library()
+        var renders = 0
+        val c = batchController(Store(source), library, { description }) {
+            if (renders++ == 0) altered else awaitCancellation()
+        }
+        c.initialize(); c.setConsent(true)
+        val runner = DirectedPortraitRunner(backgroundScope) {}
+        runner.start(c, source, batch = true); runCurrent()
+        assertEquals(1, library.images.size)
+        c.setConsent(false); runCurrent()
+        assertFalse(runner.active.value)
+        assertFalse(c.state.value.directing)
+        assertEquals(1, library.images.size)
+        assertTrue("$renders renders", renders <= 3)
+    }
+
+    @Test fun automaticCandidatesNeedTheExplicitOptionGlitchModeAndAnImageEffect() {
+        val on = HorrorOptions(autoPortraits = true, closeUp = true)
+        fun allowed(options: HorrorOptions = on, loaded: Boolean = true, demo: Boolean = false,
+                    mode: ChatMode = ChatMode.GLITCH, horror: Boolean = true) =
+            HorrorEffectsPolicy.autoPortraits(options, loaded, demo, mode, horror)
+        assertTrue(allowed())
+        assertTrue(allowed(HorrorOptions(autoPortraits = true, outsideFace = true)))
+        assertFalse(allowed(HorrorOptions(closeUp = true, outsideFace = true)))
+        assertFalse(allowed(HorrorOptions(autoPortraits = true)))
+        assertFalse(allowed(loaded = false))
+        assertFalse(allowed(demo = true))
+        assertFalse(allowed(mode = ChatMode.NORMAL))
+        assertFalse(allowed(horror = false))
     }
 
     @Test fun refusedRequestLeavesNothingRunning() = runTest {

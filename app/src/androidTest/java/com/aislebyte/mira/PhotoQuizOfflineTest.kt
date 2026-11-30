@@ -219,7 +219,9 @@ class PhotoQuizOfflineTest {
                 val round = runBlocking { prepareQuiz(app, listOf(image), 0, location, false) { _, _ -> Tasks.forResult(true) } }
                 assertEquals(if (location) 1 else 0, round.unmatchedLocation)
                 assertEquals(0, round.missingLocation)
-                assertTrue(round.questions.single().question.prompt.contains("date", ignoreCase = true))
+                val prompt = round.questions.single().question.prompt
+                assertTrue(prompt.equals("When was this photo taken?", ignoreCase = true) || prompt.contains("date", ignoreCase = true))
+                assertFalse(prompt.contains("where", ignoreCase = true))
             }
         } finally { resolver.delete(row, null, null) }
     }
@@ -320,7 +322,8 @@ class PhotoQuizOfflineTest {
             compose.onNodeWithTag("quiz_request_rules").assertDoesNotExist()
             val q = compose.runOnIdle { progress.round.value!!.questions.single().question }
             assertNull(q.photo.latitude)
-            assertTrue(q.prompt.contains("capture date"))
+            assertTrue(q.prompt.equals("When was this photo taken?", ignoreCase = true) || q.prompt.contains("capture date", ignoreCase = true))
+            assertFalse(q.prompt.contains("where", ignoreCase = true))
             assertEquals(2, q.choices.size)
             click("quiz_option_" + q.choices.indexOf(q.answer))
             click("quiz_next")
