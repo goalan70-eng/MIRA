@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project_name": "MIRA",
   "platform": "android",
-  "public_repository_url": null,
+  "public_repository_url": "https://github.com/goalan70-eng/MIRA",
   "video_url": "https://youtu.be/MPumsHDyI80",
   "video_duration_seconds": 120,
   "testing_build_url": null,
