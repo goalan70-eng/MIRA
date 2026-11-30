@@ -57,9 +57,9 @@ class MainActivity : ComponentActivity() {
                             if (navigation.failed) {
                                 Text(when {
                                     navigation.backupDeletionFailed && ko -> "암호화 백업을 모두 삭제하지 못했어요. 대화방 삭제를 완료하려면 다시 시도해 주세요."
-                                    navigation.backupDeletionFailed -> "Couldn't remove all encrypted backups. Retry to finish deleting the conversation."
+                                    navigation.backupDeletionFailed -> "Couldn't remove all encrypted backups. Retry to finish deleting the chat."
                                     ko -> "대화방을 열지 못했어요."
-                                    else -> "Couldn't open conversations."
+                                    else -> "Couldn't open your chats."
                                 }, modifier = Modifier.testTag("conversation_storage_error"))
                                 Button(onClick = rooms::reload, modifier = Modifier.testTag("conversation_storage_retry")) {
                                     Text(if (ko) "다시 시도" else "Try again")

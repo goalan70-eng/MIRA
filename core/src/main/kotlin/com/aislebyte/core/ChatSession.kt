@@ -308,7 +308,7 @@ class ChatSession(
                 cancelDialogue(s.activeRequestId)
                 return@coroutineScope
             }
-            if (HorrorOptOut.requested(message.text)) heldScene = null
+            if (declinesScene(message.text)) heldScene = null
             requestIds += requestId
             cancelDialogue(s.activeRequestId)
             activeDialogue = ActiveDialogue(requestId, job, firstTurn)
@@ -393,10 +393,12 @@ class ChatSession(
         PreparedScene(story, proposal).also { preparingScene = it }
     }
 
+    private fun declinesScene(text: String) = HorrorOptOut.requested(text) || SceneCaution.requested(text)
+
     // Called under the session lock; reserving a fresh cloud request starts its cooldown.
     private fun reserveChatStory(s: ChatState, id: String, ticket: DialogueWork): PendingStory? {
         if (ticket.context.memories.isNotEmpty() || ticket.retry != null || s.data.stage != Stage.OBSESSION || !s.data.consent.horror ||
-            s.data.intensity == 0 || HorrorOptOut.requested(ticket.requestText) || !canPlan(s)) return null
+            s.data.intensity == 0 || declinesScene(ticket.requestText) || !canPlan(s)) return null
         // The automatic director stages ordinary turns. Keep the older optional AI-usage cue independent.
         if (!s.directorPreferences.enabled && !StageMachine.mentionsPersonalUse(ticket.requestText)) return null
         val emotion = StageMachine.conversationEmotion(s.data.stage)
@@ -623,7 +625,7 @@ class ChatSession(
             if (!s.loaded || s.demo || !cloudBuildEnabled || planner == null || !s.data.consent.cloudStory) { mutable.value = s.copy(notice = Notice.CLOUD_DISABLED); return }
             val lastReply = s.data.messages.lastOrNull { it.role == Role.MIRA } ?: return
             if (lastReply.memorySourceIds.isNotEmpty() || lastReply.id == lastRecallReplyId) return
-            if (HorrorOptOut.requested(s.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())) return
+            if (declinesScene(s.data.messages.lastOrNull { it.role == Role.USER }?.text.orEmpty())) return
             if (!cloudSpacing.canStart() || s.busy || !s.data.consent.horror || s.data.stage != Stage.OBSESSION || s.data.intensity == 0 || !canPlan(s) || s.effect != null ||
                 s.data.messages.none { it.role == Role.MIRA } ||
                 (lastEventAt != null && (time < lastEventAt!! || time - lastEventAt!! < 15_000)) || (readyHeld(time) == null && lastCloudAt != null && time - lastCloudAt!! < 60_000)) return

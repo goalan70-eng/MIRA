@@ -31,18 +31,16 @@ internal fun PrivateRewriteDialog(
     suggest: suspend (String) -> com.aislebyte.core.ModelSuggestions<List<Term>>?,
     onStart: () -> Unit,
     initiallyOpened: Boolean = false,
-    onRelay: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     var opened by remember(source) { mutableStateOf(initiallyOpened) }
     val secure = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
     if (!opened) {
         AlertDialog(onDismissRequest = onClose, properties = secure,
-            title = { Text(if (onRelay != null) t("공유한 텍스트", "Shared text") else t("공유할 텍스트·로그 가리기", "Mask text or logs for sharing")) },
+            title = { Text(t("공유할 텍스트·로그 가리기", "Redact text or logs for sharing")) },
             text = { Column {
-                if (onRelay != null) TextButton(onRelay, Modifier.testTag("shared_open_relay")) { Text(t("AI 답변 교차 검토", "Cross-check AI answers")) }
                 Text(t("텍스트에서 전화번호, 주소, 인증 정보와 개인 경로를 기기 안에서 찾습니다. 대화와 기억에 저장하지 않아요.",
-                "Find phone numbers, addresses, credentials and personal paths on this device. The passage stays out of chat and memory.")) } },
+                "Find phone numbers, addresses, credentials, and file paths on this device. Your text stays out of chat and memory.")) } },
             confirmButton = { TextButton({ onStart(); opened = true }, Modifier.testTag("rewrite_open")) {
                 Text(t("기기에서 검토", "Review on device"))
             } },
@@ -80,9 +78,9 @@ internal fun PrivateRewriteDialog(
                     Text(when {
                         !rulesReady -> t("전체 텍스트에서 기본 패턴을 검사하고 있어요…", "Checking the full text for private details…")
                         !modelEligible -> t("전체 텍스트에 기본 패턴을 적용했어요. 긴 입력은 기기 모델로 이름을 확인하지 않으므로 직접 검토해 주세요.",
-                            "Pattern matching covered the entire text. Review names manually in this long input.")
+                            "Pattern matching scanned the full text. Because this text is long, review names manually.")
                         busy -> t("기기 모델이 이름과 내부 명칭을 찾고 있어요…", "Checking names and internal terms on device…")
-                        modelPartial -> t("일부 제안만 확인했어요. 공유하기 전에 직접 검토해 주세요.", "Some suggestions could be recovered. Review them before sharing.")
+                        modelPartial -> t("일부 제안만 확인했어요. 공유하기 전에 직접 검토해 주세요.", "Only some suggestions were found. Review the text carefully before sharing.")
                         modelUsed -> t("기기 모델과 기본 패턴으로 찾았습니다.", "Checked with the on-device model and pattern matching.")
                         else -> t("기기 모델 제안을 사용할 수 없어 기본 패턴만 적용했습니다.", "Model suggestions are unavailable. Pattern matches are ready.")
                     })
@@ -90,7 +88,7 @@ internal fun PrivateRewriteDialog(
                         var original by remember(source, start) { mutableStateOf(TextFieldValue(pageText)) }
                         OutlinedTextField(original, { original = it }, readOnly = true, maxLines = 8,
                             modifier = Modifier.fillMaxWidth().testTag("rewrite_original"),
-                            label = { Text(t("원문 · 길게 눌러 추가 선택", "Original · long press to select more")) })
+                            label = { Text(t("원문 · 길게 눌러 추가 선택", "Original · press and hold to select more")) })
                         val selection = original.selection
                         val chosen = PrivateRewrite.manualTerm(source, start + selection.min, start + selection.max)
                         if (rulesReady && chosen != null) TextButton(modifier = Modifier.testTag("rewrite_add"), onClick = {
@@ -101,7 +99,7 @@ internal fun PrivateRewriteDialog(
                                 // An explicit selection also covers occurrences outside the detected fields.
                                 terms[index] = PrivateRewrite.includeManualOccurrences(source, existing)
                             }
-                        }) { Text(t("선택한 표현도 가리기", "Mask selected text")) }
+                        }) { Text(t("선택한 표현도 가리기", "Redact selected text")) }
                     }
                     val termsPerPage = 16
                     if (terms.size > termsPerPage) PageControls(t, termsPage, (terms.size - 1) / termsPerPage + 1, "rewrite_terms") { termsPage = it }

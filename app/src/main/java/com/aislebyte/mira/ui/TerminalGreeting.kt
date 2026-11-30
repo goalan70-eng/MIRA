@@ -82,7 +82,7 @@ internal fun TerminalGreeting(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    "대화·사진·문서를 폰 밖으로 보내지 않는 로컬 AI · Private on-device AI",
+                    "대화는 휴대폰에서 처리하는 AI · Private on-device AI",
                     color = MiraPalette.Muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -116,9 +116,9 @@ internal fun TerminalGreeting(
                 )
                 Spacer(Modifier.height(4.dp))
                 SetupChoiceCard(
-                    title = if (ko) "일반 챗봇" else "Classic Chatbot",
+                    title = if (ko) "일반 챗봇" else "Classic chat",
                     subtitle = if (ko) "깔끔한 화이트 챗봇 화면 · 왼쪽 스와이프 채팅 목록"
-                    else "Clean light chatbot UI with swipe-in chat list",
+                    else "Clean light chat UI with swipe-in chat list",
                     tag = "setup_layout_chat",
                     enabled = !busy,
                     onClick = { complete(lang, false) },
@@ -126,7 +126,7 @@ internal fun TerminalGreeting(
                 SetupChoiceCard(
                     title = if (ko) "터미널" else "Terminal",
                     subtitle = if (ko) "다크 CLI 화면 · /명령어 자동완성 · tmux 세션 서랍"
-                    else "Dark CLI interface with /commands, autocomplete & tmux drawer",
+                    else "Dark CLI with /commands, autocomplete & tmux-style sidebar",
                     tag = "setup_layout_terminal",
                     monospaceTitle = true,
                     enabled = !busy,

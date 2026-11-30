@@ -52,15 +52,17 @@ class AutomaticSceneDirectorUiTest {
         compose.onNodeWithTag("chat_input").performTextInput(text)
         compose.onNodeWithTag("chat_input").performImeAction()
     }
-    @Test fun directorDefaultsOffAndItsSettingsDoNotGrantOtherPermissions() {
-        ready();val before=vm.state.value.data
-        assertFalse(vm.horrorOptions.value.autoDirector)
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings_button").fetchSemanticsNodes().size == 1 }
-        compose.onNodeWithTag("settings_button").performClick()
-        compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        compose.onNodeWithTag("horror_auto_director").performScrollTo().assertIsOff().performClick().assertIsOn()
-        compose.waitUntil(5000) { vm.state.value.directorPreferences.enabled }
-        assertEquals(before,vm.state.value.data)
+    @Test fun glitchModeTurnsTheDirectorOnWithoutGrantingCloudConsent() {
+        ready();compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL) }
+        compose.waitUntil(5000) { vm.state.value.data.chatMode==ChatMode.NORMAL && !vm.horrorOptions.value.autoDirector }
+        val cloud=vm.state.value.data.consent.cloudStory
+        compose.runOnUiThread { vm.setChatMode(ChatMode.GLITCH) }
+        compose.waitUntil(5000) { vm.horrorOptions.value.let { it.autoDirector && it.closeUp && it.unicode && it.autoPortraits } &&
+            vm.state.value.directorPreferences.enabled }
+        assertEquals(cloud,vm.state.value.data.consent.cloudStory)
+        compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL) }
+        compose.waitUntil(5000) { vm.horrorOptions.value.let { !it.autoDirector && !it.closeUp && !it.autoPortraits } &&
+            !vm.state.value.directorPreferences.enabled }
     }
     @Test fun explicitDemoAutomaticallyPlansPlaysAndRecoversWithCanonicalHistory() {
         configure();send()

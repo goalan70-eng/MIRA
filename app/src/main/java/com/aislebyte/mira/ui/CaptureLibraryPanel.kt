@@ -215,7 +215,7 @@ internal fun CaptureLibraryPanel(
                     }
                     if (!searching) item {
                         Text(t("사진, 스크린샷, 촬영한 노트 중 검색할 이미지를 골라 주세요. 이미지와 인식한 글자는 이 기기에 암호화해 보관해요. ‘지난주 촬영한 실험 공식 사진 찾아줘’처럼 검색할 수 있어요.",
-                            "Choose photos, screenshots or images of notes. Images and recognized text are encrypted on this device. Try “Find my photos with an experiment formula from last week.”"),
+                            "Add photos, screenshots, or photos of notes. Images and recognized text stay encrypted on this device. Try “Find my photo of a lab formula from last week.”"),
                             style = MaterialTheme.typography.bodyMedium)
                     }
                     item {
@@ -241,7 +241,7 @@ internal fun CaptureLibraryPanel(
                         Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     } }
                     if (ready && showingRelated) item {
-                        Text(t("관련 문구 후보", "Possible related passages"), Modifier.testTag("capture_related_results"),
+                        Text(t("관련 문구 후보", "Possible related matches"), Modifier.testTag("capture_related_results"),
                             style = MaterialTheme.typography.titleSmall)
                     }
                     if (ready && hitsByCapture.size > 1 && activeId == null) item {
@@ -256,7 +256,7 @@ internal fun CaptureLibraryPanel(
                         !ready -> item { Text(t("저장한 이미지를 여는 중…", "Opening saved images…")) }
                         searching && result == null -> item { Text(t("이미지에서 찾는 중…", "Searching saved images…")) }
                         relatedRequested && relatedHits == null -> item {
-                            Text(t("관련 문구를 찾는 중…", "Looking for related passages…"))
+                            Text(t("관련 문구를 찾는 중…", "Looking for related matches…"))
                         }
                         captures.isEmpty() && !importing && removingId == null -> item {
                             Text(if (searching) t("선택한 이미지에 일치하는 결과가 없어요.", "No matches in your saved images.")
@@ -264,7 +264,7 @@ internal fun CaptureLibraryPanel(
                                 Modifier.testTag("capture_empty"))
                             if (searching && visible.isNotEmpty()) {
                                 if (relatedRequested) {
-                                    Text(if (receivedTerms) t("관련 검색어로도 일치하는 문구를 찾지 못했어요.", "Related terms found no matching passages.")
+                                    Text(if (receivedTerms) t("관련 검색어로도 일치하는 문구를 찾지 못했어요.", "No matches found for related terms.")
                                         else t("기기 AI에서 관련 검색어를 얻지 못했어요. 찾을 문구를 바꿔 보세요.", "On-device AI returned no search terms. Try changing your search."))
                                 } else {
                                     OutlinedButton(
@@ -273,7 +273,7 @@ internal fun CaptureLibraryPanel(
                                             relatedRequested = true
                                         },
                                         modifier = Modifier.testTag("capture_suggest_terms"),
-                                    ) { Text(t("기기 AI로 관련 문구 찾기", "Find related passages with on-device AI")) }
+                                    ) { Text(t("기기 AI로 관련 문구 찾기", "Find related matches with on-device AI")) }
                                 }
                             }
                         }

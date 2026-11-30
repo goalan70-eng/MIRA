@@ -52,7 +52,6 @@ internal object MiraIcons {
     val Folder = symbol("Folder", "M3 7a2 2 0 0 1 2-2h4l2.3 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z")
     val File = symbol("Document", "M6 3h8l4.5 4.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM13.5 3.5V8h4.5M8.5 12H15m-6.5 4H14")
     val Trash = symbol("Delete", "M3.5 6.5h17M9 6V4h6v2M6 7l1 13h10l1-13M10 10v7m4-7v7")
-    val Game = symbol("Game", "M8 7h8c3 0 4 2 4.8 6.5.8 4.3-.5 5.8-2.5 4.4l-3-2.4H8.7l-3 2.4c-2 1.4-3.3-.1-2.5-4.4C4 9 5 7 8 7ZM6 11.5h4m-2-2v4", "M15.3 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2ZM18 9.2a1 1 0 1 0 0 2a1 1 0 1 0 0-2Z")
     val Quiz = symbol("Quiz", "M6.5 3.5h11A2 2 0 0 1 19.5 5.5v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1.2.9-1.7 1.2-1.7 2.7", "M12 15.6a1 1 0 1 0 0 2a1 1 0 1 0 0-2Z")
     val Layers = symbol("Overlay", "M3 8l9-5 9 5-9 5ZM3.5 12.5L12 17l8.5-4.5M3.5 17L12 21.5l8.5-4.5")
     val Menu = symbol("Menu", "M4 7.5h16M4 12h11M4 16.5h16")

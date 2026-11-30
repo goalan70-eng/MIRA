@@ -60,7 +60,7 @@ internal fun ConversationSearchDialog(
     AlertDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text(t("저장된 대화 검색", "Search saved conversations")) },
+        title = { Text(t("저장된 대화 검색", "Search saved chats")) },
         text = {
             Column(Modifier.testTag("conversation_search"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -73,18 +73,18 @@ internal fun ConversationSearchDialog(
                 )
                 val found = result
                 when {
-                    term.isEmpty() -> Text(t("이 기기에 저장된 대화방에서 찾습니다.", "Search conversations saved on this device."))
+                    term.isEmpty() -> Text(t("이 기기에 저장된 대화방에서 찾습니다.", "Search chats saved on this device."))
                     found == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     else -> {
                         if (found.failedRooms > 0) {
-                            Text(t("일부 대화방을 검색할 수 없어요.", "Some conversations could not be searched."),
+                            Text(t("일부 대화방을 검색할 수 없어요.", "Some chats couldn't be searched."),
                                 style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                         }
                         if (found.hits.isEmpty()) {
                             Text(t("일치하는 메시지가 없어요.", "No matching messages."),
                                 modifier = Modifier.testTag("conversation_search_empty"))
                         } else {
-                            Text(t("방마다 최근 일치 메시지를 최대 20개 표시해요.", "Shows up to 20 recent matches per conversation."),
+                            Text(t("방마다 최근 일치 메시지를 최대 20개 표시해요.", "Shows up to 20 recent matches per chat."),
                                 color = MiraPalette.Muted, style = MaterialTheme.typography.bodySmall)
                             LazyColumn(Modifier.heightIn(max = 310.dp).testTag("conversation_search_results")) {
                                 items(found.hits, key = { it.room.id + ":" + it.message.id }) { hit ->

@@ -51,6 +51,20 @@ object CloudStoryboard {
         context.outlets.isEmpty() && context.effects.none { it.illusion == IllusionChannel.SOUND } &&
         context.effects.none { it in setOf(SceneEffect.STRAY_TYPING, SceneEffect.PORTRAIT_ABSENCE, SceneEffect.REPLY_VOID) }
 
+    /**
+     * A narrower request whose answer can only pick offered cues, used after a free-form draft is
+     * rejected. It drops capabilities, never adds them, so its scenes stay valid for [context].
+     */
+    fun cueSlotContext(context: DirectorContext): DirectorContext? {
+        if (usesCueSlots(context)) return null
+        val freeForm = setOf(SceneEffect.TEXT_GLITCH, SceneEffect.ATMOSPHERE, SceneEffect.STRAY_TYPING,
+            SceneEffect.PORTRAIT_ABSENCE, SceneEffect.REPLY_VOID)
+        val limited = context.copy(effects = context.effects.filterNot {
+            it in freeForm || it.illusion == IllusionChannel.SOUND
+        }.toSet(), outlets = emptySet())
+        return limited.takeIf { it.effects.count { effect -> effect.enabled } >= 2 && usesCueSlots(it) }
+    }
+
     fun slotChoices(context: DirectorContext) = context.effects.filter { it.enabled }.flatMap { effect ->
         SceneFace.entries.map { face -> cue(effect, face) }
     }
@@ -141,36 +155,42 @@ object CloudStoryboard {
             return StoryboardResult(StoryboardStatus.DISALLOWED)
         val effects = selected.values.map { it.effect }
         if (effects.distinct().size != effects.size) return StoryboardResult(StoryboardStatus.DUPLICATE_EFFECT)
-        fun optional(key: String) = value(key)?.takeUnless { it == "NONE" }
+        fun optional(key: String) = value(key)?.trim()?.takeUnless { it.isEmpty() || it == "NONE" }
+        val activeSlots = selected.keys.toList()
+        val slotList = activeSlots.joinToString { it.uppercase() }
         val emphasisToken = optional("emphasis")
         val emphasis = selected.keys.firstOrNull { it.uppercase() == emphasisToken }
-        if (emphasisToken != null && emphasis == null) return invalid
+        if (emphasisToken != null && emphasis == null) {
+            return invalid.copy(correction = "emphasis: choose one of the populated slots ($slotList) or NONE.")
+        }
         val glyphFields = listOf("glyph", "origin", "arrival", "arrivalAction")
+        val glyphHint = "glyph/origin/arrival: set glyph, origin and arrival together using populated slots ($slotList) in chronological order with different anchors, or set all glyph fields to NONE."
         val path = if (glyphFields.any { optional(it) != null }) {
             if (context.intensityLimit != 2 || SceneEffect.TEXT_GLITCH !in context.effects) return StoryboardResult(StoryboardStatus.DISALLOWED)
-            val glyph = SceneGlyph.entries.find { it.name == optional("glyph") } ?: return invalid
-            val activeSlots = selected.keys.toList()
-            val origin = point(optional("origin"), activeSlots) ?: return invalid
-            val arrival = point(optional("arrival"), activeSlots) ?: return invalid
-            if (arrival.beat <= origin.beat || arrival.anchor == origin.anchor) return invalid
+            val glyph = SceneGlyph.entries.find { it.name == optional("glyph") } ?: return invalid.copy(correction = glyphHint)
+            val origin = point(optional("origin"), activeSlots) ?: return invalid.copy(correction = glyphHint)
+            val arrival = point(optional("arrival"), activeSlots) ?: return invalid.copy(correction = glyphHint)
+            if (arrival.beat <= origin.beat || arrival.anchor == origin.anchor) return invalid.copy(correction = glyphHint)
             val action = optional("arrivalAction")
-            if (action != null && action != "DIM") return invalid
+            if (action != null && action != "DIM") return invalid.copy(correction = "arrivalAction: use DIM or NONE.")
             if (action == "DIM" && SceneEffect.ATMOSPHERE !in context.effects) return StoryboardResult(StoryboardStatus.DISALLOWED)
             if (action == "DIM" && ((decoratedSlot != null && decoratedSlot != activeSlots[arrival.beat]) ||
-                (SceneEffect.ATMOSPHERE in effects && effects[arrival.beat] != SceneEffect.ATMOSPHERE))) return invalid
+                (SceneEffect.ATMOSPHERE in effects && effects[arrival.beat] != SceneEffect.ATMOSPHERE))) {
+                return invalid.copy(correction = "arrivalAction: DIM cannot compete with another backdrop beat; match backdrop to arrival or set backdrop to NONE.")
+            }
             GlyphPath(glyph, origin, arrival, dim = action == "DIM")
         } else null
         val route = optional("route")?.let {
             if ("route" !in optionalFieldsFor(context)) return StoryboardResult(StoryboardStatus.DISALLOWED)
-            SceneRoute.parse(it) ?: return invalid.copy(correction = "route: match the offered stops and geometry, or omit this optional field.")
+            SceneRoute.parse(it) ?: return invalid.copy(correction = "route: match the offered stops (${activeSlots.size + 1} stops for ${activeSlots.size} beats) and geometry, or omit this optional field.")
         }
         val motion = optional("motion")?.let {
             if ("motion" !in optionalFieldsFor(context)) return StoryboardResult(StoryboardStatus.DISALLOWED)
-            SurfaceProgram.parse(it, selected.keys.toList()) ?: return invalid.copy(correction = "motion: use SLOT:SURFACE:X:Y:PEAK for a populated slot, or omit motion.")
+            SurfaceProgram.parse(it, activeSlots) ?: return invalid.copy(correction = "motion: use SLOT:SURFACE:X:Y:PEAK for populated slots ($slotList), or omit motion.")
         }.orEmpty()
         val layers = optional("layers")?.let {
             if ("layers" !in optionalFieldsFor(context)) return StoryboardResult(StoryboardStatus.DISALLOWED)
-            var issue = "layers: use only the offered operations, targets and slots; at most 2 layers per beat and 6 in total."
+            var issue = "layers: use only the offered operations, targets and populated slots ($slotList); at most 2 layers per beat and 6 in total."
             SceneSandbox.parse(it, selected.mapValues { entry -> entry.value.effect }, context.reusableTrace()) { issue = it }
                 ?: return StoryboardResult(StoryboardStatus.INVALID_CHOICE, correction = issue)
         }.orEmpty()
@@ -195,8 +215,10 @@ object CloudStoryboard {
                 SceneRules.maxStepDuration(step.effect), step.durationMs + readingTime)) else step
         }
         val hasBackdrop = steps.any { it.backdrop || it.effect == SceneEffect.ATMOSPHERE }
-        val motif = value("motif")?.takeUnless { it == "NONE" }
-        if (motif != null && motif.any { it != 'X' && it != 'O' }) return invalid
+        val motif = optional("motif")
+        if (motif != null && motif.any { it != 'X' && it != 'O' }) {
+            return invalid.copy(correction = "motif: use only X and O characters (25 letters) or omit motif.")
+        }
         // Ornament is optional. A miscounted grid cannot discard an otherwise playable scene.
         val plan = ScenePlan(style, readableSteps, delivery, motif?.takeIf { hasBackdrop && it.length == 25 && 'X' in it }, path, score?.outlets, route)
         val greetingEcho = style == SceneStyle.ECHO && context.intensityLimit == 2 &&
@@ -204,11 +226,27 @@ object CloudStoryboard {
         val intensity = if (route != null || !score?.outlets.isNullOrEmpty() || layers.isNotEmpty() || motion.isNotEmpty() || steps.any { it.sound != null } || effects.any { it.chatAnomaly } || path != null || greetingEcho || hasBackdrop || SceneEffect.AVATAR_CLOSE_UP in effects) 2 else 1
         val total = SceneRules.playbackDuration(plan)
         if (!SceneRules.valid(plan, total, intensity, context)) {
+            if (total > 3000L) {
+                return StoryboardResult(StoryboardStatus.INVALID_TIMELINE, correction =
+                    "Total beat durations plus 300ms recovery must not exceed 3000ms (max 2700ms across beats).")
+            }
+            if (plan.route != null && plan.glyphPath != null) {
+                return StoryboardResult(StoryboardStatus.INVALID_TIMELINE, correction =
+                    "Do not combine route with glyph/origin/arrival; choose one or omit both.")
+            }
+            if (plan.route != null && !plan.route.valid(plan.steps)) {
+                return StoryboardResult(StoryboardStatus.INVALID_TIMELINE, correction =
+                    "route: use ${plan.steps.size + 1} stops for ${plan.steps.size} beats, at least 300ms per beat (400ms for DIM/SLICE landing), and no CURSOR layer.")
+            }
             for ((index, beat) in plan.steps.withIndex()) {
                 val bad = beat.layers.indexOfFirst { !it.valid(beat.durationMs) || !it.allowed(context.effects) }
                 if (bad >= 0) return StoryboardResult(StoryboardStatus.INVALID_TIMELINE, correction =
                     "layers: check target, capability and timing of layer ${bad + 1} in beat ${index + 1}. " +
                     "Allow 400ms per TRACE/WARP cycle, 200ms otherwise, inside its window; INPUT is cursor-only.")
+            }
+            if (plan.steps.sumOf { if (it.backdrop || it.effect == SceneEffect.ATMOSPHERE) it.durationMs else 0L } > 900L) {
+                return StoryboardResult(StoryboardStatus.INVALID_TIMELINE, correction =
+                    "Backdrop duration must not exceed 900ms.")
             }
             return StoryboardResult(StoryboardStatus.INVALID_TIMELINE)
         }

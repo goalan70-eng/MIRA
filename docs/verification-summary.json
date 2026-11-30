@@ -36,8 +36,33 @@
   "apk_sha256": "0a86d5c3693ec43bfdfb123eac5854e47b4b80c0f6662f997468e37c5b3b0494",
   "real_cloud_inference_verified": true,
   "cloud_inference_evidence": "feature_verification_2026_11_28",
-  "real_on_device_inference_verified": false,
-  "physical_device_e2e_verified": false,
+  "real_on_device_inference_verified": true,
+  "on_device_check_2026_11_30": {
+    "date_kst": "2026-11-30",
+    "report": "docs/LOCAL_MODEL_DEVICE_VERIFICATION.md",
+    "device": "Galaxy S25+ (SM-S936N), Android 17",
+    "requested_model_option": "PREVIEW_FAST",
+    "runtime_model_name": "nano-v4-fast",
+    "sdk_inference_source_on_device": true,
+    "korean_dialogue_and_recent_recall_verified": true,
+    "local_scene_decision_verified": true,
+    "instrumentation_result": "first run failed on local scene decisions; passed after the decision prompt and parser fix",
+    "cloud_called": false,
+    "apk_sha256": "b8f35c53d5ce9810f65188e7592d511c94a01953ad5402f426858184cf39aaab"
+  },
+  "physical_device_e2e_verified": true,
+  "physical_device_hybrid_check_2026_11_30": {
+    "date_kst": "2026-11-30",
+    "report": "docs/LOCAL_MODEL_DEVICE_VERIFICATION.md",
+    "firebase_project": "mira-84558",
+    "method": "temporary instrumentation driving the production chat screen with real Nano and cloud and an in-memory store; not manual interaction",
+    "director_off_scenes_played": "3 of 3",
+    "director_on_scenes_played_after_fix": "3 of 3",
+    "director_on_attempts_before_final_fix": "0 of 5",
+    "unwell_message_cloud_requests": 0,
+    "app_check_token_exchange_on_phone": false,
+    "apk_sha256": "c37fd90f5b32ff203da90f015d1727c0845fb00e0d7c05df134600ddfdaf0421"
+  },
   "cloud_enabled_by_default": false,
   "initial_verification_2026_11_15": {
     "date_kst": "2026-11-15",
@@ -1352,7 +1377,7 @@
     "token_exchange_environment": "debug emulator",
     "play_integrity_verified": false,
     "server_enforcement_verified": false,
-    "evidence_report": "docs/CLOUD_GAME_DIRECTOR_VERIFICATION.md"
+    "evidence_report": "docs/CLOUD_DIRECTOR_LIVE_CHECK.md"
   },
   "contest_preparation": {
     "date_kst": "2026-11-15",
@@ -2182,8 +2207,7 @@
       "document_isolation_and_ocr",
       "capture_search",
       "share_relay_input_and_review",
-      "notification_briefing",
-      "cloud_game_director"
+      "notification_briefing"
     ],
     "emulator_instrumentation_initial": {
       "tests": 272,
@@ -2196,10 +2220,6 @@
       "report": "docs/CLOUD_DIRECTOR_LIVE_CHECK.md",
       "real_model_verified": true,
       "local_decision_test_double": true
-    },
-    "cloud_game": {
-      "report": "docs/CLOUD_GAME_DIRECTOR_VERIFICATION.md",
-      "real_model_verified": true
     },
     "physical_nano_4": {
       "report": "docs/LOCAL_MODEL_DEVICE_VERIFICATION.md",

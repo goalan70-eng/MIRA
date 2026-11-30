@@ -20,13 +20,15 @@ internal class DirectedPortraitRunner(private val scope: CoroutineScope, private
     var controller: AvatarController? = null
         private set
 
-    fun start(target: AvatarController, reference: AvatarImage) {
+    fun start(target: AvatarController, reference: AvatarImage, batch: Boolean = false) {
         if (running.value) return
         running.value = true
         controller = target
         keepAlive()
         val request = scope.launch {
-            val work = launch { target.prepareDirectedPortrait(reference) }
+            val work = launch {
+                if (batch) target.prepareHorrorCandidates(reference) else target.prepareDirectedPortrait(reference)
+            }
             // Withdrawn consent, a reset or a new face also ends the model call in flight.
             val withdrawal = launch {
                 target.state.first { it.directing }

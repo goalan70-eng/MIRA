@@ -89,16 +89,15 @@ class MiraApplication : Application() {
         com.aislebyte.mira.ai.FirebasePhotoQuizRuleDirector(
             { BuildConfig.GAME_CLOUD_ENABLED && firebaseReady && hasCloudConnection() }, BuildConfig.CLOUD_MODEL)
     }
-    internal val cloudGameDesigner by lazy {
-        FirebaseGameDesigner({ BuildConfig.GAME_CLOUD_ENABLED && firebaseReady && hasCloudConnection() }, BuildConfig.CLOUD_MODEL)
-    }
     internal val captureLibrary by lazy { com.aislebyte.mira.ui.CaptureLibrary(this) }
     val appearanceStore by lazy { AppearanceStore(this) }
     val avatarOnboardingStore by lazy { PreferencesAvatarOnboardingStore(this) }
     private val avatarStore by lazy { FileAvatarAssetStore(File(noBackupFilesDir, "avatar")) }
     val shortcutScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val homeShortcut by lazy { HomeShortcutController(
-        AndroidHomeShortcutPort(this, avatar = { avatarStore.load() }, sourceRevision = { avatarStore.revision }), shortcutScope, SystemClock::elapsedRealtime) }
+        AndroidHomeShortcutPort(this, avatar = { avatarStore.load() }, sourceRevision = { avatarStore.revision },
+            horror = { face -> avatarStore.loadCandidates(face) + listOfNotNull(avatarStore.loadDirected(face)) }),
+        shortcutScope, SystemClock::elapsedRealtime) }
     val usageReader by lazy { AndroidAiUsageReader(this) }
     internal val cloudSpacing by lazy { com.aislebyte.mira.horror.cloudSceneSpacing(this) }
     val horrorNotices by lazy { AndroidHorrorNotices(this) }
@@ -130,7 +129,8 @@ class MiraApplication : Application() {
         return AvatarController(images, avatarStore, available, onboarding = avatarOnboardingStore,
             expressionGenerator = LocalAvatarExpressionGenerator(), expressionStore = avatarStore,
             portraitDirector = if (BuildConfig.CLOUD_ENABLED && BuildConfig.AVATAR_CLOUD_ENABLED)
-                FirebaseHorrorPortraitDirector(available, BuildConfig.CLOUD_MODEL, images, ::hasCloudConnection) else null)
+                FirebaseHorrorPortraitDirector(available, BuildConfig.CLOUD_MODEL, images, ::hasCloudConnection) else null,
+            candidateStore = avatarStore)
     }
     override fun onCreate() {
         super.onCreate()

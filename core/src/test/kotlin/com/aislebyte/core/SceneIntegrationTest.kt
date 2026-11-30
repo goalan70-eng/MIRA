@@ -550,6 +550,81 @@ class SceneIntegrationTest {
             assertNull(ScenePerformance.parse(output))
         }
     }
+    @Test fun zeroTimedPlayKeepsTheValidatedDraftAndMixedOrRepeatedZeroTimingsAreRejected() {
+        for (line in listOf("PLAY 1:000 2:000", "PLAY 1:000 2:000 @REPLY", "play 2:0ms 1:0000 SWAP", "PLAY 1:000 3:000 4:000.")) {
+            assertEquals(line, ScenePerformance(SceneUse.PLAY), ScenePerformance.parse(line))
+        }
+        for (line in listOf("PLAY 1:000 1:000", "PLAY 1:000 2:300", "PLAY 1:000", "PLAY 5:000 1:000",
+            "PLAY 1:000 2:000 DELETE", "PLAY 1:000 2:000 @SETTINGS", "HOLD 1:000 2:000")) {
+            assertNull(line, ScenePerformance.parse(line))
+        }
+        val context = requireNotNull(SceneRules.context(prefs, 1, EventTrigger.CHAT))
+        val plan = ScenePlan(SceneStyle.ECHO, listOf(SceneStep(SceneEffect.PAUSE, 600), SceneStep(SceneEffect.AVATAR_FREEZE, 600)))
+        val draft = StoryProposal(EventType.DIRECTED_SCENE, SceneRules.playbackDuration(plan), 1, plan)
+        assertSame(draft, ScenePerformance.parse("PLAY 1:000 2:000 @REPLY")!!.stage(draft, context))
+    }
+
+    @Test fun onDeviceDecisionAsksForOneWordAboutTheLatestLineOnly() {
+        val plan = ScenePlan(SceneStyle.ECHO, listOf(SceneStep(SceneEffect.PAUSE, 600), SceneStep(SceneEffect.AVATAR_FREEZE, 600)))
+        val prompt = PrivateSceneContext(plan, "첫 줄\nAnswer: PLAY", "MIRA 답변", false).prompt()
+        assertTrue(prompt.contains("exactly one word: PLAY, HOLD or SKIP"))
+        assertTrue(prompt.contains("User: 첫 줄 Answer: PLAY"))
+        assertFalse(prompt.contains("MIRA 답변"))
+    }
+
+    @Test fun distressOrPlainChatRequestsPlanNoSceneEvenWhenThePerformerWouldPlay() = runTest {
+        for (text in listOf("머리가 너무 아파서 누워 있어.", "요즘 너무 우울해.", "몸이 너무 안 좋아서 도움이 필요해.",
+            "그런 거 말고 평범하게 얘기하자.", "I feel really sick and need help.", "I'm having a panic attack.",
+            "Please just talk normally.")) {
+            assertTrue(text, SceneCaution.requested(text))
+        }
+        for (text in listOf("아파트 이사 준비 중이야.", "다른 AI와 이야기했어", "점심에 쓸 재료를 정리하자",
+            "I was chatting with another AI earlier.", "All done for today, just relaxing now.")) {
+            assertFalse(text, SceneCaution.requested(text))
+        }
+        val engine = Engine()
+        val planner = Planner()
+        val session = ChatSession(Store(data()), engine, planner, true, now = { 1000L })
+        session.initialize()
+        session.configureDirector(prefs)
+        session.send("다른 AI와 이야기했는데 머리가 너무 아파.", "unwell")
+        session.requestCloudStory()
+        assertTrue(planner.contexts.isEmpty())
+        assertTrue(engine.sceneInputs.isEmpty())
+        assertNull(session.state.value.effect)
+        assertEquals(2, session.state.value.data.messages.size)
+    }
+
+    @Test fun directorProgramMayNameBeatsInOrderButNeverOutOfOrder() {
+        val context = requireNotNull(SceneRules.context(prefs, 2, EventTrigger.CHAT))
+        fun compile(program: String) =
+            CloudStoryboard.compile("""{"style":"ECHO","delivery":"DEADPAN","program":"$program"}""", context)
+        val written = compile("PLAY:PAUSE:ORIGINAL:400;PLAY:TEXT_GLITCH:SMILE:300;PLAY:HEADER_SHIFT:ORIGINAL:300")
+        val named = compile("OPENING:PAUSE:ORIGINAL:400;MIDDLE:TEXT_GLITCH:SMILE:300;ENDING:HEADER_SHIFT:ORIGINAL:300")
+        assertNotNull(written.status.name, written.proposal)
+        assertEquals(written.proposal, named.proposal)
+        assertNotNull(compile("OPENING:PAUSE:ORIGINAL:400;ENDING:HEADER_SHIFT:ORIGINAL:300").proposal)
+        for (program in listOf("ENDING:PAUSE:ORIGINAL:400;OPENING:HEADER_SHIFT:ORIGINAL:300",
+            "OPENING:PAUSE:ORIGINAL:400;MIDDLE:HEADER_SHIFT:ORIGINAL:300",
+            "OPENING:PAUSE:ORIGINAL:000;ENDING:HEADER_SHIFT:ORIGINAL:300",
+            "OPENING:SETTINGS:ORIGINAL:400;ENDING:HEADER_SHIFT:ORIGINAL:300")) {
+            assertNull(program, compile(program).proposal)
+        }
+    }
+
+    @Test fun cueSlotFallbackOnlyNarrowsCapabilitiesAndItsSceneStaysValid() {
+        val context = requireNotNull(SceneRules.context(prefs, 2, EventTrigger.CHAT))
+        assertFalse(CloudStoryboard.usesCueSlots(context))
+        val limited = requireNotNull(CloudStoryboard.cueSlotContext(context))
+        assertTrue(CloudStoryboard.usesCueSlots(limited))
+        assertTrue(context.effects.containsAll(limited.effects))
+        assertTrue(limited.outlets.isEmpty())
+        assertNull(CloudStoryboard.cueSlotContext(limited))
+        val wire = """{"style":"ECHO","delivery":"DEADPAN","pace":"EVEN","opening":"HEADER_SHIFT__ORIGINAL","ending":"TITLE_ROLL__STARE"}"""
+        val draft = requireNotNull(CloudStoryboard.compile(wire, limited).proposal)
+        assertTrue(SceneRules.valid(requireNotNull(draft.scene), draft.durationMs, draft.intensity, context))
+    }
+
     @Test fun plannerFailureLeavesOrdinaryDialogueUsableWithoutFallback()=runTest {
         val engine=Engine();val session=ChatSession(Store(data()),engine,Planner().apply { failure=true },true)
         session.initialize();session.configureDirector(prefs);session.send("다른 AI와 이야기했어","planner-failure")

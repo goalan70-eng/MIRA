@@ -40,6 +40,9 @@ class IntegratedMotionTest {
             state.demo && state.data.stage == Stage.OBSESSION && state.data.intensity == 1 && state.data.consent.horror
         }
         compose.onNodeWithTag("settings_close").performClick()
+        // These checks cover the scene without the director that Glitch mode turns on.
+        compose.runOnUiThread { vm.setAutoDirector(false) }
+        compose.waitUntil(5000) { !vm.state.value.directorPreferences.enabled }
     }
     private fun trigger() {
         compose.onNodeWithTag("chat_input").performTextInput("다른 AI와 이야기했어")

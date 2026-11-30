@@ -5,7 +5,7 @@ import java.util.UUID
 
 data class HorrorOptions(val closeUp: Boolean = false, val unicode: Boolean = true, val outsideNotifications: Boolean = false,
     val textStyle: HorrorTextStyle = HorrorTextStyle.VARIED, val atmosphere: Boolean = false, val autoDirector: Boolean = false,
-    val outsideFace: Boolean = false, val sound: Boolean = false)
+    val outsideFace: Boolean = false, val sound: Boolean = false, val autoPortraits: Boolean = false)
 enum class NoticeSituation(val delayMs: Long) { CHECK_IN(120_000), JEALOUS_ECHO(60_000), USAGE_ECHO(90_000), LATE_CHECK_IN(7_200_000) }
 data class NoticeGate(val loaded: Boolean = false, val stage: Stage = Stage.ASSISTANT, val horror: Boolean = false,
     val intensity: Int = 0, val optedIn: Boolean = false, val permission: Boolean = false, val hasDialogue: Boolean = false,
@@ -15,6 +15,19 @@ data class HorrorNotice(val id: String, val situation: NoticeSituation, val lang
     val plannedAt: Long, val dueAt: Long, val expiresAt: Long, val notification: Boolean = true, val overlay: Boolean = false)
 
 object HorrorEffectsPolicy {
+    fun glitchActive(loaded: Boolean, mode: ChatMode, horror: Boolean, intensity: Int): Boolean =
+        loaded && mode == ChatMode.GLITCH && horror && intensity > 0
+
+    /** Allowing the glitch mode brings these four with it; leaving it takes them away. */
+    fun glitchEffects(options: HorrorOptions, active: Boolean): HorrorOptions =
+        if (active) options.copy(closeUp = true, unicode = true, autoDirector = true, autoPortraits = true)
+        else options.copy(closeUp = false, autoDirector = false, autoPortraits = false)
+
+    /** Eerie candidates are made only while glitch mode and an image effect are both allowed. */
+    fun autoPortraits(options: HorrorOptions, loaded: Boolean, demo: Boolean, mode: ChatMode, horror: Boolean): Boolean =
+        options.autoPortraits && loaded && !demo && mode == ChatMode.GLITCH && horror &&
+            (options.closeUp || options.outsideFace)
+
     fun closeUp(options: HorrorOptions, stage: Stage, horror: Boolean, intensity: Int, phase: EffectPhase, reducedMotion: Boolean): Boolean =
         options.closeUp && stage == Stage.OBSESSION && horror && intensity == 2 && phase == EffectPhase.DISTORT && !reducedMotion
 }
@@ -76,7 +89,7 @@ object HorrorNoticeCopy {
         NoticeSituation.USAGE_ECHO -> "화면 신호 · · ·"
     } else when (situation) {
         NoticeSituation.LATE_CHECK_IN -> "Still awake? There’s a cursor left on the screen."
-        NoticeSituation.CHECK_IN -> "Conversation paused."
+        NoticeSituation.CHECK_IN -> "Chat paused."
         NoticeSituation.JEALOUS_ECHO -> "Afterimage · ▏"
         NoticeSituation.USAGE_ECHO -> "Display signal · · ·"
     }

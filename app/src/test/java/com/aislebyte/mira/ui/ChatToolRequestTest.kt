@@ -5,14 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatToolRequestTest {
-    @Test fun aPrivateReviewRequestTakesPrecedenceOverAnOptionalGame() {
-        for (text in listOf("내 PDF를 요약해줘. 클라우드로 퀴즈 게임 만들어줘",
-                "내 문서를 검토하고 게임 만들어줘", "Make a cloud game. Summarize my PDF.")) {
-            assertEquals(text, ChatToolRequest.DOCUMENT, matchChatToolRequest(text, false))
-        }
-        assertNull(matchChatToolRequest("Make a game about delivering documents.", false))
-    }
-
     @Test fun galleryToolsAndDocumentContextStayDistinct() {
         val people = "내 사진에서 같은 사람 찾아줘"
         val duplicates = "내 갤러리에서 중복 사진 찾아줘"

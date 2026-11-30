@@ -106,7 +106,7 @@ internal fun PersonPhotoSearchFilterContent(
                 albumLoadFailed -> OutlinedButton(onClick = onRetryAlbums, modifier = Modifier.fillMaxWidth()) {
                     Text(t("앨범 다시 불러오기", "Reload albums"))
                 }
-                albums == null -> Text(t("허용한 앨범 확인 중…", "Checking accessible albums…"),
+                albums == null -> Text(t("허용한 앨범 확인 중…", "Loading allowed albums…"),
                     style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
                 else -> Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
@@ -157,7 +157,7 @@ internal fun personPhotoScopeLabel(filter: PersonPhotoSearchFilter, t: MiraCopy)
         else -> null
     }
     return listOfNotNull(dates, filter.album?.name).joinToString(" · ")
-        .ifBlank { t("전체 갤러리", "All accessible photos") }
+        .ifBlank { t("전체 갤러리", "All allowed photos") }
 }
 
 private fun formatPersonPhotoDate(date: LocalDate, t: MiraCopy): String =

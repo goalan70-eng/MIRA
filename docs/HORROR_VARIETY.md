@@ -1,88 +1,88 @@
-# MIRA — 문자·화면 공포 연출 확장
+# MIRA — more text and screen horror effects
 
-2026-11-15. 사용자의 **불길한 문자·잔상과 오류 화면을 섞기** 선택에 따라 기존 OBSESSION 사건에 표시 변주를 추가했습니다. 기존 아바타·클라우드 계약·개인 대화 경계를 유지합니다.
+November 15, 2026. This is a historical record; later versions changed some settings and stages. Following the user's choice to **mix ominous text and afterimages with error screens**, display variations were added to the existing OBSESSION event. The existing avatar, cloud contract and private dialogue boundaries are kept.
 
-## 추가한 연출
+## Added effects
 
-| 스타일 | 문자 표시 | 별도 허용한 화면 효과 |
+| Style | Text display | Separately permitted screen effect |
 |---|---|---|
-| 문자 균열 | `M̷I̷R̷A̷`, 깨진 괄호와 단절선 | 얇은 가로 균열 띠와 짧은 허구 자막 |
-| 메아리 | MIRA 이름의 메아리·흩어진 점 | 어긋난 두 테두리의 잔상과 짧은 허구 자막 |
-| 신호 끊김 | `░▒▓`, `∅`, 막대·기호 | 옅은 주사선과 짧은 허구 자막 |
+| Fracture | `M̷I̷R̷A̷`, broken brackets and break lines | Thin horizontal crack bands and a short fictional caption |
+| Echo | Echo of the MIRA name, scattered dots | Afterimage of two offset borders and a short fictional caption |
+| Signal loss | `░▒▓`, `∅`, bars and symbols | Faint scanlines and a short fictional caption |
 
-**상황에 따라**는 실행된 사건 순서에 따라 세 스타일을 번갈아 사용합니다. 특정 스타일을 고정할 수도 있습니다. 이는 로컬의 결정적 표시 선택이며, 모델이 단계·권한·실행 명령을 바꾸는 경로가 아닙니다. 화면 효과는 빠르게 번쩍이는 애니메이션 대신 사건 구간에 한정된 정적인 도형입니다.
+**Varied** rotates the three styles by the order of executed events. A specific style can also be fixed. This is a deterministic local display choice, not a path for the model to change stages, permissions or commands. Screen effects are static shapes limited to the event interval rather than rapid flashing animation.
 
-설정 → **대화와 성격** → 공포 연출에서 다음을 선택합니다.
+Choose the following in Settings → conversation and personality → horror effects.
 
-1. OBSESSION·공포 동의·강도 **보통**을 준비합니다.
-2. **오류 문자 연출**을 켜고 원하는 **오류 연출 스타일**을 선택합니다.
-3. **화면 잔상·속삭임**을 별도로 켜면 화면 효과와 `허구의 잔향` 자막을 표시합니다. 이 옵션은 기본 꺼짐입니다. 속삭임은 짧은 **문자 자막**이며 새 음성·사운드는 추가하지 않았습니다.
-4. 선택 사항으로 기존 **갑작스러운 MIRA 확대**를 함께 사용할 수 있습니다.
-5. Firebase 없이 확인할 때는 MIRA 메뉴에서 **스크립트 데모**를 직접 선택하고 `다른 AI와 이야기했어` 같은 공개 시험 문장을 보냅니다. 실제 모델 추론이 아닙니다.
+1. Prepare OBSESSION, horror consent and **Moderate** intensity.
+2. Turn on **glitch text effects** and choose the **effect style**.
+3. Turn on **afterimages and whispers** separately to show screen effects and the "fictional echo" caption. This option is off by default. The whisper is a short **text caption**; no new voice or sound was added.
+4. Optionally also use the existing **sudden MIRA close-up**.
+5. To check without Firebase, choose **Scripted demo** in the MIRA menu and send a public test sentence such as "I talked to another AI." This is not real model inference.
 
-공포 옵션은 실행 중에만 유지합니다. 일반 대화마다 효과가 반복되지 않으며, 기존 질투 사건의 검증·쿨다운·고유 ID·1.5–3초 수명 안에서만 재생합니다. 새로운 사건 종류나 클라우드 전송 필드는 추가하지 않았습니다.
+Horror options last only while the app runs. Effects do not repeat on every ordinary exchange and play only within the validation, cooldown, unique ID and 1.5 to 3 second lifetime of the existing jealousy event. No new event type or cloud transmission field was added.
 
-## 원문과 조작 보존
+## Preserving original text and controls
 
-- 원문 한글·이모지·ZWJ·결합 문자를 쪼개거나 덮어쓰지 않습니다. 왜곡 구간에는 원문 전체를 한 번 포함하고 정해진 짧은 장식만 붙입니다. 일시 이상 구간에는 제한된 고정 기호를 보여준 뒤 원문으로 복구합니다.
-- 새 장식은 96자 이하이며, 무제한 결합 문자나 방향 제어·투명 문자를 추가하지 않습니다. 결합 장식은 고정된 MIRA 이름에만 붙입니다.
-- 복사 버튼·TTS·저장 이력·모델 문맥은 원문을 사용합니다. 화면 읽기에도 원문을 제공하고 장식용 화면·자막은 접근성 읽기에서 제외합니다.
-- 화면 효과는 채팅 영역에만 잘라 그리며 입력을 가로채지 않습니다. 나가기·즉시 복구·설정은 기존 경로를 유지합니다.
-- 원래 단계·동의·revision·대상 메시지·사건 순서·지속 시간·강도를 재확인합니다. 취소·복구·모션 감소 상태에서는 새 표시를 생략합니다.
-- 화면 효과는 전역 및 사건 제안 강도 2를 요구합니다. 문자 설정과 화면 설정은 독립적입니다.
-- 공포 해제·강도 0·하위 단계 전환·전체 삭제는 저장 대기 전에 화면 효과 선택도 즉시 해제합니다.
-- 기존 외부 알림·사용량 수집·자산·Firebase 설정에는 변경이 없습니다. 새 권한·의존성·서비스·유료 호출은 없습니다.
+- Original Korean text, emoji, ZWJ and combining characters are never split or overwritten. The distortion interval includes the whole original once and adds only fixed short decorations. The temporary anomaly interval shows limited fixed symbols and then restores the original.
+- New decorations are at most 96 characters and add no unbounded combining characters, direction controls or invisible characters. Combining decorations are attached only to the fixed MIRA name.
+- The copy button, TTS, stored history and model context use the original. Screen readers also get the original, and decorative visuals and captions are excluded from accessibility reading.
+- Screen effects are clipped to the chat area and do not intercept input. Exit, immediate recovery and settings keep their existing paths.
+- Stage, consent, revision, target message, event sequence, duration and intensity are rechecked. New display is skipped on cancellation, recovery or reduced motion.
+- Screen effects require global and proposed event intensity 2. Text and screen settings are independent.
+- Turning horror off, intensity 0, moving to a lower stage or deleting all data releases the screen effect choice immediately, before waiting for storage.
+- Existing outside notifications, usage collection, assets and Firebase configuration are unchanged. No new permission, dependency, service or paid call.
 
-## 함께 수정한 기존 결함
+## Existing defect fixed along the way
 
-스크립트 데모의 사건 제안 강도가 항상 1로 고정되어 있어, 사용자가 보통 강도를 선택해도 제안 강도 2가 필요한 아바타 확대와 새 화면 효과에 도달하지 못했습니다. 데모는 이제 **사용자가 선택한 추상 사건 강도**를 따릅니다. 끔에서는 사건이 없고, 약하게는 1, 보통은 2입니다. 실제 클라우드 제안 강도를 강제로 올리지는 않습니다. 회귀 검사로 수정 전 실패를 확인한 뒤 수정했습니다.
+The scripted demo always proposed event intensity 1, so even with Moderate selected it never reached the avatar close-up and new screen effects that need proposal intensity 2. The demo now **follows the abstract event intensity the user selected**: no event when off, 1 for Mild, 2 for Moderate. Real cloud proposal intensity is not forced up. The regression check failed before the fix.
 
-## 화면 샘플
+## Screen samples
 
-아래는 에뮬레이터에서 그린 **공개 합성 문장과 고정 표시 fixture**입니다. 실제 Gemini 대화나 이미지 생성의 증거가 아닙니다.
+The following are **public synthetic sentences and fixed display fixtures** drawn on an emulator. They are not evidence of real Gemini dialogue or image generation.
 
-- [문자 균열](screenshots/horror-fracture.png)
-- [메아리](screenshots/horror-echo.png)
-- [신호 끊김](screenshots/horror-signal-loss.png)
+- [Fracture](screenshots/horror-fracture.png)
+- [Echo](screenshots/horror-echo.png)
+- [Signal loss](screenshots/horror-signal-loss.png)
 
-## 검증 기록
+## Verification record
 
-최종 실행 수치와 변경 파일·APK 해시는 [결과 기록](horror-variety-results.json)에 저장합니다.
+Final run numbers, changed files and APK hashes are in the [result record](horror-variety-results.json).
 
-| 완료한 검사 | 결과 |
+| Completed check | Result |
 |---|---|
-| core JUnit | 99개 통과, 실패·오류 0 |
-| 앱 debug / release JUnit | 각각 120개 통과. 같은 검사의 빌드별 실행이므로 합산하지 않음 |
-| 추가한 회귀 검사 | 앱 정책 10개, core 데모 강도 1개. 위 수치에 포함 |
-| 새 화면·통합 및 기존 즉시 차단 선택 검사 | 8개 통과. 실제 모델 대신 명시적 스크립트·합성 fixture 사용 |
-| debug·unsigned release·계측 APK | 모두 빌드 성공 |
-| Lint debug / release | 오류 0 / 0, 경고 17 / 8 |
-| API36 전체 계측 | XML 기준 81개 중 79개 통과, 실패·오류 0, 2개 skip |
-| 최신 시험 본체 재확인 | 기본 화면 통합 3개 통과 |
-| 작은 화면·큰 글꼴 | 720×1280, density 320, 글꼴 1.8배에서 새 UI·표시·설정 탐색 12개 통과 |
+| core JUnit | 99 passed, 0 failures or errors |
+| App debug / release JUnit | 120 passed each. The same tests per build variant, not added together |
+| Added regression checks | 10 app policy, 1 core demo intensity. Included above |
+| Selected new screen, integration and existing immediate-block checks | 8 passed. Explicit scripts and synthetic fixtures instead of real models |
+| Debug, unsigned release and instrumentation APKs | All built |
+| Lint debug / release | Errors 0 / 0, warnings 17 / 8 |
+| Full API 36 instrumentation | 79 of 81 in XML passed, 0 failures or errors, 2 skipped |
+| Latest test body re-check | 3 basic screen integration checks passed |
+| Small screen and large font | 12 new UI, display and settings navigation checks passed at 720×1280, density 320, font scale 1.8 |
 
-| 변경 영역 | 파일 |
+| Changed area | Files |
 |---|---|
-| 로컬 스타일·권한·강도·표시 정책 | `horror/HorrorVisualPolicy.kt`, `horror/HorrorEffectsPolicy.kt` |
-| 화면 도형·허구 자막 | `ui/HorrorAtmosphere.kt` |
-| 기존 채팅·설정·즉시 해제 연결 | `ui/MiraScreen.kt`, `ui/SettingsPanel.kt`, `MiraViewModel.kt` |
-| 데모 강도 결함 | `core/.../ChatSession.kt` |
-| 새 검사와 기존 차단 검사 확장 | `HorrorVisualPolicyTest.kt`, `HorrorVarietyPresentationTest.kt`, `HorrorVarietyUiTest.kt`, `IntegratedExperienceTest.kt`, `Stage3HorrorUiTest.kt` |
+| Local style, permission, intensity and display policy | `horror/HorrorVisualPolicy.kt`, `horror/HorrorEffectsPolicy.kt` |
+| Screen shapes and fictional captions | `ui/HorrorAtmosphere.kt` |
+| Wiring to chat, settings and immediate release | `ui/MiraScreen.kt`, `ui/SettingsPanel.kt`, `MiraViewModel.kt` |
+| Demo intensity defect | `core/.../ChatSession.kt` |
+| New tests and extended block tests | `HorrorVisualPolicyTest.kt`, `HorrorVarietyPresentationTest.kt`, `HorrorVarietyUiTest.kt`, `IntegratedExperienceTest.kt`, `Stage3HorrorUiTest.kt` |
 
-기존 소스·시험 7개 수정, 5개 추가, 삭제 0개입니다. 아바타 자산·Manifest·모델 어댑터·클라우드 payload 계약은 작업 전후 해시 기준으로 보존했습니다.
+7 existing source and test files changed, 5 added, 0 deleted. Avatar assets, manifest, model adapters and the cloud payload contract were preserved by before-and-after hashes.
 
-- [문자·화면 정책 미구현 실패 기록](horror-variety-red.log)
-- [데모 강도 결함 수정 전 실패](horror-variety-demo-red.log)
-- [최종 단위 검사·빌드·Lint](horror-variety-final-build.log)
-- [새 효과·기존 차단 경로 선택 검사](horror-variety-focused-final.log)
-- [전체 계측 로그](horror-variety-full-instrumentation.log) · [시험 사례 XML](horror-variety-instrumentation.xml)
-- [최신 기본 화면 통합 검사](horror-variety-ui-final.log) · [큰 글꼴 검사](horror-variety-large-font.log)
-- [최종 정적 검사](horror-variety-final-lint.log) · [시험 기기 복원](horror-variety-device-restored.json)
+- [Failure log before the text and screen policy existed](horror-variety-red.log)
+- [Failure before the demo intensity fix](horror-variety-demo-red.log)
+- [Final unit tests, build and lint](horror-variety-final-build.log)
+- [Selected new effect and block path checks](horror-variety-focused-final.log)
+- [Full instrumentation log](horror-variety-full-instrumentation.log) · [test case XML](horror-variety-instrumentation.xml)
+- [Latest basic screen integration check](horror-variety-ui-final.log) · [large font check](horror-variety-large-font.log)
+- [Final static checks](horror-variety-final-lint.log) · [test device restore](horror-variety-device-restored.json)
 
-전체 계측은 에뮬레이터의 네트워크를 차단하고 수행했습니다. 명시적 App Check 토큰 교환과 음성 모델 설치 관리 검사는 opt-in을 주지 않아 skip이며, 기존 설치 음성 엔진의 오프라인 검사는 별도 허용 인자로 수행했습니다. Gradle 진행 화면의 추가 상태 전송을 포함한 83 표시와 실제 XML 시험 사례 81을 구분했습니다. 이번 작업의 5개 새 Android 검사는 위 전체 수치에 포함됩니다.
+The full instrumentation ran with the emulator network blocked. The explicit App Check token exchange and voice model install management tests were not opted in and were skipped; the offline check of already installed voice engines ran with its own flag. The 83 shown by Gradle progress includes extra status reports; the XML holds 81 test cases. This work's 5 new Android tests are included in that total.
 
-이 전체 실행 후 큰 글꼴에서 시험의 화면 좌표 클릭과 키보드 전환 경합으로 복사 확인·사건 관찰이 각각 한 번 실패했습니다. 시험을 버튼까지 스크롤한 후 클릭하고 클립보드의 예상 값을 제한 시간 내 확인하도록, 전송은 키보드의 전송 동작을 사용하도록 보완했습니다. 앱 본문·core·debug/release APK는 바꾸지 않았습니다. 최신 시험 코드로 기본 화면 통합 3개와 큰 글꼴 12개를 재실행해 통과했으며, 전체 81개 실행은 시험 보완 이전의 기록입니다. [첫 큰 글꼴 실패](horror-variety-large-font-first.log), [두 번째 실패](horror-variety-large-font-second.log)도 보존했습니다.
+After that full run, at large font the copy confirmation and event observation tests each failed once because of coordinate clicks racing with the keyboard. The tests were changed to scroll to the button before clicking, to wait a bounded time for the expected clipboard value, and to send with the keyboard send action. App code, core and debug/release APKs did not change. With the latest tests, 3 basic integration and 12 large font checks were rerun and passed; the full 81-test run predates the test change. The [first large font failure](horror-variety-large-font-first.log) and [second failure](horror-variety-large-font-second.log) are kept.
 
-초기 UI 시험은 단계 전환 전에 옵션을 켜서 안전 해제되는 순서 문제와, 기존 데모 강도 1 고정 결함을 차례로 드러냈습니다. 옵션은 단계 설정 후 켜도록 시험 준비를 수정했고, 데모 강도는 위 회귀 검사와 함께 고쳤습니다. 합성 화면 fixture는 실제 앱처럼 배경색을 명시하도록 수정한 후 다시 촬영했습니다.
+Early UI tests exposed, in turn, an ordering problem (options turned on before the stage change were safely released) and the demo intensity defect. Test setup now enables options after setting the stage, and the demo intensity was fixed with the regression check above. Synthetic screen fixtures were re-captured after setting the background color explicitly as the real app does.
 
-실제 Firebase/Nano·클라우드 모델·App Check·S25+의 체감 품질은 이 작업의 검증 범위에 포함되지 않습니다. 다음 핵심 목표는 기존 계획대로 Firebase/App Check 연결과 실기기 추론 증거입니다.
+Real Firebase/Nano and cloud models, App Check and the feel on an S25+ are outside this work. The next core goal remains Firebase/App Check connection and evidence of inference on a physical device.

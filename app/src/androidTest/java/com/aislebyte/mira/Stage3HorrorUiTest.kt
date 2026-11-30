@@ -25,16 +25,33 @@ class Stage3HorrorUiTest {
     private var originalMotion:Boolean?=null
     private fun ready() { compose.waitUntil(10_000) { vm.state.value.loaded && compose.activity.hasWindowFocus() } }
     @After fun restore() { originalMotion?.let { runBlocking { app.appearanceStore.setReduceMotion(it) } };compose.runOnUiThread { vm.setHorrorNotifications(false) } }
-    @Test fun sessionOptionsDefaultOffAndDoNotGrantCoreConsent() {
+    @Test fun sessionOptionsDefaultOffAndTheAutomaticOnesHaveNoSwitch() {
         ready();assertEquals(HorrorOptions(),vm.horrorOptions.value)
         val before=vm.state.value.data
         compose.onNodeWithTag("settings_button").performClick()
         compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
-        compose.onNodeWithTag("horror_close_up").performScrollTo().assertIsOff().performClick()
-        compose.onNodeWithTag("horror_unicode").performScrollTo().assertIsOn().performClick()
+        compose.onNodeWithTag("horror_automatic_summary").performScrollTo().assertIsDisplayed()
+        for (removed in listOf("horror_close_up", "horror_auto_portraits", "horror_unicode", "horror_auto_director"))
+            compose.onNodeWithTag(removed).assertDoesNotExist()
         compose.onNodeWithTag("horror_notifications").performScrollTo().assertIsOff()
-        assertTrue(vm.horrorOptions.value.closeUp);assertFalse(vm.horrorOptions.value.unicode)
         assertEquals(before,vm.state.value.data)
+    }
+    @Test fun horrorSettingsShowInactiveHintsForNormalModeAndReducedMotion() {
+        ready()
+        originalMotion = app.appearanceStore.state.value.reduceMotion
+        runBlocking { app.appearanceStore.setReduceMotion(true) }
+        compose.runOnUiThread { vm.setChatMode(ChatMode.NORMAL); vm.setHorrorCloseUp(true) }
+        compose.waitUntil(5_000) { vm.state.value.data.chatMode == ChatMode.NORMAL && vm.horrorOptions.value.closeUp && vm.state.value.directorPreferences.reducedMotion }
+        compose.onNodeWithTag("settings_button").performClick()
+        compose.onNodeWithTag("settings_conversation").performScrollTo().performClick()
+        compose.onNodeWithTag("horror_requires_glitch_hint").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("horror_reduced_motion_hint").performScrollTo().assertIsDisplayed()
+
+        compose.runOnUiThread { vm.setChatMode(ChatMode.GLITCH) }
+        runBlocking { app.appearanceStore.setReduceMotion(false) }
+        compose.waitUntil(5_000) { vm.state.value.data.chatMode == ChatMode.GLITCH && !vm.state.value.directorPreferences.reducedMotion }
+        compose.onNodeWithTag("horror_requires_glitch_hint").assertDoesNotExist()
+        compose.onNodeWithTag("horror_reduced_motion_hint").assertDoesNotExist()
     }
     @Test fun reducedMotionSuppressesCloseUpAndUnicodeOffKeepsCanonicalDialogue() {
         ready();originalMotion=app.appearanceStore.state.value.reduceMotion
@@ -47,6 +64,8 @@ class Stage3HorrorUiTest {
         }
         compose.runOnUiThread { vm.setStage(Stage.OBSESSION);vm.setConsent(ConsentScope.HORROR,true);vm.setIntensity(2) }
         compose.waitUntil(5000) { vm.state.value.data.stage==Stage.OBSESSION && vm.state.value.data.consent.horror && vm.state.value.data.intensity==2 }
+        compose.runOnUiThread { vm.setAutoDirector(false);vm.setHorrorUnicode(false) }
+        compose.waitUntil(5000) { !vm.state.value.directorPreferences.enabled }
         compose.onNodeWithTag("chat_input").performTextInput("다른 AI와 이야기했어")
         compose.onNodeWithTag("send_button").performClick()
         compose.waitUntil(5000) { vm.state.value.effect!=null }

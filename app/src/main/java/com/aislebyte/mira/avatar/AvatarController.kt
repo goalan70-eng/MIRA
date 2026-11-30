@@ -4,7 +4,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 enum class AvatarStyle { ILLUSTRATION, ANIME, WATERCOLOR, THREE_D, REALISTIC, CUSTOM }
 data class AvatarImage(val png: ByteArray, val cloudGenerated: Boolean = false) {
@@ -37,6 +39,10 @@ data class AvatarCreationState(
     val expressionNotice: AvatarNotice = AvatarNotice.NONE,
     /** A requested horror portrait is in progress. Separate from [busy] so navigation leaves it alone. */
     val directing: Boolean = false,
+    /** Eerie candidates made for [active]. One of them can fill the horror expression slot. */
+    val horrorCandidates: List<AvatarImage> = emptyList(),
+    /** Finished attempts while an automatic batch is [directing]; null for a single portrait. */
+    val batchFinished: Int? = null,
 ) {
     val needsOnboarding get()=loaded && !onboardingCompleted
     val expressionTargets: List<AvatarExpression>
@@ -47,23 +53,27 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
                        private val timeoutMs:Long=60_000, private val onboarding:AvatarOnboardingStore=InMemoryAvatarOnboardingStore(),
                        private val expressionGenerator: AvatarExpressionGenerator? = null,
                        private val expressionStore: AvatarExpressionStore? = null,
-                       private val portraitDirector: HorrorPortraitDirector? = null) {
+                       private val portraitDirector: HorrorPortraitDirector? = null,
+                       private val candidateStore: HorrorCandidateStore? = null) {
     private val mutable=MutableStateFlow(AvatarCreationState())
     private val mutex=Mutex()
     private var revision=0L
     private var localImportRevision: Long? = null
     private var portraitTicket = 0L
+    private var attemptedCandidates: AvatarImage? = null
     val state=mutable.asStateFlow()
     val cloudAvailable get()=available()
     val directedPortraitAvailable get() = portraitDirector != null && expressionStore != null && available()
+    val horrorCandidatesAvailable get() = directedPortraitAvailable && candidateStore != null
     val expressionAvailable get() = expressionGenerator != null && expressionStore != null
     suspend fun initialize()=mutex.withLock {
         if (mutable.value.loaded) return@withLock
         try {
             val image=store.load()
             val expressions = if (image == null) emptyMap() else expressionStore?.loadExpressions(image).orEmpty()
+            val candidates = image?.let { candidateStore?.loadCandidates(it) }.orEmpty()
             mutable.value=mutable.value.copy(loaded=true,active=image,expressions=expressions,
-                onboardingCompleted=image!=null || onboarding.read(),notice=AvatarNotice.NONE)
+                horrorCandidates=candidates,onboardingCompleted=image!=null || onboarding.read(),notice=AvatarNotice.NONE)
         } catch(c:CancellationException) { throw c }
         catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
     }
@@ -87,7 +97,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         mutable.value=mutable.value.copy(preferences=preferences,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=if(mutable.value.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
     }
     suspend fun setQuestionStep(step:Int)=mutex.withLock {
-        require(step in 0..5)
+        require(step in 0..AVATAR_SUMMARY_STEP)
         revision++
         mutable.value=mutable.value.copy(questionStep=step,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null,notice=if(mutable.value.loaded) AvatarNotice.NONE else AvatarNotice.STORAGE_FAILED)
     }
@@ -97,7 +107,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
         val blocked=when { !current.loaded->AvatarNotice.STORAGE_FAILED;!current.consent->AvatarNotice.CONSENT_REQUIRED;!available()->AvatarNotice.SETUP_REQUIRED;else->null }
         if(blocked!=null) { mutable.value=current.copy(notice=blocked);return@withLock null }
         mutable.value=current.copy(busy=true,preview=null,localPreview=null,candidates=candidates,selectedCandidate=null,notice=AvatarNotice.NONE,
-            preferences=preferences ?: current.preferences,questionStep=if(candidates.isEmpty()) current.questionStep else 5)
+            preferences=preferences ?: current.preferences,questionStep=if(candidates.isEmpty()) current.questionStep else AVATAR_SUMMARY_STEP)
         ++revision
     }
     suspend fun importPhoto(load: suspend () -> LocalAvatarPreview) {
@@ -199,7 +209,8 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
             val current = mutable.value
             if (!current.loaded || current.busy || current.directing || current.preview != null || current.active !== reference ||
                 !reference.cloudGenerated || !current.consent || !directedPortraitAvailable) return
-            mutable.value = current.copy(directing = true, notice = AvatarNotice.NONE, expressionNotice = AvatarNotice.NONE)
+            mutable.value = current.copy(directing = true, batchFinished = null, notice = AvatarNotice.NONE,
+                expressionNotice = AvatarNotice.NONE)
             ++portraitTicket
         }
         fun authorized() = id == portraitTicket && mutable.value.let {
@@ -219,6 +230,9 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
                 withContext(NonCancellable) {
                     saved.saveExpressions(reference, updated)
                     mutable.value = mutable.value.copy(expressions = updated)
+                    // The shared expression slot loses its origin, so the home icon reads this copy.
+                    // The portrait is already applied if only this extra copy cannot be written.
+                    runCatching { candidateStore?.saveDirected(reference, image) }
                 }
                 notice = AvatarNotice.NONE
             }
@@ -239,6 +253,148 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
                 }
             }
         }
+    }
+
+    /**
+     * Whether an opted-in automatic batch may start for [reference]: a consented cloud portrait that has
+     * no candidates yet and was not already tried. Imported and bundled pictures are never sent.
+     */
+    fun canPrepareHorrorCandidates(reference: AvatarImage): Boolean = state.value.let {
+        it.loaded && !it.busy && !it.directing && it.preview == null && it.active === reference &&
+            reference.cloudGenerated && it.consent && it.horrorCandidates.isEmpty() &&
+            attemptedCandidates !== reference && horrorCandidatesAvailable
+    }
+
+    /** Turning the automatic option on again is an explicit request to retry an empty batch. */
+    fun allowCandidateRetry() { attemptedCandidates = null }
+
+    /**
+     * Makes at most [HORROR_CANDIDATES] eerie portraits, two at a time, with no automatic retry. Each
+     * finished image is stored at once, so cancelling keeps it. The first one fills the horror slot.
+     */
+    suspend fun prepareHorrorCandidates(reference: AvatarImage) {
+        val director = portraitDirector ?: return
+        val saved = expressionStore ?: return
+        val library = candidateStore ?: return
+        val id = mutex.withLock {
+            if (!canPrepareHorrorCandidates(reference)) return
+            attemptedCandidates = reference
+            mutable.value = mutable.value.copy(directing = true, batchFinished = 0, notice = AvatarNotice.NONE,
+                expressionNotice = AvatarNotice.NONE)
+            ++portraitTicket
+        }
+        fun authorized() = id == portraitTicket && mutable.value.let {
+            it.active === reference && it.consent && it.directing && directedPortraitAvailable
+        }
+        var failure: AvatarNotice? = null
+        var interrupted = false
+        suspend fun recordFailure(notice: AvatarNotice) = mutex.withLock {
+            if (failure?.stopsBatch() != true || notice.stopsBatch()) failure = notice
+        }
+        suspend fun attempt(mechanism: Int) {
+            if (!mutex.withLock { authorized() && failure?.stopsBatch() != true }) return
+            var step = AvatarNotice.DIRECTION_FAILED
+            try {
+                val idea = withTimeout(timeoutMs) { PortraitIdea.parse(director.invent(mechanism)) }
+                if (idea == null) { recordFailure(step); return }
+                if (!mutex.withLock { authorized() }) return
+                step = AvatarNotice.DIRECTED_IMAGE_FAILED
+                val image = withTimeout(timeoutMs) { director.render(reference, idea) }
+                mutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    if (!authorized()) return
+                    val current = mutable.value
+                    val candidates = current.horrorCandidates + image
+                    step = AvatarNotice.STORAGE_FAILED
+                    withContext(NonCancellable) {
+                        library.saveCandidates(reference, candidates)
+                        var expressions = current.expressions
+                        if (candidates.size == 1) {
+                            expressions = expressions + (AvatarExpression.HORROR_NEUTRAL to image)
+                            saved.saveExpressions(reference, expressions)
+                        }
+                        mutable.value = current.copy(horrorCandidates = candidates, expressions = expressions)
+                    }
+                }
+            } catch (_: TimeoutCancellationException) {
+                recordFailure(AvatarNotice.TIMED_OUT)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AvatarGenerationException) {
+                recordFailure(e.notice)
+            } catch (_: Exception) {
+                recordFailure(step)
+            }
+        }
+        try {
+            coroutineScope {
+                val slots = Semaphore(2)
+                val first = kotlin.random.Random.nextInt(PortraitIdea.mechanismCount)
+                repeat(HORROR_CANDIDATES) { index ->
+                    launch {
+                        slots.withPermit {
+                            attempt(first + index)
+                            mutex.withLock {
+                                if (id == portraitTicket) mutable.value = mutable.value.copy(
+                                    batchFinished = mutable.value.batchFinished?.plus(1))
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            interrupted = true
+            throw e
+        } finally {
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    val current = mutable.value
+                    if (portraitTicket == id) mutable.value = current.copy(directing = false, batchFinished = null,
+                        notice = when {
+                            interrupted -> AvatarNotice.CANCELLED
+                            current.horrorCandidates.isEmpty() -> failure ?: current.notice
+                            else -> current.notice
+                        })
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves the horror slot to the picture after the one it holds, so glitch scenes take turns through
+     * every horror portrait stored for the active face.
+     */
+    suspend fun advanceHorror() = mutex.withLock {
+        val saved = expressionStore ?: return@withLock
+        val current = mutable.value
+        val reference = current.active ?: return@withLock
+        try {
+            val pool = (current.horrorCandidates + listOfNotNull(candidateStore?.loadDirected(reference)))
+                .distinctBy { it.png.contentHashCode() }
+            if (pool.isEmpty()) return@withLock
+            val shown = current.expressions[AvatarExpression.HORROR_NEUTRAL]
+            val index = pool.indexOfFirst { shown != null && it.png.contentEquals(shown.png) }
+            val next = pool[(index + 1) % pool.size]
+            if (shown != null && next.png.contentEquals(shown.png)) return@withLock
+            val expressions = current.expressions + (AvatarExpression.HORROR_NEUTRAL to next)
+            saved.saveExpressions(reference, expressions)
+            mutable.value = current.copy(expressions = expressions)
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { mutable.value = current.copy(expressionNotice = AvatarNotice.STORAGE_FAILED) }
+    }
+
+    /** Uses one stored candidate as the horror expression. */
+    suspend fun selectHorrorCandidate(index: Int) = mutex.withLock {
+        val saved = expressionStore ?: return@withLock
+        val current = mutable.value
+        val reference = current.active ?: return@withLock
+        val image = current.horrorCandidates.getOrNull(index) ?: return@withLock
+        val expressions = current.expressions + (AvatarExpression.HORROR_NEUTRAL to image)
+        try {
+            saved.saveExpressions(reference, expressions)
+            mutable.value = current.copy(expressions = expressions)
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { mutable.value = current.copy(expressionNotice = AvatarNotice.STORAGE_FAILED) }
     }
 
     suspend fun generate(request:AvatarRequest) {
@@ -319,7 +475,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
             store.save(preview)
             portraitTicket++
             // A persisted selected image also proves setup completion if the flag write is unavailable.
-            mutable.value=mutable.value.copy(directing=false,active=preview,preview=null,localPreview=null,expressions=emptyMap(),candidates=emptyList(),selectedCandidate=null,
+            mutable.value=mutable.value.copy(directing=false,active=preview,preview=null,localPreview=null,expressions=emptyMap(),horrorCandidates=emptyList(),candidates=emptyList(),selectedCandidate=null,
                 onboardingCompleted=true,preferences=AvatarPreferences(),questionStep=0,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE,applicationRevision=mutable.value.applicationRevision+1)
             try { onboarding.write(true) } catch(c:CancellationException) { throw c } catch(_:Exception) { /* Selected image remains authoritative. */ }
         } catch(c:CancellationException) { throw c }
@@ -337,7 +493,7 @@ class AvatarController(private val generator:AvatarGenerator, private val store:
     suspend fun reset()=mutex.withLock {
         revision++;portraitTicket++
         mutable.value=mutable.value.copy(directing=false,busy=false,makingExpressions=false,preview=null,localPreview=null,candidates=emptyList(),selectedCandidate=null)
-        try { onboarding.write(true);store.clear();mutable.value=mutable.value.copy(loaded=true,active=null,expressions=emptyMap(),onboardingCompleted=true,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE) }
+        try { onboarding.write(true);store.clear();mutable.value=mutable.value.copy(loaded=true,active=null,expressions=emptyMap(),horrorCandidates=emptyList(),onboardingCompleted=true,notice=AvatarNotice.NONE,expressionNotice=AvatarNotice.NONE) }
         catch(c:CancellationException) { throw c }
         catch(_:Exception) { mutable.value=mutable.value.copy(notice=AvatarNotice.STORAGE_FAILED) }
     }

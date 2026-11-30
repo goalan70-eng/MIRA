@@ -43,15 +43,28 @@ class AndroidHorrorNotices(private val context: Context, private val clock: () -
     fun leave(situation: NoticeSituation, base: AvatarImage? = null, horrorFace: AvatarImage? = null, outlets: Set<com.aislebyte.core.SceneOutlet>? = null): Boolean {
         val notice = policy.leave(situation, clock(), outlets) ?: return false
         return try {
-            val alarmType = if (notice.notification) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME
-            alarms.set(alarmType, notice.dueAt, alarmIntent(notice.id))
             if (notice.overlay) {
                 portrait = base
                 expression = horrorFace
-                due = Runnable { deliver(notice.id) }.also { handler.postDelayed(it, (notice.dueAt - clock()).coerceAtLeast(0)) }
             }
+            scheduleNative(notice)
             failure.value = false; true
-        } catch (_: Exception) { policy.cancel(); failure.value = true; false }
+        } catch (_: Exception) {
+            policy.cancel()
+            clearScheduledFace()
+            failure.value = true
+            false
+        }
+    }
+    private fun scheduleNative(notice: HorrorNotice) {
+        due?.let(handler::removeCallbacks)
+        due = null
+        val alarmType = if (notice.notification) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME
+        alarms.setAndAllowWhileIdle(alarmType, notice.dueAt, alarmIntent(notice.id))
+        val remaining = (notice.dueAt - clock()).coerceAtLeast(0L)
+        if (notice.overlay || remaining <= 300_000L) {
+            due = Runnable { deliver(notice.id) }.also { handler.postDelayed(it, remaining) }
+        }
     }
     fun deliver(id: String): Boolean {
         val pending = policy.pending?.takeIf { it.id == id } ?: return false
@@ -60,8 +73,21 @@ class AndroidHorrorNotices(private val context: Context, private val clock: () -
             cancelNative()
             return false
         }
-        val notice = policy.take(id, clock()) ?: run {
-            if (policy.pending == null) cancelNative()
+        val now = clock()
+        val notice = policy.take(id, now) ?: run {
+            val stillPending = policy.pending?.takeIf { it.id == id }
+            if (stillPending == null) {
+                cancelNative()
+            } else if (now < stillPending.dueAt) {
+                // Early wakeup from inexact alarm or uptime/elapsedRealtime skew: re-arm for the remaining delay.
+                try {
+                    scheduleNative(stillPending)
+                } catch (_: Exception) {
+                    policy.cancel()
+                    cancelNative()
+                    failure.value = true
+                }
+            }
             return false
         }
         return try {
@@ -71,7 +97,7 @@ class AndroidHorrorNotices(private val context: Context, private val clock: () -
             val channelName = if (korean) "MIRA 이야기 연출" else "MIRA story effects"
             manager.createNotificationChannel(NotificationChannel(CHANNEL, channelName, NotificationManager.IMPORTANCE_HIGH).apply {
                 description = if (korean) "Android 알림 설정에서 MIRA의 허구 연출 알림을 관리할 수 있어요."
-                else "Manage fictional MIRA story notices in Android notification settings."
+                else "Manage MIRA's fictional story notifications in Android settings."
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             })
             val open = PendingIntent.getActivity(context, 4302, Intent(context, MainActivity::class.java).apply {

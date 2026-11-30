@@ -78,11 +78,13 @@ internal class FirebaseHorrorPortraitDirector(
         )
     }
 
-    override suspend fun invent(): String {
+    override suspend fun invent(): String = invent(kotlin.random.Random.nextInt(PortraitIdea.mechanismCount))
+
+    override suspend fun invent(mechanism: Int): String {
         if (!configured()) throw AvatarGenerationException(AvatarNotice.SETUP_REQUIRED)
         if (!connected()) throw AvatarGenerationException(AvatarNotice.OFFLINE)
         val result = try {
-            writer.generateContent(PortraitIdea.brief(kotlin.random.Random.nextInt(PortraitIdea.mechanismCount)))
+            writer.generateContent(PortraitIdea.brief(mechanism))
         } catch (c: CancellationException) {
             throw c
         } catch (e: Exception) {

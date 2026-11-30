@@ -36,7 +36,12 @@ internal class AvatarActions(
         if (avatarGeneration?.isActive == true) return
         portraits.start(avatarController, reference)
     }
+    fun prepareHorrorCandidates(reference: AvatarImage) {
+        if (avatarGeneration?.isActive == true) return
+        portraits.start(avatarController, reference, batch = true)
+    }
     fun cancelDirectedPortrait() = portraits.cancel()
+    fun selectHorrorCandidate(index: Int) { scope.launch { avatarController.selectHorrorCandidate(index) } }
     private var avatarGeneration: Job? = null
     val activeJob get() = avatarGeneration
     private var avatarCloudGeneration: Job? = null

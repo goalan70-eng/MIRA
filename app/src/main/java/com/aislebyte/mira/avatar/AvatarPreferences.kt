@@ -7,13 +7,16 @@ enum class AvatarHairColor { BLACK, BROWN, SILVER, CUSTOM, BLONDE, COLORFUL, ANY
 enum class AvatarEyes { SOFT, LIVELY, SHARP, CUSTOM, DREAMY, ANY }
 enum class AvatarOutfit { CASUAL, SMART, COZY, CUSTOM, FUTURISTIC, ANY }
 
-internal val onboardingGenderChoices = listOf(AvatarGender.WOMAN, AvatarGender.MAN, AvatarGender.ANDROGYNOUS, AvatarGender.CUSTOM)
-internal val onboardingMoodChoices = listOf(AvatarMood.GENTLE, AvatarMood.BRIGHT, AvatarMood.CALM, AvatarMood.CUSTOM)
-internal val onboardingHairChoices = listOf(AvatarHair.SHORT, AvatarHair.MEDIUM, AvatarHair.LONG, AvatarHair.CUSTOM)
-internal val onboardingHairColorChoices = listOf(AvatarHairColor.BLACK, AvatarHairColor.BROWN, AvatarHairColor.SILVER, AvatarHairColor.CUSTOM)
-internal val onboardingEyesChoices = listOf(AvatarEyes.SOFT, AvatarEyes.LIVELY, AvatarEyes.SHARP, AvatarEyes.CUSTOM)
-internal val onboardingOutfitChoices = listOf(AvatarOutfit.CASUAL, AvatarOutfit.SMART, AvatarOutfit.COZY, AvatarOutfit.CUSTOM)
-internal val onboardingStyleChoices = listOf(AvatarStyle.ILLUSTRATION, AvatarStyle.ANIME, AvatarStyle.REALISTIC, AvatarStyle.CUSTOM)
+/** One question per step (look, mood, length, color, eyes, outfit, style), then the summary. */
+internal const val AVATAR_SUMMARY_STEP = 7
+
+internal val onboardingGenderChoices = listOf(AvatarGender.WOMAN, AvatarGender.MAN, AvatarGender.ANDROGYNOUS)
+internal val onboardingMoodChoices = listOf(AvatarMood.GENTLE, AvatarMood.BRIGHT, AvatarMood.CALM, AvatarMood.MYSTERIOUS, AvatarMood.CUSTOM)
+internal val onboardingHairChoices = listOf(AvatarHair.SHORT, AvatarHair.BOB, AvatarHair.MEDIUM, AvatarHair.LONG, AvatarHair.CUSTOM)
+internal val onboardingHairColorChoices = listOf(AvatarHairColor.BLACK, AvatarHairColor.BROWN, AvatarHairColor.BLONDE, AvatarHairColor.SILVER, AvatarHairColor.CUSTOM)
+internal val onboardingEyesChoices = listOf(AvatarEyes.SOFT, AvatarEyes.LIVELY, AvatarEyes.SHARP, AvatarEyes.DREAMY, AvatarEyes.CUSTOM)
+internal val onboardingOutfitChoices = listOf(AvatarOutfit.CASUAL, AvatarOutfit.SMART, AvatarOutfit.COZY, AvatarOutfit.FUTURISTIC, AvatarOutfit.CUSTOM)
+internal val onboardingStyleChoices = listOf(AvatarStyle.ILLUSTRATION, AvatarStyle.ANIME, AvatarStyle.THREE_D, AvatarStyle.REALISTIC, AvatarStyle.CUSTOM)
 
 private val avatarWhitespace = Regex("""\s+""")
 

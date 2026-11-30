@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.TimeUnit
 
 /**
- * Strictly opt-in live cloud check across App Check, Story Director, Game Designer, and Avatar Image Generation.
+ * Strictly opt-in live cloud check across App Check, Story Director, Photo Quiz Rules, and Avatar Image Generation.
  * Never logs prompts, raw responses, keys, or App Check tokens.
  */
 @RunWith(AndroidJUnit4::class)
@@ -59,20 +59,21 @@ class LiveCloudIntegrationTest {
         val started = System.nanoTime()
         val proposal = withTimeout(45_000) { planner.propose(context) }
         val elapsed = (System.nanoTime() - started) / 1_000_000
-        report("story_director_status", "first=${trial.first} corrected=${trial.corrected} accepted=${proposal != null} elapsed_ms=$elapsed model=${BuildConfig.CLOUD_MODEL}")
-        assertNotNull("Story director returned no valid proposal (first=${trial.first}, corrected=${trial.corrected})", proposal)
+        report("story_director_status", "first=${trial.first} firstHint=${trial.firstHint} corrected=${trial.corrected} correctedHint=${trial.correctedHint} accepted=${proposal != null} elapsed_ms=$elapsed model=${BuildConfig.CLOUD_MODEL}")
+        assertNotNull("Story director returned no valid proposal (first=${trial.first}/${trial.firstHint}, corrected=${trial.corrected}/${trial.correctedHint})", proposal)
         val scene = requireNotNull(proposal!!.scene)
         assertTrue("Scene failed local validation", SceneRules.valid(scene, proposal.durationMs, proposal.intensity, director))
     }
 
-    @Test fun verifyCloudGameDesigner() = runBlocking {
+    @Test fun verifyCloudPhotoQuizRules() = runBlocking {
         val app = requireOptIn()
         assertTrue("GAME_CLOUD_ENABLED must be true", BuildConfig.GAME_CLOUD_ENABLED)
         val started = System.nanoTime()
-        val game = withTimeout(45_000) { app.cloudGameDesigner.create("태양계 행성 퀴즈", korean = true, genre = PocketGenre.QUIZ) }
+        val rules = withTimeout(30_000) { app.photoQuizRuleDirector.propose() }
         val elapsed = (System.nanoTime() - started) / 1_000_000
-        report("game_designer_status", "accepted=${game != null} kind=${game?.content?.javaClass?.simpleName} elapsed_ms=$elapsed model=${BuildConfig.CLOUD_MODEL}")
-        assertNotNull("Cloud game designer returned null", game)
+        report("photo_quiz_rules_status", "accepted=${rules != null} focus=${rules?.focus} options=${rules?.options} elapsed_ms=$elapsed model=${BuildConfig.CLOUD_MODEL}")
+        assertNotNull("Photo quiz rule director returned no valid rule", rules)
+        assertTrue("Option count out of bounds", rules!!.options in 2..4)
     }
 
     @Test fun verifyCloudAvatarGeneration() = runBlocking {

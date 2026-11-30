@@ -1,91 +1,90 @@
-# MIRA 구조
+# MIRA architecture
 
-## 계층과 실행
+## Layers and execution
 
-응답 저장 완료와 호출 코루틴의 복귀 사이에도 취소가 발생할 수 있습니다. 취소 정리는 `NonCancellable`에서 현재 요청 ID를 다시 확인하고 마지막 수락 상태를 디스크에도 저장합니다. 정리 쓰기 실패 시 오류를 표시하고 새 요청을 닫으며, 이미 적용된 새 동의·단계 상태는 덮어쓰지 않습니다. 실제 전원 차단이나 저장 장치 실패까지 정리 완료를 보장하는 구조는 아닙니다.
+Cancellation can also happen between saving a reply and the calling coroutine resuming. Cancellation cleanup rechecks the current request ID in `NonCancellable` and also persists the last accepted state to disk. If the cleanup write fails, an error is shown and new requests are closed, and newer consent or stage state already applied is not overwritten. This design does not guarantee completed cleanup through real power loss or storage failure.
 
-`core`는 Android에 의존하지 않는 Kotlin 모듈입니다. `ChatSession`이 StateFlow, 단일 활성 요청, 요청 ID, 단조 증가 턴, 기억·동의·대화·단계·취소 버전과 이벤트 순서를 관리합니다. 추론 전후를 같은 Mutex로 검사하고, 모델 대기 중에는 잠금을 놓아 삭제·취소·동의 철회를 처리합니다. 응답 수신 후 현재 버전이 달라졌으면 응답을 저장하거나 연출하지 않습니다.
+`core` is a Kotlin module with no Android dependency. `ChatSession` manages the StateFlow, a single active request, request IDs, monotonically increasing turns, memory, consent, chat, stage and cancellation revisions and event order. The same Mutex guards checks before and after inference, and the lock is released while waiting for a model so that deletion, cancellation and consent withdrawal can proceed. If the current revision changed by the time a reply arrives, the reply is neither saved nor staged.
 
-`app`의 `MiraViewModel`은 coroutine 수명과 사용자 동작을 연결합니다. Compose는 UI·대화 페이지·원본을 바꾸지 않는 표시 효과·벡터 아바타를 렌더링합니다. 백그라운드 전환 시 요청과 연출을 중단하며, 민감 입력에 rememberSaveable/SavedStateHandle을 사용하지 않습니다.
+`MiraViewModel` in `app` connects coroutine lifetimes to user actions. Compose renders the UI, chat pages, display effects that do not change originals and the vector avatar. Going to the background stops requests and effects, and rememberSaveable/SavedStateHandle are not used for sensitive input.
 
-채팅 UI는 작은 상단 MIRA/모드 메뉴, 오른쪽 사용자 말풍선, 문단형 MIRA 답변, 여러 줄 입력창으로 구성합니다. 응답 준비 표시는 실제 busy 상태에만 연결합니다. 사용자가 복사 버튼을 눌렀을 때만 저장된 원문을 Android 시스템 클립보드로 복사하며, Android 13 이상에서는 민감 정보 플래그를 설정합니다. 표시 glitch가 원문이나 복사 내용을 바꾸지 않습니다. 시스템 클립보드는 사용자가 직접 꺼낸 사본으로 앱 DB 삭제 범위와 별개입니다.
+The chat UI consists of a small MIRA/mode menu at the top, user bubbles on the right, paragraph-style MIRA replies and a multiline input. The reply-preparation indicator is tied only to the real busy state. Only when the user presses copy is the stored original copied to the Android system clipboard, with the sensitive flag set on Android 13 and later. Glitch display never changes the original or the copied content. The system clipboard is a copy the user took out and is outside the scope of app database deletion.
 
-## 화면 개인 설정
+## Appearance settings
 
-`AppearanceStyle`은 자연스럽게 어울리는 내장 글꼴·배경 네 조합을 제공합니다. `setStyle`은 기존 읽기 크기를 보존하면서 두 필드를 한 번에 저장합니다. 별도 스타일 ID는 저장하지 않고 현재 글꼴·배경에서 선택 상태를 계산하므로 개별 수정 후 오래된 선택 표시가 남지 않습니다. 카드에는 해당 조합의 실제 글자·배경·말풍선 색상을 보여줍니다.
+`AppearanceStyle` offers four naturally matching combinations of built-in fonts and backgrounds. `setStyle` saves both fields at once while keeping the reading size. No separate style ID is stored; the selected state is computed from the current font and background, so no stale selection remains after individual edits. Cards show the real text, background and bubble colors of each combination.
 
-`appearance/AppearanceSettings.kt`는 내장 글꼴·90–140% 크기·불투명 HEX 배경·모션 감소와 순수 색상 대비 정책을 정의합니다. `AppearanceStore`는 대화 동의와 별개인 `mira-appearance-v1` SharedPreferences에 이 화면 설정만 저장합니다. Mutex 안에서 최신 값의 필드를 갱신하고, IO에서 디스크 저장 성공을 확인한 뒤 StateFlow에 반영합니다. 손상 값은 기본값으로 복구하고 저장 실패는 화면에 알립니다. 추천 스타일은 모션 감소 선택을 보존합니다.
+`appearance/AppearanceSettings.kt` defines built-in fonts, 90 to 140% size, opaque HEX backgrounds, reduced motion and a pure color contrast policy. `AppearanceStore` saves only these screen settings in the `mira-appearance-v1` SharedPreferences, separate from conversation consent. It updates fields of the latest value inside a Mutex and publishes to the StateFlow after confirming the disk write on IO. Corrupt values fall back to defaults and save failures are shown on screen. Recommended styles keep the reduced motion choice.
 
-`MiraTheme`는 CompositionLocal과 Material Typography·색상표로 선택을 전달합니다. 배경에 따라 본문·보조 글자·강조색과 패널·말풍선 색상을 조정하고 시스템 표시줄 아이콘의 명암도 맞춥니다. `AppearancePanel`은 미리보기·내장 글꼴·배율·프리셋·HEX 입력·화면 기본값 복원을 제공합니다. Room 스키마와 대화·기억·동의 및 모델 입력에는 영향을 주지 않습니다.
+`MiraTheme` passes the choice through CompositionLocal, Material Typography and the color scheme. It adjusts body, secondary and accent colors and panel and bubble colors to the background and matches the system bar icon contrast. `AppearancePanel` provides preview, built-in fonts, scale, presets, HEX input and restoring screen defaults. It does not affect the Room schema, chats, memories, consent or model input.
 
-## 추론 경계
+## Inference boundaries
 
-통합 요청은 `REPLYING → PLANNING → REACTING → IDLE`을 거칩니다. `NORMAL` 일반 답변을 먼저 수락한 뒤 로컬 질투 후보·권한·쿨다운을 확인하고 추상 제안을 요청합니다. 제안 검증 후 `JEALOUS_REACTION` 비공개 후속 답변을 생성하고 실행 전에 재검증합니다. 일반/후속 답변은 별도 ID와 단조 증가 순번으로 저장하며 시각 효과는 후속 답변 ID만 대상으로 합니다. 후속 단계가 무효화되면 기존 일반 답변을 보존합니다. 실제 모드는 클라우드 허용 없이 로컬 가짜 제안으로 대체하지 않습니다. 명시적 데모만 `SCRIPTED_DEMO` 제안을 사용합니다.
+An integrated request goes `REPLYING → PLANNING → REACTING → IDLE`. The `NORMAL` reply is accepted first, then the local jealousy candidate, permission and cooldown are checked and an abstract proposal is requested. After the proposal is validated, the private `JEALOUS_REACTION` follow-up is generated and revalidated before execution. Normal and follow-up replies are saved with separate IDs and monotonically increasing sequence numbers, and visual effects target only the follow-up ID. If the follow-up stage is invalidated, the normal reply is kept. Real mode never substitutes a local fake proposal when the cloud is not allowed. Only the explicit demo uses `SCRIPTED_DEMO` proposals.
 
-| 경로 | 받는 자료 | 정책 |
+| Path | Data received | Policy |
 |---|---|---|
-| `PrivateDialogueEngine` | 짧은 최근 대화, 명시적으로 허용한 출처 있는 기억, 단계, 언어 | `ONLY_ON_DEVICE`, 실패 시 로컬 안내, 클라우드 대체 없음 |
-| `AbstractStoryPlanner` | `Stage`, `Emotion`, 강도, 채팅 연출에 허용된 효과와 채팅 장면 요약 | `ONLY_IN_CLOUD`, 별도 동의, 기본 비활성화 |
-| 개인 사진 처리 | 선택한 사진 및 기기에서 읽은 글자·얼굴 특징 | OCR·얼굴 비교·표정 편집을 기기에서 수행 |
-| `DemoAwareDialogueEngine` | 사용자가 선택한 데모 모드 | 고정 스크립트, `SCRIPTED_DEMO` 표시, 실제 모델 성능 증거가 아님 |
-| `FirebaseAvatarGenerator` | 외형 질문의 정해진 선택지, 그림 스타일, 고정 구도 옵션 | `ONLY_IN_CLOUD`, 독립 `AVATAR_CLOUD_ENABLED`와 전송 동의·생성 버튼 필요. 대화/기억 저장소 의존성 없음 |
+| `PrivateDialogueEngine` | Short recent conversation, explicitly permitted sourced memories, stage, language | `ONLY_ON_DEVICE`, local notice on failure, no cloud fallback |
+| `AbstractStoryPlanner` | `Stage`, `Emotion`, intensity, effects permitted for chat scenes and a chat scene summary | `ONLY_IN_CLOUD`, separate consent, off by default |
+| Private photo processing | Selected photos and text and face features read on the device | OCR, face comparison and expression editing run on the device |
+| `DemoAwareDialogueEngine` | Demo mode chosen by the user | Fixed script, labeled `SCRIPTED_DEMO`, not evidence of real model performance |
+| `FirebaseAvatarGenerator` | Fixed choices of appearance questions, art style, fixed composition options | `ONLY_IN_CLOUD`, requires the independent `AVATAR_CLOUD_ENABLED`, send consent and the generate button. No dependency on chat or memory stores |
 
-Firebase on-device API는 단일 요청이므로 `core/DialoguePrompt`가 최신 입력·최근 대화·출처 있는 기억을 기본 3072 UTF-8 bytes 예산으로 구성합니다. JSON escape와 Unicode code point 경계를 보존하고 절삭을 표시합니다. 바이트 예산은 실제 토큰 수/SDK framing 보장이 아니며 한국어 품질과 용량은 단말 평가가 필요합니다. cue별 지침·원본 CC0 예문과 비신뢰 데이터를 구분하며 모델의 명령이 앱 권한·단계·저장 상태를 바꾸지 못하게 하는 실제 통제는 앱 코드가 담당합니다.
+The Firebase on-device API takes a single request, so `core/DialoguePrompt` composes the latest input, recent conversation and sourced memories within a default budget of 3,072 UTF-8 bytes. It preserves JSON escapes and Unicode code point boundaries and marks truncation. The byte budget does not guarantee real token counts or SDK framing, and Korean quality and capacity need device evaluation. Per-cue instructions and original CC0 examples are separated from untrusted data, and app code is what actually prevents model instructions from changing app permissions, stages or stored state.
 
-클라우드 호출은 빌드 허용, 별도 동의, 단계·강도·공포 허용을 모두 검사합니다. 추상 입력에는 로컬 기억 ID나 소유자 ID도 포함하지 않습니다. 응답은 `type`, `durationMs`, `intensity`만 허용하는 작은 평면 JSON입니다. 알 수 없는 키·중복 키·중첩 구조·이스케이프·지수 표기·임의 명령은 거절합니다. AI 제안을 권한 부여나 실행 증거로 취급하지 않습니다.
+Cloud calls check build permission, separate consent, stage, intensity and horror permission. The abstract input contains no local memory ID or owner ID. Replies must be a small flat JSON allowing only `type`, `durationMs` and `intensity`. Unknown keys, duplicate keys, nesting, escapes, exponent notation and arbitrary commands are rejected. AI proposals are never treated as granting permission or as evidence of execution.
 
-## 저장과 기억
+## Storage and memory
 
-Room의 `messages`, `memories`, `settings` 테이블을 사용합니다. 대화 원문·기억 원문은 Android Keystore의 AES-256-GCM 키로 필드 암호화하며 IV는 매번 새로 생성합니다. 레코드 종류와 ID를 AAD에 넣어 다른 레코드의 암호문을 바꿔 끼울 수 없게 합니다. 메타데이터(턴·역할·동의·단계·참조 ID)는 암호화 대상이 아닙니다. DB 전체 암호화나 메타데이터 은닉을 제공한다고 주장하지 않습니다. Android 백업을 비활성화하며 로그에는 개인 자료를 쓰지 않습니다.
+Room tables `messages`, `memories` and `settings` are used. Chat and memory originals are field-encrypted with AES-256-GCM keys in the Android Keystore, with a new IV every time. Record kind and ID go into the AAD so ciphertext cannot be swapped between records. Metadata (turn, role, consent, stage, reference ID) is not encrypted. We do not claim whole-database encryption or metadata hiding. Android backup is disabled and personal data is never logged.
 
-`RoomLocalStore`는 전체 스냅샷을 받되 트랜잭션에서 현재 암호화 행과 비교해 새 행·변경 행만 upsert하고 사라진 ID만 400개 단위로 삭제합니다. 본문이 같으면 인증된 기존 암호문을 재사용하며, 메타데이터 변경도 본문 재암호화를 요구하지 않습니다. 설정 payload도 같으면 쓰지 않습니다. 스키마·키·AAD 형식은 기존과 같습니다.
+`RoomLocalStore` receives full snapshots but, in a transaction, compares them with current encrypted rows, upserting only new and changed rows and deleting only missing IDs in batches of 400. Unchanged bodies reuse the authenticated ciphertext, and metadata changes do not require re-encrypting bodies. Unchanged settings payloads are not written. The schema, keys and AAD format are unchanged.
 
-저장소 인스턴스는 성공적으로 읽거나 저장한 행과 원문 참조를 메모리에 보관합니다. 캐시는 현재 DB 행 전체가 일치할 때만 신뢰하며, 다른 인스턴스가 바꾼 행은 다시 복호화·인증합니다. 캐시는 Mutex로 보호하고 IO 트랜잭션이 정상 복귀한 뒤 교체합니다. 실패·취소 시 비우고 동의 철회·삭제 후에는 해당 본문을 보관하지 않습니다. 유지할 손상 행은 오류를 내지만, 버리는 행은 복호화하지 않아 명시적 삭제가 가능합니다. 전체 기록 읽기와 선형 비교·메모리 보관은 여전히 남으며, 여러 독립 세션의 오래된 전체 스냅샷 충돌을 해결하는 낙관적 동시성 제어는 아닙니다.
+A store instance keeps successfully read or written rows and original references in memory. The cache is trusted only when the whole current database row matches, and rows changed by another instance are decrypted and authenticated again. The cache is protected by a Mutex and replaced after the IO transaction returns normally. It is cleared on failure or cancellation, and bodies are not retained after consent withdrawal or deletion. Corrupt rows that would be kept raise errors, while rows being discarded are not decrypted so explicit deletion remains possible. Full history reads, linear comparison and in-memory retention remain, and this is not optimistic concurrency control that resolves stale full-snapshot conflicts between independent sessions.
 
-원문 대화와 기억을 구분합니다. 기억은 사용자가 선택한 본인의 발언만 저장하고 `USER_STATEMENT`와 출처 ID를 보존합니다. 모델의 추론이나 대사를 사실 기록으로 승격하지 않습니다. 회상 전 소유자·출처 역할·원문 일치·기억 및 회상 동의를 검사합니다. 화면 페이지 한도와 전체 기억 검색 후보 한도를 분리합니다. 정정은 새 사용자 진술과 출처를 만들고 이전 기억을 대체합니다.
+Original conversation and memories are distinct. Memories store only the user's own statements that the user selected, keeping `USER_STATEMENT` and the source ID. Model inferences or lines are not promoted to factual records. Before recall, owner, source role, exact original match and memory and recall consent are checked. The screen page limit is separate from the full memory search candidate limit. Corrections create a new user statement and source and replace the earlier memory.
 
-`MemoryRetrieval`은 history/memory/recall 허용을 모두 확인한 뒤 모호한 ID·잘못된 출처·다른 소유자·비사용자 근거를 제외합니다. 출처 검사는 저장된 원문과 정확히 비교하고, 키워드 매칭에만 NFKC·대소문자·제한된 한국어 조사 정규화를 사용합니다. 영문은 토큰 경계로 비교하며 일반 질문 표현을 걸러냅니다. 유효한 명시적 정정 관계를 먼저 적용하고, 일치 키워드 수→기억 revision→출처 turn→ID 순으로 정렬한 뒤 같은 출처/동일 진술을 중복 제거합니다. 모델이나 형태소 분석기·의미 검색은 사용하지 않습니다.
+`MemoryRetrieval` confirms history, memory and recall permission, then excludes ambiguous IDs, wrong sources, other owners and non-user evidence. Source checks compare exactly against stored originals; NFKC, case and limited Korean particle normalization are used only for keyword matching. English is compared on token boundaries and common question phrases are filtered out. Valid explicit corrections apply first, results are ordered by matched keyword count → memory revision → source turn → ID, then duplicates of the same source or statement are removed. No model, morphological analyzer or semantic search is used.
 
-세션은 온디바이스 프롬프트 후보를 최대 8개 전달합니다. `DialoguePrompt`는 원문·출처 ID가 예산 안에 온전히 들어가는 기억을 최대 3개 넣고, 긴 후보를 건너뛰며 뒤의 짧은 후보도 검토합니다. 기억을 잘라 개인 사실 근거로 전달하지 않습니다. 최근 대화와 현재 사용자 입력의 명시적 절삭 표시는 기존대로이며 전체 기본 예산은 3072 UTF-8 bytes입니다. 길어서 빠진 기억·주제어가 겹치지 않는 표현은 모르는 내용으로 남습니다. 기억 삭제는 별도 기억 항목을 지우며, 저장을 허용한 원본 대화 자체의 삭제와는 별도입니다.
+The session passes up to 8 memory candidates to the on-device prompt. `DialoguePrompt` includes up to 3 memories whose original and source ID fit whole within the budget, skipping long candidates and still considering shorter later ones. Memories are never cut and passed as evidence of personal facts. Recent conversation and current input keep explicit truncation marks, and the total default budget is 3,072 UTF-8 bytes. Memories left out for length or phrasing with no overlapping keywords remain unknown. Deleting a memory removes the memory item and is separate from deleting the original conversation that was allowed to be saved.
 
-기억 저장은 원문 출처 보존을 위해 대화 저장이 필요합니다. 회상과 공포·클라우드 동의는 별도로 유지합니다. 이번 연출에는 개인 기억을 사용하지 않습니다. 대화 저장 철회는 저장 기록과 기억을 삭제하며, 전체 삭제는 메모리와 저장소의 대화·기억을 비우고 진행 중 결과를 무효화합니다. 앱 수준의 논리적 삭제이며 SQLite WAL·플래시·과거 외부 백업의 물리적 소거 보장은 아닙니다.
+Saving a memory requires chat saving to preserve the original source. Recall, horror and cloud consent stay separate. Private memories are not used for these effects. Withdrawing chat saving deletes stored history and memories, and delete-all empties chats and memories in memory and storage and invalidates in-progress results. This is app-level logical deletion and does not guarantee physical erasure from SQLite WAL, flash or earlier external backups.
 
-암호화·DB 읽기 실패 시 평문이나 새 빈 저장소로 조용히 전환하지 않습니다. UI에 오류를 표시하고 처리 경로를 닫습니다. 키 분실·복구·실제 단말 저장소의 수명은 추가 검증 대상입니다.
+If decryption or database reads fail, the app does not silently fall back to plaintext or a new empty store. It shows an error and closes the processing path. Key loss, recovery and the storage lifetime on real devices need further verification.
 
-## 사용자 생성 아바타
+## User-generated avatar
 
-`AvatarController`는 대화 세션과 독립적으로 이미지 전송 허용·요청 버전·미리보기·선택 이미지를 관리합니다. 생성/취소/복원/허용 해제를 Mutex와 버전으로 정렬하고, 모델 대기 중에는 잠금을 놓아 취소할 수 있게 합니다. 생성 결과는 자동 적용하지 않습니다. 직접 적용한 PNG만 `FileAvatarAssetStore`의 앱 전용 백업 제외 디렉터리에 저장하며 설명은 보관하지 않습니다. 파일은 크기·치수·PNG 디코딩을 검증하고 AtomicFile로 교체합니다.
+`AvatarController` manages image send permission, request versions, previews and the selected image independently of the chat session. Generation, cancel, restore and revocation are ordered by a Mutex and versions, and the lock is released while waiting for the model so cancellation works. Results are not applied automatically. Only a PNG the user applied is stored in the app-private, backup-excluded directory of `FileAvatarAssetStore`, and descriptions are not kept. Files are validated for size, dimensions and PNG decoding and replaced with AtomicFile.
 
-`LocalAvatarImage`가 채팅 헤더·첫 화면에 선택 이미지를 전달합니다. 생성 이미지는 호흡·감정 테두리·정지/복구·모션 감소를 반영하며, 기본 벡터는 기존 눈깜빡임·얼굴 표정을 보존합니다. 이미지 생성과 개인 대화/클라우드 서사는 각각 별도 입력과 허용 경계를 유지합니다. 실제 생성/API 비용 검증은 아직 수행하지 않았습니다.
+`LocalAvatarImage` supplies the selected image to the chat header and first screen. Generated images follow breathing, emotion borders, stop/recovery and reduced motion; the default vector keeps its blinking and expressions. Image generation and private chat or cloud storytelling each keep separate input and permission boundaries. Real generation and API cost verification had not been performed when this was written.
 
-## 공포 연출
+## Horror effects
 
-`Consent.appUsage`는 기본 false인 별도 선택 동의이며 기존 설정 JSON에 없으면 false로 읽습니다. `ChatState.usageAccess`는 재시작 시 false인 런타임 OS 확인값입니다. `AndroidAiUsageReader`는 전면 복귀 때에만 고정된 세 AI 앱의 UsageEvents를 로컬에서 합산합니다. 사용정보 API의 원시 패키지/클래스/이벤트는 reader 밖으로 보내지 않고 monitor에는 합계만, 세션에는 무작위 신호 ID만 보냅니다. 앱 사용량을 계기로 한 연출 계획과 반응은 기기 안에서 처리합니다.
+`Consent.appUsage` is a separate opt-in consent, false by default and read as false when absent from older settings JSON. `ChatState.usageAccess` is a runtime OS confirmation that is false after restart. `AndroidAiUsageReader` sums, locally and only on returning to the foreground, the UsageEvents of three fixed AI apps. Raw packages, classes and events from the usage API never leave the reader; the monitor gets only totals and the session only a random signal ID. Scene planning and reaction triggered by app usage are processed on the device.
 
-`UsageMonitor`는 동의/접근/실행 조건 확인 후 시작하고 15분 창·2분 임계값·30분 쿨다운을 적용합니다. 체크포인트는 신호 handoff 전에 저장하며 원시 사용 기록은 보관하지 않습니다. `UsageRefreshQueue`는 준비 상태 변경 중 확인을 모으고 전면 상태를 잃으면 취소합니다. 사용량 이벤트는 `APP_USAGE_REACTION`과 `EventTrigger.APP_USAGE`로 기기 내 규칙으로 장면을 선택하고 기존 검증·비공개 반응·복구를 적용합니다. OS 접근은 모델 호출 전과 반응 저장 후에도 확인합니다. 저장 후 허용되지 않으면 StateFlow 공개 전에 마지막 스냅샷을 복원합니다.
+`UsageMonitor` starts after checking consent, access and run conditions and applies a 15 minute window, 2 minute threshold and 30 minute cooldown. The checkpoint is saved before signal handoff and raw usage records are not kept. `UsageRefreshQueue` coalesces checks during readiness changes and cancels them when the foreground is lost. Usage events choose a scene by on-device rules through `APP_USAGE_REACTION` and `EventTrigger.APP_USAGE`, with the same validation, private reaction and recovery. OS access is checked before the model call and after saving the reaction. If it is not allowed after saving, the previous snapshot is restored before publishing to the StateFlow.
 
-`HorrorEventValidator`는 단계 3, 별도 허구 연출 동의, 강도, 현재 버전, 정확한 다음 순번, 소비 ID, 활성 효과, 15초 쿨다운, 1.5~3초 지속시간을 검사합니다. 순번 소비를 저장한 뒤에만 화면 효과를 표시합니다. 활성 연출은 저장하지 않아 프로세스 재시작 시 재생하지 않습니다.
+`HorrorEventValidator` checks stage 3, separate fiction consent, intensity, current revision, the exact next sequence number, consumed IDs, enabled effects, a 15 s cooldown and a 1.5 to 3 s duration. The effect is shown only after the sequence consumption is saved. Active effects are not stored, so they do not replay after a process restart.
 
-`HorrorDirector`는 `GLITCH → DISTORT → RECOVER → NORMAL`의 제한된 표시 상태만 만듭니다. Unicode 장식은 원문에 가역적으로 덧붙이고 원문 코드포인트·DB·기억을 수정하지 않습니다. 아바타는 눈깜빡임·호흡·기본 표정과 일시 정지를 지원합니다. 화면 전체 점멸·시스템 오류 사칭·앱 잠금은 없습니다. 실제 처리 실패는 별도 Notice로 표시합니다.
+`HorrorDirector` produces only the bounded display states `GLITCH → DISTORT → RECOVER → NORMAL`. Unicode decoration is added reversibly to the original and does not modify original code points, the database or memories. The avatar supports blinking, breathing, basic expressions and freezing. There is no full-screen flashing, system error impersonation or app locking. Real processing failures are shown as separate notices.
 
-## 로컬 음성
+## Local voice
 
-`VoiceController`는 Main 스레드에서 전면 상태·대화/기억/동의/단계 revision·언어·canonical 답변 identity와 요청 세대를 검증합니다. STT는 Android 전용 온디바이스 서비스와 설치 언어를 확인한 뒤 명시적으로 시작합니다. runtime permission/AppOps를 인식 중에도 확인하며 30초 안에 닫습니다. 최종 결과는 ephemeral preview에서 사용자 동작으로만 editable draft에 들어가며 자동 전송하지 않습니다.
+`VoiceController` validates, on the Main thread, foreground state, chat, memory, consent and stage revisions, language, canonical reply identity and request generation. STT starts explicitly after confirming the Android on-device-only service and installed language. Runtime permission and AppOps are checked during recognition too, and it closes within 30 seconds. The final result enters an editable draft from an ephemeral preview only by user action and is never sent automatically.
 
-TTS는 설치된 matching-language offline voice를 매 재생 전 확인합니다. 원문 MIRA 답변만 읽고 audio focus·60초 한도를 적용합니다. 자동 읽기는 별도 opt-in의 신규 사용자 전송 결과로 제한합니다. 삭제/동의/언어/단계 변경은 DB commit 전 즉시 음성과 자동 읽기 ticket을 무효화합니다. 백그라운드와 stale callbacks도 차단하며 원시 오디오/PCM/음성 로그는 저장하지 않습니다. 생성 이미지에는 border, 기본 벡터에는 playback/range 기반 근사 입 움직임을 연결합니다. 모션 감소·freeze·종료에서 닫습니다. 자세한 경계와 플랫폼 증거는 `LOCAL_VOICE.md`를 따릅니다.
+TTS confirms an installed offline voice of the matching language before each playback. It reads only original MIRA replies, with audio focus and a 60 s limit. Automatic reading is limited to new user-sent results behind a separate opt-in. Deletion and consent, language or stage changes invalidate speech and automatic reading tickets immediately, before the database commit. Background and stale callbacks are blocked, and raw audio, PCM or voice logs are not stored. Generated images get a border and the default vector gets approximate mouth movement based on playback ranges, closed on reduced motion, freeze and exit. Detailed boundaries and platform evidence follow `LOCAL_VOICE.md`.
 
-## 공개 기능과 처리 경계
+## Public features and processing boundaries
 
-| 기능 | 처리 경계 |
+| Feature | Processing boundary |
 | --- | --- |
-| 사진 정리·추억 퀴즈 | 선택한 사진 또는 권한 범위에서 접근한다. 인물 검출·인식은 OpenCV, 이미지 라벨링은 ML Kit에서 처리한다. 휴지통 이동은 선택 범위와 Android 확인을 거친다. |
-| 문서 격리·캡처 검색 | 선택한 자료를 기기에서 읽고 OCR 결과와 페이지·원문 위치를 제공한다. 스크린샷 가림 공유는 가공본을 내보낸다. |
-| 공유 릴레이 | Android 공유 입력으로 받은 답변과 검토 결과를 따로 관리한다. |
-| 알림 브리핑 | 사용자가 시스템 알림 접근을 허용하고 선택한 앱 범위에서 동작한다. |
-| 포켓 게임 감독 | 독립된 Firebase AI Logic 클라우드 게임 디자이너는 검토된 게임 설명을 받으며 대화 세션과 첨부에 접근하지 않는다. 앱이 설계 형식과 범위를 검사하고 플레이는 로컬에서 실행한다. |
+| Photo cleanup and memory quiz | Accesses selected photos or the permitted range. Person detection and recognition use OpenCV; image labeling uses ML Kit. Moving to trash goes through the selection and Android confirmation. |
+| Document isolation and screenshot search | Reads selected material on the device and provides OCR results with page and original positions. Masked screenshot sharing exports the processed copy. |
+| Notification briefing | Works within the apps the user chose after granting system notification access. |
+| Photo quiz rule suggestion | On request, sends only a fixed rule request to the cloud model and receives a suggested question type and number of choices. Photos, capture information, answers and scores are not sent; question setting and grading run on the device. |
 
-채팅 조합과 상태 연결은 `MiraScreen`에, 헤더·메시지·입력창 구현은 `ChatComponents.kt`에 둔다. `AvatarActions`는 ViewModel 스코프에서 아바타 생성 작업과 표정 제안 상태를 관리한다.
+Chat composition and state wiring live in `MiraScreen`; header, message and input implementations are in `ChatComponents.kt`. `AvatarActions` manages avatar generation jobs and expression suggestion state in the ViewModel scope.
 
-## 범위
+## Scope
 
-자동 기억 추출, 에피소드 요약, 관계 그래프, 서버, 복잡한 캐릭터 리깅은 포함하지 않습니다. 사용량 연출은 위의 선택 동의·로컬 집계로, 음성은 로컬 엔진과 명시적 제어로 제한합니다. 단말 추론·시연 단말 평가를 우선합니다.
+Automatic memory extraction, episode summaries, relationship graphs, a server and complex character rigging are not included. Usage effects are limited to the opt-in consent and local aggregation above, and voice to local engines with explicit control. On-device inference and evaluation on the demo device come first.

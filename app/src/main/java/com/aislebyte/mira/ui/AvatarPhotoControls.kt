@@ -64,10 +64,10 @@ internal fun AvatarPhotoPicker(ko: Boolean, enabled: Boolean, onPhoto: (LocalAva
     }
     OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
         enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().testTag("avatar_pick_photo")) {
-        Text(if (ko) "내 사진이나 그림 가져오기" else "Choose my own image")
+        Text(if (ko) "내 사진이나 그림 가져오기" else "Choose your own photo")
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (failed) Text(if (ko) "사진을 열거나 자르지 못했어요. 다시 선택해 주세요." else "Could not open or crop this image. Please choose it again.",
+    if (failed) Text(if (ko) "사진을 열거나 자르지 못했어요. 다시 선택해 주세요." else "Couldn't open or crop this image. Try again or choose a different one.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     bitmap?.let { source ->
         AvatarCropDialog(source, ko, busy, dismiss = { bitmap = null }) { crop ->
@@ -138,7 +138,7 @@ internal fun LocalAvatarPreviewContent(photo: LocalAvatarPreview, ko: Boolean) {
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AvatarRoundPreview(photo.image, if (ko) "내 사진에서 자른 얼굴" else "Cropped face preview", Modifier.size(112.dp))
         Text(
-            if (ko) "선택한 원형 구도를 적용할 수 있어요." else "Apply your selected circular framing.",
+            if (ko) "선택한 원형 구도를 적용할 수 있어요." else "Ready to apply your cropped portrait.",
             style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted,
             modifier = Modifier.testTag("avatar_photo_crop_status"),
         )
@@ -155,7 +155,7 @@ internal fun AvatarRoundPreview(image: AvatarImage, description: String, modifie
 
 private fun AvatarExpression.label(ko: Boolean): String = when (this) {
     AvatarExpression.SMILE -> if (ko) "미소" else "Smile"
-    AvatarExpression.HORROR_NEUTRAL -> if (ko) "공포스러운 무표정" else "Eerie neutral"
+    AvatarExpression.HORROR_NEUTRAL -> if (ko) "공포스러운 무표정" else "Unsettling blank stare"
 }
 
 @Composable
@@ -164,14 +164,14 @@ internal fun AvatarExpressionDialog(image: AvatarImage, targets: List<AvatarExpr
     val count = targets.size
     val names = targets.joinToString(", ") { it.label(ko) }
     val title = if (ko) "표정 ${count}장을 만들까요?" else if (count == 1)
-        "Create one expression for this face?" else "Create $count expressions for this face?"
+        "Create an expression for this portrait?" else "Create $count expressions for this portrait?"
     val explanation = if (ko) "선택한 얼굴의 눈과 입 주변만 기기 안에서 편집해 표정을 만들어요."
         else "MIRA creates expressions on this device by editing the areas around the eyes and mouth."
     AlertDialog(onDismissRequest = dismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AvatarRoundPreview(image, if (ko) "편집할 얼굴" else "Face to edit", Modifier.size(84.dp).align(Alignment.CenterHorizontally))
+                AvatarRoundPreview(image, if (ko) "편집할 얼굴" else "Portrait to edit", Modifier.size(84.dp).align(Alignment.CenterHorizontally))
                 Text(names)
                 Text(explanation)
             }
@@ -191,7 +191,7 @@ internal fun AvatarExpressionControls(state: AvatarCreationState, available: Boo
     val saved = state.expressions.size
     val total = AvatarExpression.entries.size
     var confirm by remember(image, targets, available, state.busy) { mutableStateOf(false) }
-    Text(if (ko) "대화 표정 이미지" else "Conversation expressions", style = MaterialTheme.typography.titleSmall)
+    Text(if (ko) "대화 표정 이미지" else "Chat expressions", style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AvatarRoundPreview(image, if (ko) "원본" else "Original", Modifier.size(48.dp))
         for (expression in AvatarExpression.entries) {
@@ -204,8 +204,8 @@ internal fun AvatarExpressionControls(state: AvatarCreationState, available: Boo
             style = MaterialTheme.typography.bodySmall, color = MiraPalette.Muted)
     }
     val failureText = when (state.expressionNotice) {
-        AvatarNotice.GENERATION_FAILED -> if (ko) "요청한 표정 중 생성하지 못한 결과가 있어요." else "Some requested expressions could not be created."
-        AvatarNotice.STORAGE_FAILED -> if (ko) "표정을 저장하지 못해 생성을 멈췄어요." else "Generation stopped because an expression could not be saved."
+        AvatarNotice.GENERATION_FAILED -> if (ko) "요청한 표정 중 생성하지 못한 결과가 있어요." else "Some requested expressions couldn't be created."
+        AvatarNotice.STORAGE_FAILED -> if (ko) "표정을 저장하지 못해 생성을 멈췄어요." else "Generation stopped because an expression couldn't be saved."
         else -> null
     }
     if (failureText != null) {
@@ -217,7 +217,7 @@ internal fun AvatarExpressionControls(state: AvatarCreationState, available: Boo
             state.makingExpressions -> if (ko) "표정 생성 중…" else "Creating expressions…"
             saved == total -> if (ko) "표정 모두 다시 만들기" else "Regenerate all expressions"
             saved > 0 -> if (ko) "남은 표정 만들기" else "Create missing expressions"
-            else -> if (ko) "선택한 얼굴로 표정 만들기" else "Create expressions from this face"
+            else -> if (ko) "선택한 얼굴로 표정 만들기" else "Create expressions for this portrait"
         })
     }
     if (!available) Text(if (ko) "기기의 표정 편집 기능을 사용할 수 없어요." else "On-device expression editing is unavailable.",

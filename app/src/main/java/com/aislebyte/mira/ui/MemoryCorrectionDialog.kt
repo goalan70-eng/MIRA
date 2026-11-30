@@ -23,20 +23,20 @@ internal fun MemoryCorrectionDialog(initialText: String, ko: Boolean, storageRea
     // Stays set once required, so the next save is an explicit consent to erase those backups.
     var eraseLegacy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    AlertDialog(onDismissRequest = close, title = { Text(t("기억을 바로잡을까요?", "Correct this memory?")) }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text(t("기억을 바로잡을까요?", "Edit this memory?")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(text, { if (it.length <= 1000) { text = it; failure = null } }, enabled = !saving,
-                label = { Text(t("새 사용자 진술", "New user statement")) }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.large,
+                label = { Text(t("새 사용자 진술", "Updated memory")) }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.large,
                 modifier = Modifier.testTag("memory_correction_input"))
             if (failure != null || !storageReady) Text(
                 if (storageReady && failure == MemoryCorrection.BACKUP_FAILED) t("백업을 정리하지 못해 저장하지 않았어요. 입력은 유지했어요.",
-                    "Not saved because backup cleanup failed. Your edit is preserved.")
+                    "Couldn't save because backup cleanup failed. Your edits haven't been lost.")
                 else t("저장하지 못했어요. 입력은 유지했어요. 저장소 상태와 기억 저장 허용을 확인해 주세요.",
-                    "Not saved. Your edit is preserved. Check storage and memory permission."),
+                    "Couldn't save. Your edits are still here. Check storage status and make sure memory saving is enabled."),
                 color = MiraPalette.Rose, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("memory_correction_error"))
-            if (eraseLegacy) Text(t("기존 백업에서 이전 기억 판본의 범위를 확인할 수 없어요. 저장하면 이 방의 백업을 모두 삭제해요. 백업에만 남은 대화도 삭제돼요.",
-                "Older backups don't identify every revision of this memory. Saving deletes all backups for this room, including conversations stored only there."),
+            if (eraseLegacy) Text(t("예전 백업에는 수정 전 기억이 남아 있을 수 있어요. 저장하면 이 방의 백업을 모두 지워요. 백업에만 있는 대화도 지워져요.",
+                "Older backups may still contain earlier versions of this memory. Saving deletes all backups for this chat, including messages saved only in those backups."),
                 color = MiraPalette.Rose, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("memory_correction_legacy"))
             if (!storageReady) TextButton(onClick = retryStorage, modifier = Modifier.testTag("memory_correction_reopen")) {

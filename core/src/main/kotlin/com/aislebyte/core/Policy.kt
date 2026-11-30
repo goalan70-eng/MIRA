@@ -35,9 +35,10 @@ object StageMachine {
 }
 /** Deliberately accepts only the small, flat story contract. No objects, escapes, extra or duplicate keys. */
 object StrictStoryParser {
-    private val motionField = Regex("""\s*"motion"\s*:\s*("[A-Z0-9:;\- ]{1,200}")\s*""")
+    private val motionField = Regex("""\s*"motion"\s*:\s*("[A-Z0-9:;\- ]{0,200}")\s*""")
     private val scoreField = Regex("""\s*"program"\s*:\s*("[A-Za-z0-9_:; ]{1,320}")\s*""")
-    private val layerField = Regex("""\s*"layers"\s*:\s*("[A-Z0-9:;\- ]{1,320}")\s*""")
+    private val layerField = Regex("""\s*"layers"\s*:\s*("[A-Z0-9:;\- ]{0,320}")\s*""")
+    private val optionalEmptyString = Regex("""\s*"(route|motif)"\s*:\s*("")\s*""")
     internal fun flatFields(json: String): Map<String, String>? {
         if (json.length > 1408 || (json.length > 1088 && !json.contains("\"program\"")) ||
             (json.length > 768 && !json.contains("\"layers\"") && !json.contains("\"program\""))) return null
@@ -59,6 +60,10 @@ object StrictStoryParser {
             if (part.trimStart().startsWith("\"motion\"")) {
                 val move = motionField.matchEntire(part) ?: return null
                 if (fields.put("motion", move.groupValues[1]) != null) return null
+                continue
+            }
+            optionalEmptyString.matchEntire(part)?.let { empty ->
+                if (fields.put(empty.groupValues[1], empty.groupValues[2]) != null) return null
                 continue
             }
             val pair = Regex("\\s*\"([A-Za-z][A-Za-z0-9]*)\"\\s*:\\s*(\"[A-Z_]+\"|0|[1-9][0-9]*)\\s*").matchEntire(part) ?: return null

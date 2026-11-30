@@ -1,5 +1,9 @@
 package com.aislebyte.mira
 
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
@@ -118,7 +122,6 @@ class MiraViewModel @JvmOverloads constructor(
     internal val settingsRedaction = mutableStateOf<ScreenshotRedactionState?>(null)
     internal val captureLibrary get() = app.captureLibrary
     // Null closes the panel; an empty query opens the library without searching.
-    internal val gameTheme = mutableStateOf<String?>(null)
     internal val photoQuizOpen = mutableStateOf(false)
     internal var photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress()
         private set
@@ -132,12 +135,14 @@ class MiraViewModel @JvmOverloads constructor(
         photoQuizProgress.preparation?.cancel()
         photoQuizProgress = com.aislebyte.mira.ui.PhotoQuizProgress()
     }
-    internal val relayEditor = mutableStateOf<com.aislebyte.mira.sharing.RelayEditor?>(null)
     internal val captureQuestion = mutableStateOf<String?>(null)
     internal val duplicatePhotos = mutableStateOf<DuplicatePhotoState?>(null)
     internal val personPhotoCleanup = mutableStateOf<PersonPhotoCleanupState?>(null)
     internal val breakupPhotoOffer = mutableStateOf(false)
-    private var foreground = false
+    private val foregroundState = MutableStateFlow(false)
+    private var foreground: Boolean
+        get() = foregroundState.value
+        set(value) { foregroundState.value = value }
     private var parked = false
     private var monitoringOutside = false
     private val horrorOptionsState = MutableStateFlow(HorrorOptions())
@@ -173,6 +178,7 @@ class MiraViewModel @JvmOverloads constructor(
             directed = horrorOptionsState.value.autoDirector && s.data.consent.cloudStory && !directorReducedMotion))
     }
     private var directorReducedMotion = true // Fail closed until the screen reports user and OS settings.
+    private var directorMotionReported = false
     private fun syncDirectorPreferences() { viewModelScope.launch {
         val o = horrorOptionsState.value
         session.configureDirector(DirectorPreferences(o.autoDirector,o.unicode,o.atmosphere,o.closeUp,directorReducedMotion,
@@ -183,14 +189,48 @@ class MiraViewModel @JvmOverloads constructor(
                 if (app.homeShortcut.state.value.let { it.allowed && it.pinned }) add(SceneOutlet.ICON)
             }))
     } }
-    private fun discardExitSelection() { directedExit = directedExit?.copy(outlets = emptySet()) }
-    fun updateDirectorMotion(reduced: Boolean) { if (reduced) discardExitSelection(); directorReducedMotion=reduced;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
-    fun setAutoDirector(enabled: Boolean) { if (!enabled) discardExitSelection(); horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences();syncHorrorNotices() }
+    private fun clearExitSelection() { directedExit = null }
+    private fun suppressExitSelection() { directedExit = directedExit?.copy(outlets = emptySet()) }
+    fun updateDirectorMotion(reduced: Boolean) { if (reduced) clearExitSelection(); directorReducedMotion=reduced;directorMotionReported=true;syncDirectorPreferences();if (!parked) syncHorrorNotices();app.shortcutScope.launch { syncHomeShortcutGate() } }
+    fun setAutoDirector(enabled: Boolean) { if (!enabled) clearExitSelection(); horrorOptionsState.value=horrorOptionsState.value.copy(autoDirector=enabled);syncDirectorPreferences();syncHorrorNotices() }
     fun setHorrorCloseUp(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = enabled);syncDirectorPreferences() }
     fun setHorrorUnicode(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(unicode = enabled);syncDirectorPreferences() }
     fun setHorrorTextStyle(style: HorrorTextStyle) { horrorOptionsState.value = horrorOptionsState.value.copy(textStyle = style);syncDirectorPreferences() }
     fun setHorrorSound(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(sound = enabled); syncDirectorPreferences() }
     fun setHorrorAtmosphere(enabled: Boolean) { horrorOptionsState.value = horrorOptionsState.value.copy(atmosphere = enabled);syncDirectorPreferences() }
+    private suspend fun followGlitchMode() {
+        state.map { HorrorEffectsPolicy.glitchActive(it.loaded, it.data.chatMode, it.data.consent.horror, it.data.intensity) }
+            .distinctUntilChanged().dropWhile { !it }.collect(::applyGlitchEffects)
+    }
+    /** Allowing the glitch mode is also the consent to make eerie portraits of an AI avatar. */
+    private fun applyGlitchEffects(active: Boolean) {
+        if (!active) clearExitSelection()
+        horrorOptionsState.value = HorrorEffectsPolicy.glitchEffects(horrorOptionsState.value, active)
+        if (active) setAvatarConsent(true)
+        syncDirectorPreferences()
+        syncHorrorNotices()
+    }
+    private var autoPortraitsRunning = false
+    private suspend fun runAutoPortraits() {
+        // Observe foreground and runner state too, so returning to foreground or finishing an older batch is not missed.
+        combine(state, horrorOptionsState, avatarState, app.directedPortraits.active, foregroundState) { chat, options, avatar, _, activeForeground ->
+            Pair(Triple(chat, options, avatar), activeForeground)
+        }.collect { (snapshot, activeForeground) ->
+            val (chat, options, avatar) = snapshot
+            if (!HorrorEffectsPolicy.autoPortraits(options, chat.loaded, chat.demo, chat.data.chatMode, chat.data.consent.horror)) {
+                // Withdrawing any condition stops the batch this room started; finished images stay.
+                if (autoPortraitsRunning && avatar.directing && avatar.batchFinished != null) cancelDirectedPortrait()
+                autoPortraitsRunning = false
+            } else if (activeForeground) {
+                val reference = avatar.active
+                if (reference != null && avatarController.canPrepareHorrorCandidates(reference)) {
+                    autoPortraitsRunning = true
+                    avatarActions.prepareHorrorCandidates(reference)
+                }
+            }
+        }
+    }
+    fun selectHorrorCandidate(index: Int) = avatarActions.selectHorrorCandidate(index)
     fun setHorrorNotifications(enabled: Boolean) {
         if (!enabled) directedExit = directedExit?.let { it.copy(outlets = it.outlets - SceneOutlet.NOTICE) }
         horrorOptionsState.value = horrorOptionsState.value.copy(outsideNotifications = enabled && app.horrorNotices.canPost())
@@ -204,9 +244,11 @@ class MiraViewModel @JvmOverloads constructor(
         syncHorrorNotices(); syncDirectorPreferences()
     }
     private fun stopExtraHorror() {
-        discardExitSelection()
+        clearExitSelection()
+        // A withdrawal in any room also stops an automatic batch another room started.
+        if (avatarState.value.let { it.directing && it.batchFinished != null }) cancelDirectedPortrait()
         app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
-        horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false)
+        horrorOptionsState.value = horrorOptionsState.value.copy(closeUp = false, outsideNotifications = false, outsideFace = false, atmosphere = false, autoDirector = false, sound = false, autoPortraits = false)
         syncDirectorPreferences()
         syncHorrorNotices() // Revoke immediately, before any pending storage transaction.
     }
@@ -287,7 +329,7 @@ class MiraViewModel @JvmOverloads constructor(
         clearPhotoCleanup()
         if (state.value.busy || state.value.effect != null) session.cancel()
         app.horrorNotices.enter()
-        app.homeShortcut.setAllowed(false)
+        app.homeShortcut.release()
     }
     fun onBackground() { if (foreground) {
         state.value.effect?.envelope?.takeIf { it.proposal.scene?.outlets != null }?.let {
@@ -307,22 +349,23 @@ class MiraViewModel @JvmOverloads constructor(
         val data = state.value.data
         val selection = directedExit
         directedExit = null
-        val outlets = selection?.let {
-            if (now - it.time in 0L..300_000L && it.turn == data.nextTurn &&
-                it.sequence == data.nextEventSequence - 1 && it.revision == data.revision.copy(generation = 0))
-                it.outlets else emptySet()
-        }
+        val outlets = if (horrorOptionsState.value.autoDirector && data.consent.cloudStory) {
+            selection?.takeIf {
+                now - it.time in 0L..300_000L && it.turn == data.nextTurn &&
+                    it.sequence == data.nextEventSequence - 1 && it.revision == data.revision.copy(generation = 0)
+            }?.outlets
+        } else null
         val portrait = avatarState.value
-        val later = java.time.LocalTime.now().plusHours(2)
-        val notice = if (situation == NoticeSituation.CHECK_IN && horrorOptionsState.value.outsideNotifications &&
-            !horrorOptionsState.value.outsideFace && later.hour in 0..4) NoticeSituation.LATE_CHECK_IN else situation
-        app.horrorNotices.leave(notice, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL], outlets)
+        // Keep session-only background notices within a reliable in-memory window instead of deferring 2 hours overnight.
+        app.horrorNotices.leave(situation, portrait.active, portrait.expressions[AvatarExpression.HORROR_NEUTRAL], outlets)
     }
     fun usageSettingsFailed() { usageError.value = true }
     fun checkAiUsage() {
         if (!foreground || !state.value.loaded) return
         usageRefresh.request()
     }
+    /** Called once a scene's horror portrait has gone, so the next scene shows another stored picture. */
+    fun advanceHorrorPortrait() { viewModelScope.launch { avatarController.advanceHorror() } }
     private suspend fun performUsageCheck() {
         if (!foreground || !state.value.loaded) return
         try {
@@ -355,7 +398,8 @@ class MiraViewModel @JvmOverloads constructor(
     fun setHomeShortcutHorror(allowed:Boolean) { app.shortcutScope.launch { app.homeShortcut.setAllowed(allowed); syncDirectorPreferences() } }
     fun previewHomeShortcutHorror() { app.shortcutScope.launch { syncHomeShortcutGate();app.homeShortcut.preview() } }
     private suspend fun syncHomeShortcutGate() {
-        if (!foreground) return
+        // The placeholder motion setting must not restore an icon that is still within its hour.
+        if (!foreground || !directorMotionReported) return
         val current=state.value
         app.homeShortcut.setGate(HomeShortcutGate(current.loaded,current.data.stage,current.data.consent.horror,
             current.data.intensity,directorReducedMotion,current.data.revision.copy(generation=0)))
@@ -416,7 +460,7 @@ class MiraViewModel @JvmOverloads constructor(
     private val pendingDrafts = mutableMapOf<String, String>()
     private var cloud: Job? = null
     private var download: Job? = null
-    init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { state.collect { s ->
+    init { retryOpen(); refreshAvailability(); viewModelScope.launch { avatarController.initialize() }; viewModelScope.launch { runAutoPortraits() }; viewModelScope.launch { followGlitchMode() }; viewModelScope.launch { state.collect { s ->
         voice.sync(voiceEnvironment())
         if (!foreground) {
             if (monitoringOutside) syncHorrorNotices()
@@ -583,9 +627,7 @@ class MiraViewModel @JvmOverloads constructor(
         breakupPhotoOffer.value = false
         duplicatePhotos.value = null
         captureQuestion.value = null
-        gameTheme.value = null
         closePhotoQuiz()
-        relayEditor.value = null
         personPhotoCleanup.value?.work?.cancel()
         personPhotoCleanup.value = null
     }
@@ -674,6 +716,10 @@ class MiraViewModel @JvmOverloads constructor(
                 true
             }
             if (!cleared) return@launch
+            // Clearing stops the extra effects; a room still in glitch mode takes the automatic ones back.
+            val current = state.value
+            if (HorrorEffectsPolicy.glitchActive(current.loaded, current.data.chatMode, current.data.consent.horror,
+                    current.data.intensity)) applyGlitchEffects(true)
             onCleared()
             try { usageMonitor.reset() } catch (c: CancellationException) { throw c } catch (_: Exception) { usageError.value = true }
         }
@@ -748,7 +794,7 @@ class MiraViewModel @JvmOverloads constructor(
     }
     fun stopEffect(id: String? = null, completed: Boolean = false) {
         if (id == null) {
-            discardExitSelection()
+            suppressExitSelection()
             restoreHomeShortcut()
             invalidateAutoRead()
         }
@@ -780,16 +826,6 @@ class MiraViewModel @JvmOverloads constructor(
     }
     internal suspend fun suggestPhotoQuizRules() = app.photoQuizRuleDirector.propose()
     internal val cloudGamesConfigured get() = BuildConfig.GAME_CLOUD_ENABLED && app.firebaseReady
-
-    internal suspend fun createCloudGame(brief: String, korean: Boolean, genre: PocketGenre?): PocketCreation? {
-        if (!foreground) throw CancellationException()
-        return app.cloudGameDesigner.create(brief, korean, genre)
-    }
-
-    internal suspend fun gameText(prompt: String): String {
-        if (!foreground) throw CancellationException()
-        return app.localEngine.gameText(prompt)
-    }
 
     internal suspend fun suggestCaptureTerms(question: String): List<String> =
         if (foreground) app.localEngine.suggestCaptureTerms(question) else emptyList()
@@ -865,7 +901,7 @@ class MiraViewModel @JvmOverloads constructor(
     }
     override fun onCleared() {
         if (!parked) {
-            app.shortcutScope.launch { app.homeShortcut.setAllowed(false) }
+            app.shortcutScope.launch { app.homeShortcut.release() }
             app.horrorNotices.enter()
         }
         voice.close()

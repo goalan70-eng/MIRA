@@ -73,7 +73,7 @@ class DirectedPortraitService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_mira)
             .setContentTitle("MIRA")
-            .setContentText(if (korean) "공포 연출 이미지를 만들고 있어요." else "Creating your horror portrait.")
+            .setContentText(if (korean) "공포 연출 이미지를 만들고 있어요." else "Creating your glitch portrait.")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, if (korean) "취소" else "Cancel", stop).build())
             .setOngoing(true)

@@ -527,4 +527,29 @@ class ConversationRoomsUiTest {
         compose.onNodeWithTag("secure_document_close").performClick()
         compose.onNodeWithTag("open_secure_document").performScrollTo().assertIsDisplayed()
     }
+
+    @Test fun activeNonDefaultRoomCanBeDeletedDirectlyBelowRename() {
+        ready()
+        lateinit var navigation: ConversationRooms
+        compose.runOnIdle { navigation = ViewModelProvider(compose.activity)[ConversationRooms::class.java] }
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("conversation_create").performClick()
+        waitForTag("conversation_rooms", present = false)
+        compose.waitUntil(10_000) { navigation.state.value.index?.activeId?.let { it != DEFAULT_ROOM } == true }
+        val activeId = requireNotNull(navigation.state.value.index).activeId
+        val position = requireNotNull(navigation.state.value.index).rooms.indexOfFirst { it.id == activeId }
+        assertTrue("Active non-default room must exist", position > 0)
+
+        compose.onNodeWithTag("conversation_rooms_button").performClick()
+        compose.onNodeWithTag("conversation_room_actions_$position").performClick()
+        compose.onNodeWithTag("conversation_rename").assertIsDisplayed()
+        compose.onNodeWithTag("conversation_delete").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("conversation_confirm_delete").performClick()
+
+        compose.waitUntil(10_000) {
+            val idx = navigation.state.value.index
+            idx != null && idx.activeId == DEFAULT_ROOM && idx.rooms.none { it.id == activeId }
+        }
+        waitForTag("conversation_rooms", present = false)
+    }
 }

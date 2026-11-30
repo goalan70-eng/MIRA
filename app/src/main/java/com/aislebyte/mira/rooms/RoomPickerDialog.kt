@@ -3,8 +3,8 @@ package com.aislebyte.mira.rooms
 import com.aislebyte.mira.ui.MiraCopy
 
 internal fun roomLabel(room: ConversationRoom, position: Int, t: MiraCopy): String =
-    room.title ?: if (room.id == DEFAULT_ROOM) t("기본 대화", "Main conversation")
-    else t("대화 " + (position + 1), "Conversation " + (position + 1))
+    room.title ?: if (room.id == DEFAULT_ROOM) t("기본 대화", "Main chat")
+    else t("대화 " + (position + 1), "Chat " + (position + 1))
 
 private val whitespaceCollapse = Regex("""\s+""")
 

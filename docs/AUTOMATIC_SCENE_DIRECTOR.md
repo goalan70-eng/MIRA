@@ -1,149 +1,91 @@
-# MIRA — 자동 공포 장면 감독
+# MIRA automatic scene director
 
-클라우드 Gemini는 개인 대화 원문 없이 장면을 설계하고 Galaxy의 Gemini Nano는 일반 답변이 끝난 뒤 장면을 사용할 시점을 판단합니다. 실제 두 모델을 함께 쓰려면 클라우드 감독을 켠 빌드와 온디바이스 모델이 준비된 기기가 필요합니다.
+Cloud Gemini designs a scene without the private conversation; Gemini Nano on the Galaxy decides when to use it after the ordinary reply is finished. Using both real models needs a build with the cloud director enabled and a device with a ready on-device model.
 
-감독은 글리치 모드에서 인터페이스가 잠시 오작동하는 장면을 설계합니다. 예를 들어 답변이 끝났는데 입력 표시가 남아 있다가 다른 말풍선에서 사라질 수 있습니다. 자동 감독은 일반 대화에서도 동의와 최소 간격을 확인한 뒤 계획을 준비합니다. 클라우드에는 모드·강도·허용된 연출 상태만 보내며 캐릭터의 감정이나 관계 단계는 보내지 않습니다. 게임 설계는 게임 화면에서 따로 선택합니다. 일반 대화, 개인 기억 회상, 보안 문서 검토, 사진·캡처 처리에는 감독 계획을 사용하지 않습니다. 기억을 불러온 대화에서는 자동 장면을 건너뜁니다. 클라우드 게임 설명은 빈 입력창에서 시작하며 사용자가 직접 작성하고 전송해야 합니다. 사진 추억 퀴즈에서는 사진 선택 전에 요청하면 감독이 문제 유형과 보기 수만 제안합니다. 감독은 사진과 결과에 접근할 수 없고 채점 후 호출도 없습니다.
+In Glitch mode the director designs a moment where the interface briefly misbehaves, for example a typing indicator that stays after the reply and disappears from another bubble. It plans during ordinary conversation after checking consent and the minimum interval. The cloud receives only the mode, intensity and permitted effect state, not the character's emotion or relationship stage. Director plans are not used for private memory recall, secure document review or photo and screenshot processing, and automatic scenes are skipped in turns that loaded memories. In the photo memory quiz, a request before photo selection only suggests the question type and number of choices; the director cannot access photos or results.
 
-## 반복 판정과 장면 간 흔적
+## Repeats and traces between scenes
 
-최근 장면은 세션 안에 최대 세 개를 보관합니다. 반복 검사는 기본 구간 순서와 그림의 점·대상·움직임·경로를 함께 봅니다. 얼굴, 색이나 불투명도만 바꾼 장면은 반복으로 처리합니다. 감독에게 `traceFrom`이 제공되면 `ENDING:RECALL:REPLY:READING`처럼 이전에 정상 종료한 장면에서 화면에 그려진 마지막 선을 다른 대상에 다시 표시할 수 있습니다. 기기 메모리에 구간과 레이어 번호만 표시합니다. 입력 조건이 맞지 않았거나 화면 밖에 있었던 선은 회상에서 제외합니다. 휴대폰이 상대 좌표와 움직임을 채우고 현재 권한을 검사합니다. 중단한 장면을 거슬러 올라가서 흔적을 재사용하지 않습니다.
+Up to three recent scenes are kept for the session. The repeat check compares the beat order and the points, targets, motion and paths of drawings; changing only the face, color or opacity counts as a repeat. When `traceFrom` is offered, the director can redraw on another target the last line shown in a normally finished scene (for example `ENDING:RECALL:REPLY:READING`). Only beat and layer numbers are kept in memory, off-screen or unmatched lines are excluded, the phone fills in coordinates and checks current permissions, and interrupted scenes are not reused.
 
-완성된 초안에 형식이나 수치 오류가 있으면 같은 요청 안에서 한 번 수정할 수 있습니다. 수정본도 전체 검사를 통과해야 합니다. 검토 시 `SOFTEN`이 제공되면 같은 구성을 유지하며 겹친 레이어와 불투명도를 줄일 수 있습니다. 장면이 취소되거나 동의가 바뀌면 오래된 결과는 재생되지 않습니다. 시간 제한과 최소 간격은 일반 장면과 같습니다.
+A draft with a format or numeric error can be corrected once in the same request and must pass full validation again. During review, `SOFTEN` can reduce overlapping layers and opacity. A cancelled scene or a changed consent discards old results. Time limits and minimum intervals match ordinary scenes.
 
-## 감독이 직접 그리는 도형과 움직임
+## Shapes and motion drawn by the director
 
-움직이는 기호는 중간 경유지의 화면도 바꿀 수 있습니다. 예를 들어 `DOT__LINE__READING__NONE__TITLE__REPLY_RIGHT_SLICE_EARLY__AVATAR_LEFT_DIM_LATE__TITLE`는 제목에서 출발해 오른쪽으로 휘어 답변에 일찍 도착합니다. 답변 일부가 어긋난 뒤 기호는 왼쪽으로 휘어 초상화에 늦게 도착하고, 초상화가 잠시 어두워졌다가 돌아옵니다. 이동과 도착 반응에 각각 최소 200ms를 배정하며 마지막 도착을 포함해 한 경로에서 최대 두 번 반응합니다. 기기가 구간을 줄이면 남은 경유지의 반응만 유지하며, 조용한 재생(`QUIET`)은 경로를 곧게 펴고 도착 반응을 생략합니다.
-
-감독은 한 장면 안에서 같은 도형의 변화를 이어서 설계할 수 있습니다. `TRACE` 끝에 `:WRITE`를 붙이면 점을 순서대로 이으며, `:ERASE`를 붙이면 끝에서부터 선이 풀립니다. 예를 들어 제목에 세 점짜리 수평선을 그린 뒤 `ENDING:MORPH:OPENING:REPLY:10X10X70X40:0X8P5X2P10X8`를 쓰면 답변 영역에 같은 선이 나타나 서서히 꺾입니다. 변형을 한 번 더 이어갈 수도 있습니다. 출발 구간의 선은 하나여야 하고 두 모양의 점 개수가 같아야 합니다. 원래 선의 색과 표시 조건을 물려받으며, 기기에서 장면을 줄일 때 출발 구간이 빠지면 그 편집안은 거절됩니다.
-
-`TRACE`는 감독이 정한 2~8개의 점을 이어 도형을 그립니다. 첫 점으로 돌아오면 닫힌 윤곽도 그릴 수 있습니다. 제목·답변·초상화 외에 채팅 내역(`FIELD`)도 선을 그릴 수 있는 영역입니다. `WARP`는 선택한 제목·답변·초상화의 일부를 복사해서 움직입니다. 두 명령 모두 이동량, 회전각, 확대율, 불투명도, 움직임이 정점에 도달하는 시점을 지정할 수 있습니다. 한 주기는 최소 400ms이며 기존 화면 연출 동의와 강도 설정을 따릅니다.
-
-예를 들어 다음 두 명령을 500ms씩 이어 붙이면, 채팅 내역 위에 옅은 금 같은 꺾은선이 기울어졌다가 사라지고 답변 한 조각이 비슷한 각도로 틀어졌다가 돌아옵니다.
+- **Moving marks and routes:** `route` moves a mark across several beats and surfaces, for example `RING__LEFT__DRAFTING__DIM__TITLE__INPUT__REPLY`. A route needs one more stop than there are beats; repeating a stop pauses there. It draws only while both points are visible, never applies landing effects to the real input field, can affect intermediate stops (`REPLY_RIGHT_SLICE_EARLY`, `AVATAR_LEFT_DIM_LATE`) with at least 200 ms each for travel and reaction and at most two reactions, and requires Glitch intensity 2 with screen and Unicode effects (the portrait also needs close-up permission). Reduce motion or immediate recovery removes it.
+- **TRACE and WARP:** `TRACE` draws a shape through 2 to 8 points on a 0 to 10 grid (`:WRITE` draws it in order, `:ERASE` unthreads it); `WARP` moves a copy of part of the title, reply or portrait. Offsets, rotation, zoom, opacity and peak time are configurable, one cycle lasts at least 400 ms, and the chat list (`FIELD`) can receive lines.
+- **MORPH:** a later beat can carry an earlier single stroke to a new place and shape with the same number of points, inheriting its ink and condition.
+- **Local defects:** relative rectangles (each side at least 5%, area at most 35%) limit `MIRROR`, `WEAVE`, ghost, slice and dim effects to part of a surface; no face or text recognition is needed.
 
 ```text
 OPENING:TRACE:FIELD:FIELD:READING:0:100:1:10X15X60X45:5X0X-8X110X42X60:ASH:0X8P3X2P10X7
 ENDING:WARP:REPLY:REPLY:ALWAYS:0:100:1:10X5X90X25:12X0X-8X110X45X60
 ```
 
-전송할 때는 두 명령을 세미콜론으로 연결해 `layers`에 넣습니다. 등록한 도형의 점은 선택 영역 안의 0~10 격자를 기준으로 합니다. 장면 종료·중단 시 원래 화면을 그립니다.
+## Director program
 
-## 화면 일부에만 남는 결함
+The director writes a scene in time order in `program`, for example `PLAY:STRAY_TYPING:ORIGINAL:500;PLAY:DOT_ARRIVAL:STARE:400;WITH:SCRATCH_KEYS`, which adds a short scratch sound (when sound is allowed) as the typing dot moves to the reply. A scene has 2 to 4 beats. Durations, intensity, permissions and combinations are validated before the on-device playback decision. Effects outside the app are appended as `HOST:NOTICE`, `HOST:FACE` or `HOST:ICON`; notices and the face still pass the existing scheduling and permission checks after the user actually leaves, and the icon needs an already pinned MIRA shortcut and separate consent. Outside effects not named by the program are omitted. Vertical drip is disabled.
 
-감독은 제목·답변·초상화 안에서 효과가 나타날 위치를 고를 수 있습니다. `layers` 명령 뒤에 왼쪽, 위, 오른쪽, 아래의 상대 좌표(0~100%)를 붙입니다. 가로·세로 폭은 각각 5% 이상, 면적은 대상의 35% 이하입니다. `MIRROR`는 선택한 사각형에 좌우 반사본을 희미하게 겹치고, `WEAVE`는 사각형의 위아래를 서로 반대 방향으로 어긋나게 합니다. 기존 잔상·띠 밀림·음영도 같은 좌표를 받을 수 있습니다.
+## Screen sandbox
 
-예를 들어 `OPENING:WEAVE:AVATAR:AVATAR:READING:0:100:1:15X30X85X55;ENDING:DIM:REPLY:REPLY:ALWAYS:0:100:1:10X5X90X25`는 초안이 비었을 때 초상화 중간을 어긋나게 한 다음, 답변 윗부분만 잠시 어둡게 합니다. 좌표는 각 대상의 크기를 기준으로 하므로 얼굴이나 텍스트 내용 인식은 필요하지 않습니다.
+At intensity 2 with screen effects allowed, the director can compose scenes with the optional `layers` field, such as `OPENING:GHOST:TITLE:TITLE:ALWAYS:0:100:1;ENDING:CURSOR:REPLY:INPUT:DRAFTING:0:100:1`.
 
-## 구간을 잇는 기호 경로
+- Format: `beat:operation:from:to:condition:start%:end%:cycles`. Targets are title, reply, portrait and input field (input only as a cursor stop).
+- Up to two instructions per beat and six per scene; at most two cycles of at least 200 ms each, within the scene and recovery limits.
+- Nano decides only play, hold or skip.
+- If a free-form design still fails validation after correction, one more request offers only fixed options, without drawings, backdrops, sounds or outside effects. This only narrows capabilities. The phone applies typing-state changes itself; the cloud never learns whether the user is typing, real coordinates or reply text.
+- Unpermitted commands, targets, timings or consent combinations are rejected. Visuals are drawn as copies; stored chat and editor text are unchanged.
 
-감독은 `route` 한 줄로 기호가 여러 구간을 이어서 지나갈 경로를 정할 수 있습니다. 예를 들어 두 구간에 `RING__LEFT__DRAFTING__DIM__TITLE__INPUT__REPLY`를 붙이면, 초안을 작성하는 동안 제목에서 출발한 고리가 입력창을 거쳐 답변 끝에 도착합니다. 마지막 구간의 절반에 도착하면 답변이 살짝 어두워졌다가 복구됩니다.
+## How to use it
 
-글리치 강도 2에서 화면 연출과 유니코드 연출을 모두 허용하면 경로를 사용할 수 있습니다. 초상화를 경유하려면 초상화 확대도 허용해야 합니다. 움직임 줄이기를 켜거나 즉시 복구를 누르면 경로도 사라집니다.
+1. To try without Firebase, choose **Scripted demo** in the MIRA title menu.
+2. In Settings → **Chat mode**, choose **Glitch**. The portrait close-up, chat effects and automatic scene director come with it.
+3. Choose **Moderate** intensity. Optionally turn on **Afterimages & signal loss** and **Glitch sound effects** (both off by default).
+4. For cloud scenes, allow cloud scenes under **Data controls**; Glitch mode alone does not allow them.
+5. The **Varied** style lets the director choose a permitted style; a specific choice is binding.
+6. Send a public test sentence such as "I talked to another AI." In real mode the cloud director designs and reviews the scene while Nano writes the ordinary reply, which is shown without waiting. The phone binds permitted commands to the current reply and prepares timings and the final recovery. Nano then reads the current exchange on the device and answers play, hold or skip (since November 30, one word; composition and timing come from the validated draft). The app plans no new scene when the player says they feel unwell or low, asks for help or wants plain conversation. Approved scenes play on one device clock and recover. Plans cancelled by a new message or permission change are not played.
 
-형식은 기호, 굽는 방향, 표시 조건, 도착 효과, 경유지 순서이며 이중 밑줄로 구분합니다. 경유지는 구간 수보다 하나 많아야 합니다. 같은 위치를 연이어 지정하면 거기서 잠시 머뭅니다. 현재 구간의 두 지점이 화면에 보일 때만 그리며, 실제 입력칸에는 도착 효과를 적용하지 않습니다. Nano는 구간을 줄이거나 `QUIET`로 경로를 직선화하고 도착 효과를 생략할 수 있습니다.
+At most one held plan stays in the room's memory for up to five minutes and is reconsidered once when conditions next match, even without a network; changed settings or consent discard it. If Nano is unavailable or does not decide within 8 seconds, only the ordinary reply remains.
 
-## 기존 연출을 포함한 감독 프로그램
+The feature connects to the existing jealousy chat event and to the separately consented AI-app usage event. With Reduce motion on, the director skips planning and playback and the chat continues. No per-scene apply button is needed. Demo mode is labeled **Simulated scene · no AI inference** and picks permitted combinations with fixed rules.
 
-감독은 `program`에 장면을 시간순으로 씁니다. 예를 들어 `PLAY:STRAY_TYPING:ORIGINAL:500;PLAY:DOT_ARRIVAL:STARE:400;WITH:SCRATCH_KEYS`는 입력점이 나타난 뒤 답변으로 옮겨가는 순간에 짧은 긁힘 소리를 겹칩니다. 음향을 허용했을 때 사용할 수 있습니다. 기존 `layers`, `motion`, 기호 이동, 배경 무늬도 같은 장면에 붙일 수 있습니다.
+## What the AI may propose
 
-각 장면은 2~4개 구간으로 구성합니다. 구간 길이·강도·권한·효과 조합을 검사한 뒤 로컬 재생 결정을 거칩니다. 앱 밖 연출을 선택하면 `HOST:NOTICE`, `HOST:FACE`, `HOST:ICON`을 끝에 추가합니다. 알림과 얼굴은 장면이 자연스럽게 끝나고 사용자가 실제로 앱을 떠났을 때 기존 예약·권한 검사를 거칩니다. 아이콘은 이미 고정된 MIRA 바로가기와 별도 동의가 필요합니다. 프로그램에 없는 앱 밖 효과는 해당 장면에서 생략합니다. 세로드립은 비활성 상태입니다.
-
-## 화면 연출 샌드박스
-
-강도 2에서 화면 연출을 허용하면 클라우드 감독이 선택 사항인 `layers` 필드로 장면을 구성할 수 있습니다. 예를 들어 `OPENING:GHOST:TITLE:TITLE:ALWAYS:0:100:1;ENDING:CURSOR:REPLY:INPUT:DRAFTING:0:100:1`은 제목에 잔상을 남긴 뒤 작성 중일 때만 현재 답변 마지막 글자에서 입력창 가장자리로 커서를 보냅니다. 커서의 두 지점이 모두 화면에 보일 때 표시합니다.
-
-- 명령 형식은 `장면구간:동작:시작대상:끝대상:조건:시작%:종료%:반복수`입니다. 대상은 제목·답변·초상화·입력창입니다. 입력창은 커서의 경유지로만 사용합니다.
-- 한 구간에 두 명령을 겹칠 수 있고 장면 전체에는 최대 여섯 개를 담습니다. 한 명령의 반복은 두 번까지, 한 번은 최소 200ms입니다. 기존 장면 길이와 복구 시간 제한도 적용합니다.
-- Nano는 기존 재생·보류·건너뛰기와 구간 편집에 더해 `SOLO`로 각 구간의 첫 레이어만 남길 수 있습니다. 재생 중 입력 변화는 휴대폰이 직접 반영합니다. 클라우드에는 입력 중인지 여부나 실제 좌표, 답변 내용이 전송되지 않습니다.
-- 허용되지 않은 명령, 대상, 시간 범위, 동의 조합은 장면 검증 단계에서 거부합니다. 화면에는 시각적 복사본을 그리며 저장된 대화와 편집기의 입력값은 그대로 유지합니다.
-
-## 사용 방법
-
-1. Firebase 설정 없이 체험하려면 상단 MIRA 메뉴에서 **스크립트 데모**를 직접 선택합니다.
-2. 설정 → **대화 모드**에서 **글리치**를 선택하고 원하는 연출을 허용합니다.
-3. 강도를 **보통**으로 선택합니다. 원하는 **오류 문자 연출**, **화면 잔상·속삭임**, **갑작스러운 MIRA 확대**만 켭니다. 확대와 화면 효과는 기본 꺼짐입니다.
-4. **AI 자동 연출 감독**을 켭니다. 기본 꺼짐이며 이번 실행에만 유지합니다.
-5. 스타일의 **상황에 따라**는 감독이 허용된 스타일을 고르게 합니다. 특정 스타일을 고르면 감독도 그 선택을 지킵니다.
-6. `다른 AI와 이야기했어` 같은 공개 시험 문장을 보냅니다. 실제 모드에서는 조건에 맞는 메시지가 들어오면 Nano가 일반 답변을 만드는 동안 클라우드 감독이 장면 전체를 설계하고 검토합니다. 일반 답변은 계획을 기다리지 않고 표시합니다. 기기는 허용된 명령을 현재 답변에 연결하고 효과별 시작·종료 시각과 마지막 복구 구간을 먼저 준비합니다. 그 뒤 Nano가 현재 발화와 답변을 기기에서 확인해 재생·보류·건너뛰기를 결정합니다. 화면 연출을 허용하면 클라우드는 기존 효과 위에 제목·답변·초상화의 이동 방향, 거리, 정점 시점을 작성할 수 있습니다. Nano는 첫 구간과 끝 구간을 유지하면서 중간 구간을 줄이거나 재배치하고, 제목과 답변 양쪽에 지정된 움직임을 맞바꿀 수 있습니다. 수정한 시간표는 재생 전에 다시 검증합니다. 승인된 장면은 모든 구간을 기기의 같은 시계로 이어서 재생한 뒤 복구합니다. 새 메시지나 권한 변경으로 취소된 계획은 재생하지 않습니다.
-
-보류한 계획은 같은 대화방의 메모리에 최대 5분 동안 한 개만 둡니다. 다음 조건 충족 시 한 번 재검토하며 그때는 네트워크 없이도 사용할 수 있습니다. 설정이나 동의가 바뀌면 폐기합니다. Nano가 준비되지 않았거나 8초 안에 판단하지 못하면 일반 답변만 남습니다.
-
-이 기능은 기존 질투 대화와 별도 동의·OS 접근으로 검증된 다른 AI 앱 사용량 사건에 연결됩니다. 모션 감소가 켜져 있으면 자동 감독의 설계 요청과 재생을 건너뛰고 일반 대화를 계속합니다. 매 장면마다 사용자가 적용 버튼을 누를 필요는 없습니다.
-
-현재 데모의 상단 표시는 **모의 자동 연출 · 실제 AI 추론 아님**입니다. 데모는 고정된 작성 규칙으로 허용된 조합을 고르며 실제 AI가 생각한 결과로 표시하지 않습니다. 실제 모드는 기존 클라우드 빌드 허용·Firebase/App Check·별도 클라우드 서사 동의·기기 내 대화 모델이 준비되어야 합니다. 현재 빌드에서는 실제 감독이 비활성이라는 안내를 제공합니다.
-
-## AI가 제안하는 범위
-
-| 항목 | 허용 범위 |
+| Item | Permitted range |
 |---|---|
-| 스타일 | 문자 균열·메아리·신호 끊김 중 사용자가 허용한 것 |
-| 단계 | 잠깐의 간격, 문자 이상, Unicode 왜곡, 화면 잔상/자막, 아바타 정지, 현재 아바타 확대 |
-| 조합 | 서로 다른 효과 2–4개, 순서·속도·더 오래 보여줄 한 구간을 선택 |
-| 전체 시간 | **1.5–3초**, 마지막 로컬 복구 300ms 포함 |
-| 개별 시간 | 100–900ms. 간격·문자 이상·정지는 최대 600ms, 확대는 최대 220ms |
-| 강도 | 사용자 상한 이내. 약하게에서는 화면 잔상·확대 금지 |
+| Style | Fracture, Echo or Signal loss, as allowed by the user |
+| Beats | Pause, text anomaly, Unicode distortion, screen afterimage or caption, portrait freeze, current-portrait close-up and the effects described above |
+| Combination | 2 to 4 distinct effects, with order, pace and one longer beat |
+| Total time | **1.5 to 3 seconds**, including 300 ms of local recovery |
+| Beat time | 100 to 900 ms; pause, text anomaly and freeze at most 600 ms, close-up at most 220 ms |
+| Intensity | Within the user's limit; no afterimage or close-up at Mild |
 
-AI는 준비된 효과를 새롭게 조합합니다. 새로운 앱 코드·권한·임의 문자열·URL·파일 경로·반복 실행·백그라운드 작업은 제안 형식에 없습니다. 기존 앱 밖 알림은 이 장면 계획에 포함하지 않았습니다. 속삭임은 기존의 짧은 허구 자막이며 새 음성 생성이 아닙니다.
+The proposal format has no place for app code, permissions, arbitrary strings, URLs, file paths, loops or background work. Unknown fields, duplicate keys, commands, nested objects, out-of-range values and length mismatches are rejected.
 
-장면은 고정된 12개 JSON 필드를 사용합니다. 효과 4슬롯의 사용하지 않는 마지막 슬롯만 `NONE`/0이며 중간 공백은 허용하지 않습니다. 알 수 없는 필드·중복 키·명령·중첩 객체·범위 초과·길이 불일치를 거절합니다. 원래 단일 JEALOUS_GLITCH 계약과 경로도 유지했습니다.
+## Privacy, consent and control
 
-## 개인정보·동의·실행 제어
+- With the director on, event type, permitted effects and styles and the previous plan's effects and completion state are added to the existing abstract state. Conversations, memories, names, photos, app names, usage times, packages and free text are never included, and the cloud planner has no chat or memory store.
+- On-device replies stay on the ONLY_ON_DEVICE path; the planner's ONLY_IN_CLOUD path is separate. Sensitive dialogue never falls back to the cloud.
+- The minimum cloud scene interval is 1, 5 (default), 15 or 30 minutes, measured from the last scene that actually played, across all rooms; hold and skip do not reset it.
+- Recent scene composition and director settings are in session memory only. Scenes are not stored or replayed.
+- After an interrupted scene the next plan is locally limited to intensity 1 until a scene completes normally. No player reaction is diagnosed.
+- Stage, consent, revision, permitted effects, sequence, unique ID and cooldown are checked before playback, and validity is rechecked around the cloud proposal and on-device inference. Revoked effects are hidden immediately.
+- The 15 s event cooldown, 60 s cloud request cooldown and request time limits apply. A failed or invalid proposal keeps the normal reply.
+- Original chat, copy, speech and accessibility text are unchanged; exit, settings and immediate recovery remain available, and the AI cannot omit recovery.
 
-- 기존 추상 상태인 성격 단계·감정·허용 강도·사건 순서에, **자동 감독을 켠 경우에만** 사건 종류·허용 효과/스타일·직전 장면 계획의 효과 종류·완료/중단 여부를 추가합니다.
-- 개인 대화·기억·이름·사진·앱 이름·사용 시간·패키지·자유 입력은 감독 요청에 넣지 않습니다. 클라우드 플래너는 대화·기억 저장소를 받지 않습니다.
-- 기기 내 정상/후속 답변은 기존 ONLY_ON_DEVICE 경로를 유지합니다. 서사 플래너의 ONLY_IN_CLOUD는 별도입니다. 민감 대화의 자동 cloud fallback은 없습니다.
-- **대화 모드 → 공포 연출 → 클라우드 장면 최소 간격**에서 1분, 5분(기본), 15분, 30분을 선택합니다. 실제 재생을 시작한 시각을 기준으로 모든 대화방의 자동·수동 클라우드 장면에 적용합니다. 보류·건너뛰기는 시간을 갱신하지 않습니다. 앱은 선택한 간격과 마지막 시작 시점을 기기에 저장합니다.
-- 최근 장면의 구성과 나머지 감독 설정은 세션 메모리에만 있습니다. 감독을 끄거나 전체 삭제하면 최근 정보를 지웁니다. 장면 자체는 저장하거나 재실행하지 않습니다.
-- 복구·취소·백그라운드 전환 등으로 장면이 중단되면 다음 계획의 강도를 로컬에서 **1 이하**로 제한합니다. 이후 정상 완료한 장면부터 사용자 상한을 다시 적용할 수 있습니다. 개인의 공포 반응이나 성향을 진단하지 않습니다.
-- 단계·동의·revision·현재 허용 효과·사건 순서·고유 ID·쿨다운을 실행 전에 검사합니다. 클라우드 제안 전후 및 기기 내 후속 추론 후에도 현재 요청의 유효성을 확인합니다.
-- 효과 허용이나 스타일이 바뀌면 진행 중인 계획/장면을 무효화합니다. 사용자가 끈 시각 효과는 UI에서도 즉시 숨깁니다.
-- 기존 사건 쿨다운 15초·클라우드 요청 쿨다운 60초·요청 시간 제한을 유지합니다. 제안이 실패하거나 무효하면 이미 받은 정상 답변을 보존하며 일반 대화를 계속합니다.
-- 타이머는 고유 사건 ID와 연결합니다. 이전 장면의 재생 위치나 늦은 완료 처리가 다음 장면에 적용되지 않습니다. 복구는 AI가 생략할 수 없습니다.
-- 원본 대화·복사·TTS·접근성 텍스트는 그대로 유지하고 장식은 표시 계층에서만 적용합니다. 나가기·설정·즉시 복구도 유지합니다.
+## Implementation
 
-## 구현 파일
-
-| 구분 | 파일 |
+| Part | Files |
 |---|---|
-| 계약·허용 효과·시간·복구·모의 계획 | `core/.../SceneDirector.kt` |
-| 고정 지시문과 추상 입력 | `core/.../SceneDirectorPrompt.kt` |
-| 타입·엄격 파서·로컬 검증·통합 실행 | `Models.kt`, `Policy.kt`, `ChatSession.kt` |
-| 실제 Firebase 장면 스키마·호출 경로 | `app/.../ai/FirebaseEngines.kt`의 클라우드 어댑터 |
-| 세션 옵션·설정·재생 | `HorrorEffectsPolicy.kt`, `HorrorVisualPolicy.kt`, `MiraViewModel.kt`, `ui/MiraScreen.kt`, `ui/SettingsPanel.kt` |
-| 새 검사 | `SceneDirectorTest`, `SceneWireTest`, `SceneIntegrationTest`, `DirectedSceneVisualTest`, `AutomaticSceneDirectorUiTest` |
+| Contract, permitted effects, timing, recovery, scripted planning | `core/.../SceneDirector.kt` |
+| Fixed instructions and abstract input | `core/.../SceneDirectorPrompt.kt` |
+| Types, strict parser, local validation, integrated run | `Models.kt`, `Policy.kt`, `ChatSession.kt` |
+| Firebase scene schema and calls | cloud adapter in `app/.../ai/FirebaseEngines.kt` |
+| Session options, settings, playback | `HorrorEffectsPolicy.kt`, `HorrorVisualPolicy.kt`, `MiraViewModel.kt`, `ui/MiraScreen.kt`, `ui/SettingsPanel.kt` |
+| Tests | `SceneDirectorTest`, `SceneWireTest`, `SceneIntegrationTest`, `DirectedSceneVisualTest`, `AutomaticSceneDirectorUiTest` |
 
-저장소 스키마·암호화·아바타 자산·Android 권한·추가 의존성에는 변경이 없습니다. 비공개 대화 어댑터 구현은 유지했고 같은 파일 안의 클라우드 어댑터만 확장했습니다.
+## Initial verification record and limits
 
-작업 전후 소스 해시 기준 기존 소스·시험 11개 수정, 7개 추가, 삭제 0개입니다. [구현 전 목록](scene-director-before.json)과 최종 결과 JSON으로 변경 범위를 구분합니다.
+Numbers, changed files and APK hashes of the first implementation are in the [result JSON](scene-director-results.json): core JUnit 121 passed (22 new), app debug and release JUnit 123 each, 7 selected UI checks, 11 small-screen and large-font checks, debug, unsigned release and instrumentation builds, lint 0 errors, and a full API 36 instrumentation run with 83 of 85 passed and 2 skipped. A first full run had one failure in a test that expected an afterimage even when the plan did not include it; the test was corrected without changing app code ([first log](scene-director-first-full.log)).
 
-## 검증 기록과 한계
-
-최종 수치·변경 파일·APK 해시는 [결과 JSON](scene-director-results.json)에 기록합니다.
-
-| 완료한 검사 | 실제 결과 |
-|---|---|
-| core JUnit | 121개 통과, 실패·오류 0. 새 감독 관련 22개 포함 |
-| 앱 debug / release JUnit | 각각 123개 통과. 새 장면 표시 검사 3개 포함. 같은 검사의 빌드별 실행이므로 합산하지 않음 |
-| 선택 UI 검사 | 새 감독 4개·기존 문자 연출 3개, 총 7개 통과 |
-| 작은 화면·큰 글꼴 | 720×1280, density 320, 글꼴 1.8배에서 새 감독·설정 탐색 11개 통과 |
-| APK | debug·unsigned release·계측 APK 빌드 성공 |
-| Lint debug / release | 오류 0 / 0, 경고 17 / 8 |
-| API36 전체 계측 재실행 | XML 기준 **85개 중 83개 통과·2개 skip**, 실패·오류 0 |
-
-새 core 검사는 허용 효과/스타일·중단 후 강도 제한·JSON 파서·시간/순서·항상 복구·클라우드 대기 및 기기 내 반응 중 동의 철회·오래된 응답·실패 후 일반 대화·사용량 트리거·삭제/옵트아웃을 확인합니다. 새 앱 검사는 계획한 효과만 표시하고 나머지는 덧붙이지 않는 것을 확인합니다.
-
-- [정책 미구현 실패 검사](scene-director-policy-red.log)
-- [core 검사](scene-director-core.log)
-- [새 자동 감독·기존 문자 연출 선택 검사](scene-director-focused-ui.log)
-- [최종 단위 검사·APK·Lint](scene-director-final-build.log)
-- [전체 에뮬레이터 검사](scene-director-full-instrumentation.log)
-- [최종 전체 시험 사례 XML](scene-director-instrumentation.xml)
-- [큰 글꼴 검사](scene-director-large-font.log)
-- [시험 기기 복원 상태](scene-director-device-restored.json)
-
-첫 전체 계측에서 허용된 화면 잔상이 **계획에 포함되지 않은 경우에도** 잔상을 기다리던 시험 1개가 실패했습니다. 실제 실패 위치와 모의 플래너의 정상적인 효과 생략을 확인하고, 선택한 계획을 기준으로 표시를 검사하도록 시험을 수정했습니다. 허용된 모든 효과를 매번 실행할 필요가 없다는 core 회귀 검사도 추가했습니다. 앱 기능 코드는 이 시험 보완으로 바꾸지 않았습니다. [첫 실패 로그](scene-director-first-full.log), [첫 XML](scene-director-first-instrumentation.xml)을 보존했습니다.
-
-이후 최신 검사로 전체 계측을 다시 실행해 통과했습니다. 에뮬레이터의 네트워크는 차단했고 시험 후 원래 값으로 복원했습니다. 실제 App Check 토큰 교환과 음성 모델 설치 관리 검사는 opt-in을 주지 않아 skip이며, 기존 설치 한국어 음성 엔진의 오프라인 검사는 별도 허용 인자로 실행했습니다. Gradle의 추가 상태 전송을 포함한 87 표시와 실제 XML 사례 85를 구분했습니다. 자산·저장소/암호화·외형 설정·Manifest 17개 파일의 해시를 확인했고 변경이 없었습니다.
-
-core 통합 검사에서 사용하는 `CLOUD` 출처와 `ON_DEVICE` 제공자는 **가짜 엔진의 경로 표식**입니다. 실제 클라우드나 Nano 추론의 증거가 아닙니다. 앱의 스크립트 데모는 별도로 SCRIPTED_DEMO 출처를 표시합니다. 진짜 Firebase 어댑터는 컴파일됐지만 실제 응답 품질·JSON 준수율·지연·서버 App Check 적용·실기기 실행은 미검증입니다.
-
-다음 핵심 목표는 **Firebase/App Check 준비 → S25+ 실제 기기 내 대화 → 실제 클라우드 장면 제안과 자동 복구 확인**입니다. 이번 작업에서는 모델 과금·push·배포·게시를 수행하지 않았습니다.
+The `CLOUD` source and `ON_DEVICE` provider used in core integration tests are **markers of fake engines**, not evidence of real cloud or Nano inference. Real-model records are in the [cloud director check](CLOUD_DIRECTOR_LIVE_CHECK.md) and the [device record](LOCAL_MODEL_DEVICE_VERIFICATION.md).

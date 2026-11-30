@@ -26,33 +26,6 @@ class ChatToolRequestUiTest {
     private val vm get() = ViewModelProvider(compose.activity)[MiraViewModel::class.java]
     private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
-    @Test fun cloudAdventureRequestOpensEditableGameBriefOutsidePrivateHistory() {
-        ready()
-        val before = vm.state.value.data.messages
-        val brief = "클라우드로 등대 대화형 모험 만들어줘"
-        send(brief)
-        compose.onNodeWithTag("genre_STORY").assertIsSelected()
-        if (vm.cloudGamesConfigured) {
-            compose.onNodeWithTag("game_cloud").assertIsSelected()
-            compose.onNodeWithTag("game_create").assertIsNotEnabled()
-            compose.onNodeWithText(brief).assertDoesNotExist()
-        } else {
-            compose.onNodeWithTag("game_notice").assertExists()
-            compose.onNodeWithTag("game_theme").performScrollTo().assertTextContains(brief)
-        }
-        compose.onNodeWithTag("game_close").performClick()
-        assertEquals(before, vm.state.value.data.messages)
-    }
-
-    @Test fun privateDocumentReviewTakesPrecedenceOverGameDirection() {
-        ready()
-        val before = vm.state.value.data.messages
-        send("내 PDF를 요약해줘. 클라우드로 퀴즈 게임 만들어줘")
-        compose.onNodeWithTag("secure_document_choose").assertIsDisplayed()
-        compose.onNodeWithTag("game_cloud").assertDoesNotExist()
-        assertEquals(before, vm.state.value.data.messages)
-    }
-
     @Test fun textRequestOpensSecureReviewAndAsksForAFile() {
         ready()
         val before = vm.state.value.data.messages

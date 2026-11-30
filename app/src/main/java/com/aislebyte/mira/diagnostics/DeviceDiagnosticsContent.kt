@@ -401,14 +401,14 @@ private fun AiProbeResult?.label(t: MiraCopy) = when (this) {
 private fun MicrophoneAccess?.label(t: MiraCopy) = when (this) {
     MicrophoneAccess.NoAppPermission -> t("앱 마이크 권한 없음", "App microphone permission denied")
     MicrophoneAccess.BlockedByPolicy -> t("앱 권한 있음 · Android 접근 정책에서 제한", "App permission granted · Android access restricted")
-    MicrophoneAccess.AllowedByPolicy -> t("앱 권한 및 Android 접근 정책 허용", "App permission and Android access policy allow recording")
+    MicrophoneAccess.AllowedByPolicy -> t("앱 권한 및 Android 접근 정책 허용", "App permission and Android policy allow microphone access")
     null -> t("확인 전", "Not checked")
 }
 
 private fun RecognitionModel?.label(t: MiraCopy) = when (this) {
     RecognitionModel.NoService -> t("기기 내 인식 서비스 없음", "On-device recognizer unavailable")
     RecognitionModel.AndroidVersionLimit -> t("이 Android 버전에서 언어 설치 상태를 조회할 수 없음", "This Android version cannot check installed languages")
-    RecognitionModel.Installed -> t("기기 내 인식 모델 설치 확인", "Installed on-device recognition model verified")
-    RecognitionModel.Unconfirmed -> t("기기 내 인식 모델 설치 미확인", "On-device recognition model installation unconfirmed")
+    RecognitionModel.Installed -> t("기기 내 인식 모델 설치 확인", "On-device recognition model installed")
+    RecognitionModel.Unconfirmed -> t("기기 내 인식 모델 설치 미확인", "On-device recognition model not verified")
     null -> t("확인 전", "Not checked")
 }

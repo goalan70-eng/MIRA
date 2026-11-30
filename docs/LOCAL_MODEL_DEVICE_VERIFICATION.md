@@ -1,10 +1,50 @@
-# Galaxy S25+ 로컬 모델 실기기 검증
+# On-device model verification on a Galaxy S25+
 
-## 2026-11-29 실기기 재검증 준비
+## November 30, 2026: check on a physical Galaxy S25+
 
-ADB에 연결된 기기가 없어 실기기 검사를 재실행하지 못했다. 공식 FAQ는 Pixel 10/11, Galaxy S26+, Z Fold8, Z Flip8을 지원 예로 든다. S25+에서 Nano 4 모델을 확인할 수 없으면 FAQ에 명시된 기기로 재검사한다. [공식 FAQ](https://firebasehybridaihackathon.devpost.com/details/faqs)
+`LocalModelConnectionTest` ran on a Galaxy S25+ (SM-S936N, Android 17) with a debug build that had the cloud off (`df06019` plus uncommitted document and wording changes, APK SHA-256 `7b5e1417c1573b65930df237a8ecd2bb147d5df0824aff4a768aa98d50828c8f`). Inputs were fixed fictional sentences, and no cloud call was made.
 
-Firebase 설정을 준비하고 `DEVICE_SERIAL`을 연결한 기기의 일련번호로 바꾼다. 기기 AI 진단에서 검사 대상 모델을 직접 다운로드하고 상태를 확인한다. PREVIEW_FAST는 `verifyLocalStable=false`로 선택한다.
+| Item | Result |
+|---|---|
+| Requested model family | `PREVIEW_FAST` |
+| Model reported by the runtime (`local_base_model`) | `nano-v4-fast` |
+| Inference source | Confirmed `ON_DEVICE` by the SDK |
+| First inference time | 1,638 ms (arithmetic sample answered correctly) |
+| Korean replies of the app dialogue engine, three stages | 588 / 719 / 1,149 ms, all in Korean |
+| Recall of the previous turn (fictional password) | Correct |
+| **Three scene decisions (PLAY, HOLD, SKIP)** | **Failed.** No valid verdict in any of the three cases (`NO_VALID_LOCAL_VERDICT`) |
+
+The first run therefore failed because of the scene decisions. The cause was examined the same day with fictional sentences. The model answered with a playback time of `000`, such as `PLAY 1:000 2:000` (sometimes with `@REPLY`), and the app parser rejects values under 100 ms. A temporary one-word prompt (PLAY, HOLD, SKIP) parsed in all six cases and was right for the four PLAY and HOLD cases, but answered PLAY for both cases that should have been SKIP (refusing effects, asking for help); that prompt was not applied. Without a verdict the app skips the scene. This decision is used only for chat scenes with the **AI scene director** on. English dialogue, long-term memory recall and cancellation were outside this run.
+
+### Fix of the scene decision and re-check (November 30)
+
+The prompt now asks for one word (PLAY, HOLD, SKIP), and the parser treats a response whose timings are all zero as playing the validated draft unchanged. App code blocks expressions of illness, depression, requests for help and wishes for plain conversation before any scene is planned. The fixed build (APK SHA-256 `b8f35c53d5ce9810f65188e7592d511c94a01953ad5402f426858184cf39aaab`) was checked again on the same device.
+
+- `LocalModelConnectionTest`: passed. Runtime model `nano-v4-fast`, first inference 214 ms, all three scene decisions matched.
+- Fictional sentences judged by the app blocking rules together with the device decision: 18 of 18 matched on the set used to compare prompts; 11 of 12 newly written sentences matched, and one that should have been PLAY was judged SKIP.
+- None of the 20 sentences across both sets that must not play was judged PLAY.
+
+The samples are small, and the blocked words and the prompt were tuned on the first 18, so this does not guarantee general accuracy. Expressions outside the block list depend on the model.
+
+### Combined Nano and cloud flow on the phone (November 30)
+
+Checked on the Galaxy S25+ with a debug app built with `-PenableCloud=true` (uncommitted working state, APK SHA-256 `c37fd90f5b32ff203da90f015d1727c0845fb00e0d7c05df134600ddfdaf0421`, image cloud off, Firebase `mira-84558`, `gemini-3.5-flash-lite`). Temporary instrumentation connected real Nano and the real cloud to the production chat screen and chat session and sent fictional English sentences. Chat storage was an in-memory double, so existing phone data was not used, and this was not a manual test. Compose UI test tooling does not work on this phone's Android 17, so screenshots were used.
+
+| Scenario | Result |
+|---|---|
+| Director off: mentions another AI | Nano reply → cloud scene (`JEALOUS_GLITCH`) → playback → recovery. 3 of 3 (the last on the final APK), about 9.7, 9.1 and 7.6 s from test start to recovery, history kept |
+| Director on, three sample sentences | After the fix, 3 of 3: cloud design accepted → Nano `PLAY` → playback → recovery. About 8.1 to 10.8 s, history kept |
+| Says they feel unwell (director on) | 0 cloud requests, no scene |
+
+With the director on, all five attempts before the final fix failed: Gemini's free-form designs did not pass app validation, for example using beat names instead of `PLAY` or omitting effect names. Beat names in the right order are now accepted, and if a design is still rejected after correction, one more request lets the model choose only from offered options. Of the three successes after the fix, one accepted the first free-form design and two used the option form. One directed scene can use up to four cloud requests (design, correction, options, review). The sample is too small to state a success rate.
+
+**App Check:** the token exchange on this phone was refused with a permission error, yet cloud calls succeeded, so AI Logic App Check enforcement is presumably off for this project (the console was not checked). This installation's debug token needs to be registered and enforcement configured.
+
+## November 29, 2026: preparation for a re-check
+
+No device was connected over ADB, so the physical check was not repeated. The official FAQ names Pixel 10/11, Galaxy S26+, Z Fold8 and Z Flip8 as supported examples. If Nano 4 cannot be confirmed on the S25+, repeat on a device named in the [official FAQ](https://firebasehybridaihackathon.devpost.com/details/faqs).
+
+Prepare the Firebase configuration, replace `DEVICE_SERIAL` with the serial of the connected device, download the target model in the on-device AI diagnostics and check its state. Select PREVIEW_FAST with `verifyLocalStable=false`.
 
 ```powershell
 ./gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest -PenableCloud=false -PenableAvatarCloud=false
@@ -14,96 +54,51 @@ adb -s DEVICE_SERIAL install -r ./app/build/outputs/apk/androidTest/debug/app-de
 adb -s DEVICE_SERIAL shell am instrument -w -e class com.aislebyte.mira.LocalModelConnectionTest -e verifyLocalInference true -e verifyLocalStable true com.aislebyte.mira.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-SDK 모델 이름, `ON_DEVICE` 출처, 응답 유무, 지연 시간과 전체 검사 종료 상태를 확인한다. 모델 이름에서 Nano 4를 특정할 수 없으면 대회 모델 요건은 미확정으로 둔다. 영어 대화와 취소는 합성 입력으로 별도 검증한다.
+Check the SDK model name, the `ON_DEVICE` source, that a response exists, the latency and the overall exit state. If the model name does not identify Nano 4, the contest model requirement stays undetermined. Verify English dialogue and cancellation separately with synthetic input.
 
-## 2026-11-28 PC 로컬 모델 실측
+## November 28, 2026: local model measurement on a PC
 
-RTX 3060 Ti에 설치된 Gemma 4 E2B (Ollama `gemma4:e2b`, Q4_K_M, 모델 ID `b37049369adf`)로 한국어 답변을 생성했다. MIRA의 JVM 대화 세션, 프롬프트 구성, 기억 조회 및 출처 연결 코드를 사용했다. 추론 부분만 PC의 루프백 서버에 연결했고 가상 예문과 메모리 저장소를 사용했다. Android 앱과 Firebase에는 연결하지 않았다.
+Gemma 4 E2B on an RTX 3060 Ti (Ollama `gemma4:e2b`, Q4_K_M, model ID `b37049369adf`) generated Korean replies through MIRA's JVM chat session, prompt construction, memory lookup and source linking. Only inference ran on a PC loopback server, with fictional sentences and an in-memory store. No Android app or Firebase was involved.
 
-- 서로 다른 임의 별칭으로 기본 시나리오를 2회 실행했다. 두 번 모두 한국어로 구슬 수를 맞혔고, 최근 대화에서 별칭이 사라진 뒤에도 허용한 기억으로 별칭을 정확히 회상했다. 답변에 연결된 원문 ID도 일치했다.
-- 동일한 과거 대화 상태에서 회상 동의를 철회하고 같은 질문을 다시 보냈다. 두 번 모두 모델 입력과 출력에 별칭이 없었으며 인용된 기억 출처도 없었다.
-- 추가 검사에서 기억이 없으면 ‘모름’ 한 단어로 답하도록 요청했다. 별칭 비노출과 출처 검사는 통과했지만 지정한 답변 형식은 첫 시도에 실패했다. 이 결과만으로 자유 응답의 자연스러움이나 사실성을 보증할 수 없다.
-- 최초 한국어 대화 요청은 PC 측 28초 제한을 초과했다. 예열 후 기본 시나리오에서 생성한 답변 8개의 서버 처리 시간은 0.26~15.13초였다.
+- The base scenario ran twice with different random nicknames. Both runs counted marbles correctly in Korean and, after the nickname left the recent context, recalled it from the permitted memory with matching source IDs.
+- Withdrawing recall consent in the same state and asking again produced no nickname in model input or output and no cited memory.
+- In an extra check asking for a one-word "don't know" without a memory, the nickname and source checks passed but the requested answer format failed on the first try. This does not show that free replies are natural or factual.
+- The first Korean request exceeded the PC-side 28 s limit. After warm-up, server time for the eight replies was 0.26 to 15.13 s.
 
-Galaxy에서의 Gemini Nano 추론 및 Android 저장소 연동은 이 실측의 범위 밖이다.
+Gemini Nano inference on a Galaxy and Android storage integration were outside this measurement.
 
-## 2026-11-28 첫 대화와 한국어 기억 회상
+## November 28, 2026: first conversation and Korean memory recall
 
-Android 에뮬레이터에서 기기 AI를 사용할 수 없는 상태로 한국어 인사를 보냈다. 외형 선택을 건너뛰고 채팅 화면에서 예시 답변을 선택하자 원래 인사가 한 번만 남았고 같은 대화 턴에 SCRIPTED_DEMO 답변 한 개가 표시됐다.
+On an Android emulator without on-device AI, a Korean greeting was sent. After skipping appearance selection and choosing the example reply, the greeting appeared once with a single SCRIPTED_DEMO reply in the same turn.
 
-KoreanMemoryJourneyTest의 모의 엔진 검사에서는 임의의 별칭을 기억으로 저장한 후 최근 대화에서 원문과 첫 답변이 밀려난 상태를 만들었다. 새 세션이 별칭과 원문 출처를 회상했고, 동일한 시점에서 회상 동의를 철회하자 답변에 별칭과 출처가 포함되지 않았다. 예문은 테스트 전용 메모리 저장소에서만 처리했다.
+`KoreanMemoryJourneyTest`, using a fake engine, saved a random nickname as a memory and pushed it out of the recent context. A new session recalled the nickname and its source; withdrawing recall consent at the same point removed both from the reply. Sample text was processed only in a test store. The real-model variant, `KoreanMemoryJourneyTest#realKoreanConversationRecallsAnAuthorizedSource`, is selected with `verifyLocalInference=true` in a cloud-off build; it records `korean_source_recall_verified=true` only when a real engine on a supported device passes. It was not run on a device, so naturalness and real Nano recall are unmeasured there.
 
-실제 모델로 같은 시나리오를 실행하는 검사는 KoreanMemoryJourneyTest#realKoreanConversationRecallsAnAuthorizedSource다. 클라우드 기능을 끈 빌드에서 verifyLocalInference=true로 선택한다. 지원 기기에서 실제 엔진이 세 답변을 생성하고 출처와 동의 검사를 통과해야 korean_source_recall_verified=true를 기록한다. 이번에는 실기기 없이 진행해 한국어 답변의 자연스러움과 실제 Nano 회상 결과는 미측정이다.
+## November 25, 2026 build
 
-## 2026-11-25 현재 빌드
+The default model is PREVIEW_FAST. STABLE can be selected in Settings → on-device AI and voice diagnostics for the app process only. Both paths use ONLY_ON_DEVICE and accept only output the SDK confirms as ON_DEVICE. The physical-device test also compares PLAY, HOLD and SKIP decisions on three fictional exchanges; an unready model, empty reply, bad token or unconfirmed source does not count as a correct SKIP.
 
-기본 모델은 PREVIEW_FAST다. 설정 → 기기 AI·음성 진단에서 STABLE을 직접 선택할 수 있으며 선택은 앱 프로세스에서만 유지된다. 두 경로 모두 ONLY_ON_DEVICE를 사용하고 SDK가 ON_DEVICE로 확인한 출력만 처리한다.
+## November 15, 2026: first physical-device attempt
 
-실기기 검사는 한국어 응답·문맥 확인과 함께, 가상의 대화 세 개에 대한 PLAY·HOLD·SKIP 판단을 각각 기대값과 비교한다. 미준비, 빈 응답, 잘못된 토큰이나 출처 미확인은 SKIP 정답으로 인정하지 않는다. 기존 LocalModelConnectionTest를 verifyLocalInference=true로 실행하며, 안정 버전을 검사할 때에는 verifyLocalStable=true도 지정한다. 클라우드 서사와 이미지 플래그는 모두 꺼야 한다.
+MIRA with a Firebase configuration was installed on a Galaxy S25+ (SM-S936N, Android 17 / API 37). Firebase initialized, but the requested PREVIEW model was UNAVAILABLE. No generation, Korean reply, staged dialogue or recall ran, so no Nano or Nano 4 success can be claimed.
 
-이번 수정 때 연결된 S25+가 없어 현재 기기 상태와 응답 품질은 미측정이다. 아래는 이전 실측 기록이다.
-
-검증일: 2026-11-15 (한국시간)
-
-## 결론
-
-Galaxy S25+ (SM-S936N, Android 17 / API 37)에 Firebase 설정이 포함된 MIRA를 설치했다. Firebase 초기화는 성공했으나 앱이 요청하는 PREVIEW 모델은 UNAVAILABLE이었다. 실제 생성, 한국어 응답, 단계별 대화와 최근 맥락 회상은 실행하지 못했다. Gemini Nano 또는 Nano 4 추론 성공으로 보고할 수 없다.
-
-## 실제 기기 결과
-
-| 항목 | 결과 |
+| Item | Result |
 |---|---|
-| USB 디버깅 연결 | 승인됨 |
-| MIRA 설치 및 전면 실행 | 성공 |
-| Firebase 초기화 | 성공 |
-| 앱의 PREVIEW 모델 상태 | UNAVAILABLE |
-| STABLE 모델 진단 | DOWNLOADABLE |
-| PREVIEW_FAST 모델 진단 | UNAVAILABLE |
-| 모델 다운로드 | 시도하지 않음 |
-| 실제 로컬 추론 | 미검증; 모델 준비 전 건너뜀 |
-| 클라우드 모델 호출 | 없음 |
-| 검사에 의한 정식 대화 기록 쓰기 | 없음 |
+| USB debugging | Authorized |
+| Install and foreground launch | Succeeded |
+| Firebase initialization | Succeeded |
+| PREVIEW model state | UNAVAILABLE |
+| STABLE diagnostic | DOWNLOADABLE |
+| PREVIEW_FAST diagnostic | UNAVAILABLE |
+| Model download | Not attempted |
+| Real local inference | Not verified; skipped before the model was ready |
+| Cloud model calls | None |
+| Chat records written by the check | None |
 
-설치된 AICore의 활성 패키지 버전은 `0.release.qc.prod_aicore_20260917.00_RC04`였다. 기본 사용자에서 AICore 실행 아이콘에 해당하는 Activity는 발견되지 않았다. 이 사실만으로 계정의 프리뷰 가입 여부를 확정할 수는 없다.
+The active AICore package was `0.release.qc.prod_aicore_20260917.00_RC04`; no launcher activity for AICore was found for the primary user, which does not settle preview enrollment. The final `OK (1 test)` in `local-model-device-test.log` is not an inference success: the actual result is `local_inference_test_skipped=true` and `real_local_inference_verified=false`.
 
-`local-model-device-test.log`의 마지막 `OK (1 test)`는 추론 성공이 아니다. `local_inference_test_skipped=true`, `real_local_inference_verified=false`가 실제 결과다.
+The test runs only with `verifyLocalInference=true`, checks that cloud flags are off, reports unready states separately, never downloads or switches models, and, when ready, verifies `inferenceSource=ON_DEVICE` before checking real engine replies. Temporary inputs and replies stay in memory and reply text is not reported. The build passed (core 121 and app 144 unit tests reused from earlier results; lint 0 errors, 9 warnings).
 
-## 추가한 검사
+Preview enrollment follows the official AICore steps: join the aicore-experimental group and the Android AICore testing program with the same Google account, check for the AICore beta update, accept its terms, download the preview model on Wi-Fi and repeat the check. None of this was done on the user's behalf.
 
-`app/src/androidTest/java/com/aislebyte/mira/LocalModelConnectionTest.kt`
-
-- `verifyLocalInference=true`로 명시적으로 실행할 때만 동작한다.
-- 클라우드 서사와 이미지 플래그가 꺼져 있는지 검사한다.
-- 실제 앱 엔진의 가용성을 확인하고 미준비 상태는 별도로 보고한다.
-- 미준비 상태에서는 다른 모델 카테고리의 가용성만 진단한다. 다운로드나 자동 모델 변경을 하지 않는다.
-- 준비된 경우 Firebase SDK의 `inferenceSource=ON_DEVICE`를 확인한 뒤 실제 앱 엔진의 ASSISTANT, COMPANION, OBSESSION 응답과 한국어·임시 문구 회상을 검사한다.
-- 준비된 경우에도 모델의 단계별 표현 품질이나 장기 기억 전체가 검증되었다는 뜻은 아니다.
-- 임시 입력과 응답은 RAM에서만 사용하고 응답 원문을 보고하지 않는다. 일반 앱 초기화는 기존 저장소를 읽을 수 있으나 검사 자체는 대화를 저장하거나 삭제하지 않는다.
-
-## 빌드와 회귀 확인
-
-명령: `:core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug -PenableCloud=false -PenableAvatarCloud=false --offline`
-
-- BUILD SUCCESSFUL
-- core 121개, 앱 debug 단위 검사 144개: 실패 없음. 기존 결과를 Gradle이 재사용했으며 이번에 모든 검사를 새로 실행한 것은 아니다.
-- debug APK 및 계측 APK 빌드 성공
-- Lint: 오류 0개, 경고 9개
-- 실기기에서는 전용 로컬 검사만 실행했다. 저장소·설정을 변경할 수 있는 전체 계측 검사는 실행하지 않았다.
-
-## 다음 사용자 준비
-
-현재 PREVIEW 모델 사용 불가의 정확한 계정/배포 원인은 아직 확정되지 않았다. 공식 AICore 절차에서 아래를 확인해야 한다.
-
-1. 휴대폰에서 테스트에 사용할 Google 계정으로 aicore-experimental 그룹에 가입한다.
-2. 같은 계정으로 Android AICore 테스트 프로그램에 참여한다.
-3. 휴대폰 설정의 Google → 모든 서비스 → 시스템 서비스 → AICore에서 베타 업데이트를 확인한다. 베타 표시 반영은 최대 한 시간 걸릴 수 있다.
-4. AICore 앱을 열어 본인이 약관을 확인·수락하고, Wi-Fi에서 프리뷰 모델을 선택해 다운로드한다.
-5. 완료 후 동일한 기기 전용 검사를 다시 실행한다.
-
-프리뷰 가입·약관 동의·모델 다운로드는 이번 검사에서 대신 수행하지 않았다. 기본 모델로 앱을 임의 변경하거나 클라우드로 대체하지 않았다.
-
-공식 문서:
 - https://developers.google.com/ml-kit/genai/aicore-dev-preview
 - https://firebase.google.com/docs/ai-logic/hybrid/android/configuration-options
-
-기존 에뮬레이터 App Check 토큰 교환 성공은 이 휴대폰의 App Check 인증이나 실제 추론 증거와 별개다. 이번 실기기 검사에서는 App Check 토큰 교환이나 유료 모델을 호출하지 않았다.

@@ -99,7 +99,7 @@ internal fun ChatAiReadiness(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        t("기기 AI 없이도 오프라인 프라이버시 도구는 바로 쓸 수 있어요.", "Local privacy tools work offline even without on-device AI."),
+                        t("AI가 없어도 사진·문서 도구는 쓸 수 있어요.", "Photo and document tools work without on-device AI."),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = bodyFont),
                         color = MiraPalette.Muted,
                     )

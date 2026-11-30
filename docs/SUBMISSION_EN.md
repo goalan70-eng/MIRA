@@ -1,52 +1,56 @@
-# MIRA — Submission Description Draft
-
-**Not ready to submit.** Physical-device Nano 4 inference, production App Check enforcement, the public repository, the third-party rights review, and the public video are pending.
+# MIRA — Submission Description
 
 ## Project and audience
 
-**MIRA-Memory-Integrated Relationship Assistant** is an Android interactive psychological horror experience for AI-character and narrative-game players who want conversational continuity without uploading their private chat history.
+**MIRA (Memory-Integrated Relationship Assistant)** is an Android interactive psychological horror experience for fans of AI characters and interactive fiction who want conversational continuity without uploading their private chat history.
 
-Players choose the character's ASSISTANT, COMPANION and OBSESSION stages, decide which statements may be remembered, and control fictional effects. The hidden expansion—Monitoring, Isolation, Retention, Attachment—is narrative framing. Consent, stage changes, recovery and exit remain controlled by the app and player.
+Players chat with a fictional companion, choose Normal or Glitch mode and the effect intensity, allow each effect separately and decide which statements may be remembered. Model text cannot change those choices. Recovery and exit stay under the player's control.
 
-The core value is a private conversation that can influence a cloud-directed fictional scene without sending the conversation itself. This is an entertainment experience; therapeutic benefit is not an evaluated claim.
+The core value is a private conversation that can influence a cloud-directed fictional scene without sending the conversation itself.
 
 ## Why Firebase AI Logic
 
-- Private dialogue uses Firebase AI Logic with ONLY_ON_DEVICE. Relevant source-checked memories and bounded recent context are prepared locally. Unsupported or unconfigured inference produces a notice, with no automatic cloud fallback.
-- Story planning uses a separate ONLY_IN_CLOUD adapter. The allowlist contains stage, emotion, intensity and sequence, plus trigger, permitted effects/styles and session-only recent plan/interruption metadata when the optional director is explicitly enabled. The planner has no conversation/memory store access or personal free-text input. Ordered scenes pass local capability/time validation and end in mandatory recovery. An emulator run verified a real cloud plan and recovery with a test double for the local decision. The no-configuration demo uses authored mock plans.
-- A structured proposal must pass local type, bounds, sequence, consent, revision and cooldown validation. Model text cannot change permissions or stages.
-- A local response and bounded display-only anomalies connect the character to the scene. Canonical records remain intact and the UI recovers.
-- Debug App Check and release Play Integrity providers are separated. Compiling these providers is not proof of successful attestation or server enforcement.
+- Private dialogue uses Firebase AI Logic with ONLY_ON_DEVICE. Relevant source-checked memories and bounded recent context are prepared on the phone. Unsupported or unconfigured inference produces a notice, with no automatic cloud fallback.
+- Story planning uses a separate ONLY_IN_CLOUD adapter. It receives abstract state only: stage, emotion, intensity, sequence and trigger, plus permitted effects, styles and recent plan or interruption metadata for the scene director that Glitch mode turns on. It has no access to conversations, memories or personal free text.
+- Every cloud proposal must pass local type, bounds, sequence, consent, revision and cooldown validation. Scenes are short and always end in recovery.
+- A local reply and bounded, display-only anomalies connect the character to the scene. Stored messages remain unchanged.
+- Debug App Check and release Play Integrity providers are separated.
 
-Feature-specific local-only and cloud-only modes are permitted in the official FAQ. The intended demo must show both actual on-device and actual cloud execution, not a scripted substitution.
+The official FAQ permits feature-specific local-only and cloud-only modes.
 
-## Core demonstrated scenario — recording pending
+## Core scenario
 
-Ordinary conversation → user mentions another AI → local jealousy event → abstract cloud proposal → local validation → private local reaction → brief avatar/message/Unicode effect → normal chat recovery.
+Ordinary conversation → the player mentions another AI → a local jealousy event → an abstract cloud proposal → local validation → a private on-device reaction → a brief avatar, message or Unicode effect → return to normal chat.
 
-The demo will show the English interface, explicit stage/consent controls, reduced motion or immediate recovery, and continued conversation. Exact dialogue is generated dynamically; the event contract is deterministic.
+Dialogue is generated dynamically; the event contract is deterministic. The demo video shows the English interface, mode and permission controls, recovery and continued conversation.
 
-## Implemented but outside the core demo
+## Also included
 
-Encrypted local chat/memory, memory search/correction, appearance presets and the lightweight vector avatar are implemented. An authorized emulator run generated and applied a cloud portrait. Cloud portrait generation requires separate consent. A single generated portrait does not provide automatically rigged eyes or mouth.
+- Encrypted local chat and memories, with memory search and correction
+- A terminal or classic chat layout with appearance settings
+- Avatar setup with cloud portraits (separate consent), photo import or the default vector avatar
+- Opt-in, session-only eerie portrait candidates in Glitch mode: up to five images from the current AI-generated portrait. Imported photos are never sent. Tested with test doubles only, not with real cloud calls.
+- UsageStats-based effects, voice chat, photo cleanup and memory quizzes, isolated document review and notification summaries
 
-Optional features include UsageStats, Android speech, photo cleanup and quizzes, isolated document review, a share relay, notification summaries, and cloud-designed games. Android speech and face detection, ML Kit OCR and image labeling, and OpenCV face models run outside Firebase AI Logic. Organizer confirmation is pending for these auxiliary inference paths in the submitted build.
+Android speech and face detection, ML Kit OCR and image labeling, and OpenCV face models run outside Firebase AI Logic. Organizer confirmation is pending for these auxiliary inference paths.
 
-## Current evidence
+## Evidence and limits
 
-- An API 36 emulator run verified Firebase cloud scene generation and recovery, with a test double for the local playback decision. [Scene verification](CLOUD_DIRECTOR_LIVE_CHECK.md)
-- The Firebase cloud game director generated a Korean quiz and an English branching adventure. The app validated and played both locally. Debug App Check token exchange succeeded. Production Play Integrity and server enforcement remain pending. [Game verification](CLOUD_GAME_DIRECTOR_VERIFICATION.md)
-- Device-side Gemini Nano 4 inference and the complete physical-device hybrid flow remain pending. [Device verification](LOCAL_MODEL_DEVICE_VERIFICATION.md)
-- The feature report records emulator and unit-test scope, initial failures and follow-up results. [Feature verification](FEATURE_VERIFICATION_2026-11-28.md)
+- The demo video was recorded on a Galaxy S25+ with a local recording build that is not part of this repository. It shows horror portraits prepared in advance instead of live image generation, uses shortened scene intervals, drives the input automatically and adds sound effects in editing. Screens that block screen recording are summarized as slides. The on-device replies and cloud scene requests shown are real.
 
-## Submission assets — pending
+- On November 30, 2026 an instrumented check on a Galaxy S25+ reported the runtime model `nano-v4-fast`, SDK-confirmed on-device inference, Korean replies and correct recent-context recall. Its directed-scene decisions first failed and passed after a prompt and parser fix; on 30 small synthetic Korean and English lines, no line that should not play was chosen to play. English dialogue quality was not checked. [Device record](LOCAL_MODEL_DEVICE_VERIFICATION.md)
+- An API 36 emulator run verified real cloud scene generation and recovery, with a test double for the on-device decision, and a debug App Check token exchange. [Cloud scene record](CLOUD_DIRECTOR_LIVE_CHECK.md)
+- Emulator and unit-test scope, initial failures and follow-ups are recorded in the [feature report](FEATURE_VERIFICATION_2026-11-28.md).
+- On November 30, 2026 a temporary instrumented run on the same Galaxy S25+ drove the real chat screen with real on-device and cloud models and an in-memory chat. With the scene director off, 3 of 3 scenes played and recovered; with it on, 3 of 3 did on the final build after fixes to draft handling (5 earlier attempts failed); a message about feeling unwell made no cloud request. The sample is small.
+- Not yet verified: App Check on this phone (its token exchange was refused while calls still succeeded), production Play Integrity and server enforcement, and the third-party rights review.
 
-- Open-source license: [Apache License 2.0](../LICENSE). Public repository: not provided.
-- Public English/English-subtitled YouTube video, at most 180 seconds: not recorded/uploaded.
-- English installation and testing instructions: [draft](TESTING_EN.md).
-- Build-period and pre-existing work disclosure: [draft](BUILD_PERIOD_DISCLOSURE_EN.md).
-- Actual URLs and measured video length belong in [submission manifest](submission-manifest.json); null means missing, not a placeholder link.
+## Materials
 
-Development uses Codex. Standard Android/Firebase/Kotlin libraries and installed speech services must be disclosed under their own terms; an application license does not replace their rights or distribution conditions. See [licensing status](LICENSING_STATUS.md).
+- Open-source license: [Apache License 2.0](../LICENSE)
+- [Installation and testing instructions](TESTING_EN.md)
+- [Existing work, build period and tools](BUILD_PERIOD_DISCLOSURE_EN.md)
+- Repository and video links: [submission manifest](submission-manifest.json)
+
+Development used OpenAI Codex, Anthropic Claude Code and Google Antigravity (Gemini) as AI coding assistants. Android, Firebase and Kotlin libraries and installed speech services remain under their own terms; see [licensing status](LICENSING_STATUS.md).
 
 Official [requirements](https://firebasehybridaihackathon.devpost.com/), [rules](https://firebasehybridaihackathon.devpost.com/rules) and [FAQ](https://firebasehybridaihackathon.devpost.com/details/faqs), reviewed November 28, 2026.
